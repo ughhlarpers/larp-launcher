@@ -160,6 +160,29 @@ sealed class Launcher : Form {
     readonly Button details=Btn("crash details");
     readonly Dictionary<int,DateTime> observed=new Dictionary<int,DateTime>();
     CrashReport lastCrash;
+    readonly Button packagePlay=Btn("play existing series x");
+    Process packageWindow;
+    string PackageExe { get { return Path.Combine(root,"bin","larp.exe"); } }
+    string PackageCommand { get { return Path.Combine(root,"series-x.cmd"); } }
+    bool HasPackage() {
+        return File.Exists(PackageExe) && File.Exists(PackageCommand) && File.Exists(Path.Combine(root,"bin","launch.ps1"));
+    }
+    void LaunchPackage() {
+        try {
+            if(!HasPackage())throw new IOException("existing package missing: check series-x.cmd and the bin folder");
+            if(packageWindow!=null && !packageWindow.HasExited)throw new IOException("the series x command window is already open");
+            string config=Path.Combine(root,"game-dir.txt");
+            if(!File.Exists(config))throw new IOException("run configure.cmd in the existing package first");
+            string folder=(File.ReadLines(config).FirstOrDefault()??"").Trim();
+            if(folder.Length==0)throw new IOException("choose a game folder with configure.cmd first");
+            string title=Path.GetFullPath(Path.Combine(root,folder,"game_scarlett_master.exe"));
+            if(!File.Exists(title))throw new IOException("game-dir.txt points to a missing game; run configure.cmd");
+            if(GameSession.Find(title,PackageExe).Count!=0)throw new IOException("a game session is already running");
+            if(packageWindow!=null)packageWindow.Dispose();
+            packageWindow=Process.Start(new ProcessStartInfo(PackageCommand){WorkingDirectory=root,UseShellExecute=true,Verb="open"});
+            status.Text="started existing series x package · log: logs\\play.log";
+        }catch(Exception ex){status.Text=ex.Message;}
+    }
     string CrashDirectory() {
         string cwd=File.Exists(game.Text)?Path.GetDirectoryName(Path.GetFullPath(game.Text)):root;
         return Storage.Resolve(Support.DataRoot(overrides),cwd);
@@ -174,7 +197,7 @@ sealed class Launcher : Form {
         if(checking || IsDisposed)return;
         checking=true;string path=game.Text;
         try {
-            var found=await Task.Run(()=>GameSession.Find(path));
+            var found=await Task.Run(()=>GameSession.Find(path,HasPackage()?PackageExe:null));
             if(IsDisposed || path!=game.Text)return;
             foreach(var s in found)observed[s.Id]=s.Start.ToUniversalTime().AddSeconds(-2);
             var warming=found.Select(s=>new {Session=s,State=Warmup.State(s)}).FirstOrDefault(x=>x.State=="ready" || x.State=="warming");
@@ -231,7 +254,7 @@ sealed class Launcher : Form {
         settingsTab.Text = page == settings ? "← back" : "settings";
         updatesTab.Text = page == updates ? "← back" : "updates";
         status.Text = "";
-        summary.Text = version.SelectedIndex<0?"import a runtime in updates":((version.Text.StartsWith("import-")?Packages.Display(version.Text):"v"+version.Text)+"  ·  "+resolution.Text.Replace("x"," × ")+"  ·  "+mode.Text).ToLowerInvariant();
+        summary.Text = version.SelectedIndex<0?(HasPackage()?"existing package · series x":"import a runtime in updates"):((version.Text.StartsWith("import-")?Packages.Display(version.Text):"v"+version.Text)+"  ·  "+resolution.Text.Replace("x"," × ")+"  ·  "+mode.Text).ToLowerInvariant();
         AcceptButton = page == home ? play : null;
     }
     [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
@@ -263,6 +286,7 @@ sealed class Launcher : Form {
         var r = releases.SelectedItem as Release;
         install.Enabled = !busy && r != null && !Directory.Exists(Path.Combine(root, r.tag_name.Substring(1)));
         notes.Enabled = !busy && r != null;
+        packagePlay.Enabled=!busy;
         warm.Enabled=play.Enabled = !busy && version.SelectedItem != null;
         gitImport.Enabled=zipImport.Enabled=provider.Enabled=channel.Enabled = releases.Enabled = check.Enabled = !busy;
     }
@@ -284,7 +308,10 @@ sealed class Launcher : Form {
         summary.AutoSize=true; summary.Anchor=AnchorStyles.None; summary.ForeColor=Color.Silver; summary.Margin=new Padding(0,0,0,22);
         play.Text="play"; play.BackColor=Color.WhiteSmoke; play.ForeColor=Color.Black; play.AutoSize=false; play.Size=new Size(184,40);
         play.FlatAppearance.MouseOverBackColor=Color.Gainsboro; play.Anchor=AnchorStyles.None;
-        hero.Controls.Add(wordmark,0,0); hero.Controls.Add(summary,0,1); hero.Controls.Add(play,0,2); home.Controls.Add(hero);
+        hero.Controls.Add(wordmark,0,0); hero.Controls.Add(summary,0,1); var launchButtons=new FlowLayoutPanel {AutoSize=true,Anchor=AnchorStyles.None,WrapContents=false};
+        launchButtons.Controls.Add(play);
+        if(HasPackage()){launchButtons.Controls.Add(packagePlay);packagePlay.Click+=delegate {LaunchPackage();};}
+        hero.Controls.Add(launchButtons,0,2); home.Controls.Add(hero);
         var presets=new FlowLayoutPanel {AutoSize=true,WrapContents=false,Anchor=AnchorStyles.None,Margin=new Padding(0,14,0,0)};
         foreach(var choice in new[]{"light · 720p","balanced · 1080p","quality · 1440p"}) {
             var label=choice;var b=Btn(label);presets.Controls.Add(b);
@@ -456,7 +483,7 @@ sealed class Launcher : Form {
         EnabledState();
         Shown+=async delegate {sessionTimer.Start();await RefreshSessions();};
         sessionTimer.Tick+=async delegate {await RefreshSessions();};
-        FormClosed+=delegate {sessionTimer.Dispose();};
+        FormClosed+=delegate {sessionTimer.Dispose();if(packageWindow!=null)packageWindow.Dispose();};
     }
     internal void RestoreWindow(){if(WindowState==FormWindowState.Minimized)WindowState=FormWindowState.Normal;Show();Activate();}
     void SessionFinished(int pid,DateTime start,string error){

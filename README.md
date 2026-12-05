@@ -16,6 +16,10 @@ While that game is running, a live session row shows the active build and proces
 
 For source builds, follow the [Windows build tools installation guide](docs/source-build-tools.html).
 
+### Play an existing Series X package
+
+Place LarpLauncher.exe beside the working series-x.cmd and open the launcher. Choose **play existing series x** on the home screen. This opens that command file in its package folder, so its own script chooses the game from game-dir.txt and uses the same options.ini, graphics libraries, saves, cache, and logs as a double-click. The package writes logs/play.log. Close its command window after the game exits. The regular **play** and **warm up** buttons use your selected launcher runtime and presets.
+
 ### Which download do I need?
 
 Download **larp-launcher-windows.zip** for the launcher. For optional mouse remapping, choose **updates → install prewarm + mouse runtime**. That button downloads the compiled runtime. The separate **mouse-bindings-source.zip** is for inspecting or building its code.
