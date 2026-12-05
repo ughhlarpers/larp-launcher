@@ -2,7 +2,7 @@
 
 A small Windows launcher for LARP. Pick a game executable, choose a preset, and press **play**. The launcher manages local runtime builds and passes your settings to the selected build.
 
-**Bring your own game files.** The download contains the launcher and this guide. You supply a compatible game executable and the rest of its game directory. LARP is a separate project. This launcher does not supply games, download game assets, or make an unsupported title compatible.
+**Bring your own game files.** The download contains the launcher, this guide and optional saves for debugging. You supply a compatible game executable and the rest of its game directory. LARP is a separate project. This launcher does not supply games, download game assets, or make an unsupported title compatible.
 
 ![The launcher home screen with play and three resolution presets](docs/launcher.png)
 
@@ -16,7 +16,7 @@ While that game is running, a live session row shows the active build and proces
 
 ### Which download do I need?
 
-Download **larp-launcher-windows.zip** for the launcher. For optional mouse remapping, choose **updates → install mouse-bindings runtime**. That button downloads the compiled runtime. The separate **mouse-bindings-source.zip** is for inspecting or building its code.
+Download **larp-launcher-windows.zip** for the launcher. For optional mouse remapping, choose **updates → install prewarm + mouse runtime**. That button downloads the compiled runtime. The separate **mouse-bindings-source.zip** is for inspecting or building its code.
 
 ### Windows warnings and antivirus reports
 
@@ -27,6 +27,10 @@ If antivirus names a threat or quarantines a file, leave it quarantined and repo
 ### Updating during play
 
 Close the launcher window, extract the new release to a temporary folder, copy **LarpLauncher.exe** over your installed launcher, and reopen it. The running game continues. If the session monitor is in use, replace **LarpSessionMonitor.exe** after the game exits. The updates tab installs runtimes, which are selected for the next game launch.
+
+### Prepare pipelines before starting the game
+
+Choose **updates → install prewarm + mouse runtime**, then **prepare pipelines** on the home screen after closing the game. This uses your own recorded pipelines, shader containers and observed variants to create or reuse D3D12 cache entries on your GPU. Play once to collect recordings and repeat after exploring new areas. The command reports completed jobs, ready or reused pipelines, and skipped records. The cache is shared by builds using the same cache directory. Textures and world geometry still stream during play.
 
 ### Warm up ahead of time
 
@@ -60,7 +64,7 @@ Open **settings → input bindings**. The top line checks all four Windows XInpu
 
 Double-click a keyboard action, press a key, then choose **save bindings**. The editor starts from the controls file the selected runtime would load, preserves other ini entries, and writes the launcher's managed copy under `%LOCALAPPDATA%\LarpLauncher\controls.ini`. LARP reads it at the next launch. Enhanced builds supporting `LARP_CONTROLS_INI` are required.
 
-Upstream LARP 1.0.10 hardcodes physical mouse buttons. For those controls, use **updates → install mouse-bindings runtime**. This optional build is based on upstream 1.0.10. In its bindings editor, choose a controller output for left click, right click, middle click, either side button, and each wheel direction. **none** disables that mouse control. Defaults match upstream. The optional runtime and its corresponding source are separate release assets.
+Upstream LARP 1.0.10 hardcodes physical mouse buttons. For those controls, use **updates → install prewarm + mouse runtime**. This optional build is based on upstream 1.0.10. In its bindings editor, choose a controller output for left click, right click, middle click, either side button, and each wheel direction. **none** disables that mouse control. Defaults match upstream. The optional runtime and its corresponding source are separate release assets.
 
 ### GitHub releases and ZIPs
 
@@ -105,3 +109,7 @@ The [home screen](docs/launcher.png) is pictured above. These screenshots use an
 | Crash details — explanation and suggested resolution for an example crash | ![Example resolution mismatch](docs/crash.png) |
 
 Save imports, crash-log exports and file browsing use standard Windows pickers. Warm-up and session controls appear on the home screen.
+
+### Bundled saves for debugging
+
+The Windows ZIP includes all 11 AmericasLauncher save archives for reproducing issues at different story milestones. Close the game and choose **settings → debug saves** to select one. The launcher validates the archive and backs up the current saves before applying it. Extract the entire launcher ZIP so the saves folder is beside the executable. See [collection credits](saves/CREDITS.md).

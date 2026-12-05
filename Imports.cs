@@ -14,7 +14,7 @@ static class Imports {
         using (var stream=File.OpenRead(path))
         using (var sha=SHA256.Create()) return BitConverter.ToString(sha.ComputeHash(stream)).Replace("-","").ToLowerInvariant();
     }
-    static void Extract(string file,string dest) {
+    internal static void Extract(string file,string dest) {
         long total=0;
         using(var zip=ZipFile.OpenRead(file)) {
             if(zip.Entries.Count>50000) throw new IOException("too many files in zip");
@@ -116,6 +116,7 @@ static class Imports {
                 Packages.CopyTree(Path.Combine(src,"target","shader-replace"),Path.Combine(stage,"shader-replace"));
                 string license=Path.Combine(src,"LICENSE"); if(File.Exists(license)) File.Copy(license,Path.Combine(stage,"LICENSE"));
                 string inputMarker=Path.Combine(src,"larp-input-v1.txt");if(File.Exists(inputMarker))File.Copy(inputMarker,Path.Combine(stage,"larp-input-v1.txt"));
+                string warmMarker=Path.Combine(src,"larp-prewarm-v1.txt");if(File.Exists(warmMarker))File.Copy(warmMarker,Path.Combine(stage,"larp-prewarm-v1.txt"));
                 string agility=Path.Combine(src,"apps","larp","src","agility.rs");
                 if(File.Exists(agility) && Regex.IsMatch(File.ReadAllText(agility),@"D3D12SDKVersion\s*:\s*u32\s*=\s*620\s*;")) Agility(stage,temp);
             }

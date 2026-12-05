@@ -45,6 +45,14 @@ static class SaveImport {
         if(count==0)throw new IOException("empty or incomplete LARP save folder");
         return count;
     }
+    public static string InstallArchive(string archive,string title,Func<bool> running){
+        if(!Path.GetFileName(title).Equals("7952987A",StringComparison.OrdinalIgnoreCase))throw new IOException("these debug saves are for title 7952987A");
+        string temp=Directory.CreateDirectory(Path.Combine(Path.GetTempPath(),"larp-save-"+Guid.NewGuid().ToString("N"))).FullName;
+        try{
+            Imports.Extract(archive,temp);
+            return Install(Path.Combine(temp,"saves"),title,running);
+        }finally{Directory.Delete(temp,true);}
+    }
     public static string Install(string source,string title,Func<bool> running){
         if(running())throw new IOException("close the game before importing saves");
         source=Path.GetFullPath(source).TrimEnd(Path.DirectorySeparatorChar);

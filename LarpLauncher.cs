@@ -29,6 +29,7 @@ static class Packages {
     public static bool IsVersion(string folder) { return Tag.IsMatch("v" + folder) || Regex.IsMatch(folder ?? "", "^import-[a-f0-9]{16}$"); }
     public static string Display(string id) {
         if(id==null || !id.StartsWith("import-") || !IsVersion(id))return id;
+        if(File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,id,"larp-prewarm-v1.txt")))return "1.0.10 · offline warm-up";
         if(File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,id,"larp-input-v1.txt")))return "1.0.10 · mouse bindings";
         string path=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,id,"launcher-source.txt");
         return File.Exists(path)?File.ReadAllText(path).Replace("https://github.com/","")+" · "+id.Substring(7,6):id;
@@ -265,7 +266,24 @@ sealed class Launcher : Form {
                 Page(home);};
         }
         hero.RowCount=5;hero.Controls.Add(presets,0,3);hero.Controls.Add(new Label {Text="configure more in settings",AutoSize=true,Anchor=AnchorStyles.None,ForeColor=Color.Silver},0,4);
-        hero.RowCount=7;warm.Anchor=AnchorStyles.None;hero.Controls.Add(warm,0,5);hero.Controls.Add(warmth,0,6);
+        hero.RowCount=7;warm.Anchor=AnchorStyles.None;var warmButtons=new FlowLayoutPanel{AutoSize=true,Anchor=AnchorStyles.None,WrapContents=false};var prepare=Btn("prepare pipelines");warmButtons.Controls.Add(warm);warmButtons.Controls.Add(prepare);hero.Controls.Add(warmButtons,0,5);
+        prepare.Click+=async delegate{if(busy)return;
+            if(!File.Exists(Path.Combine(root,version.Text,"larp-prewarm-v1.txt"))){Page(updates);status.Text="install the prewarm runtime to prepare recorded pipelines";return;}
+            try{
+                if(Storage.AnyRuntime())throw new IOException("finish the running session before preparing the shared cache");
+                var info=Packages.LaunchInfo(root,version.Text,game.Text,resolution.Text,mode.Text,input.Text,console.Text);
+                foreach(var kv in overrides)info.EnvironmentVariables[kv.Key]=kv.Value;
+                info.Arguments="prepare-pipelines";info.CreateNoWindow=true;info.RedirectStandardOutput=true;info.RedirectStandardError=true;
+                info.StandardOutputEncoding=System.Text.Encoding.UTF8;info.StandardErrorEncoding=System.Text.Encoding.UTF8;
+                busy=true;EnabledState();prepare.Enabled=false;status.Text="reading recorded pipelines…";
+                using(var proc=Process.Start(info)){
+                    var errors=proc.StandardError.ReadToEndAsync();string line;
+                    while((line=await proc.StandardOutput.ReadLineAsync())!=null)status.Text=line;
+                    await Task.Run(()=>proc.WaitForExit());string error=await errors;
+                    if(proc.ExitCode!=0)throw new IOException(error.Split(new[]{(char)10},StringSplitOptions.RemoveEmptyEntries).LastOrDefault()??"pipeline preparation failed");
+                }
+            }catch(Exception ex){status.Text=ex.Message;}finally{busy=false;EnabledState();prepare.Enabled=true;}
+        };hero.Controls.Add(warmth,0,6);
         EventHandler center=delegate {hero.Location=new Point(Math.Max(0,(home.ClientSize.Width-hero.Width)/2),Math.Max(0,(home.ClientSize.Height-hero.Height)/2));};
         hero.SizeChanged+=center; home.Resize+=center;
         var nav=new FlowLayoutPanel {AutoSize=true,Anchor=AnchorStyles.None,WrapContents=false};
@@ -319,7 +337,18 @@ sealed class Launcher : Form {
         }catch(Exception ex){MessageBox.Show(this,ex.Message,"game settings");}};
         var previous=Btn("last crash");previous.Click+=delegate{try{ShowCrash(CrashReport.Find(CrashDirectory(),0,DateTime.MinValue));}catch(Exception ex){status.Text=ex.Message;}};
         Row("",titleSettings,previous);
-        var importSaves=Btn("import saves");Row("",importSaves);
+        var importSaves=Btn("import saves");var bundled=Btn("debug saves");Row("",importSaves,bundled);
+        bundled.Click+=delegate{try{
+            string title=SaveImport.TitleFolder(game.Text,Support.DataRoot(overrides));
+            if(Path.GetFileName(title)!="7952987A")throw new IOException("these debug saves are for title 7952987A");
+            if(Storage.AnyRuntime())throw new IOException("close the game before importing a debug save");
+            using(var pick=new OpenFileDialog{InitialDirectory=Path.Combine(root,"saves"),Title="choose a bundled save for debugging",Filter="debug save (*.zip)|*.zip"}){
+                if(pick.ShowDialog(this)!=DialogResult.OK)return;
+                if(MessageBox.Show(this,"use "+Path.GetFileNameWithoutExtension(pick.FileName)+" for debugging? existing saves will be backed up first.","debug saves",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+                string backup=SaveImport.InstallArchive(pick.FileName,title,Storage.AnyRuntime);
+                MessageBox.Show(this,backup==null?"debug save imported":"debug save imported. previous saves are in:\n"+backup,"debug saves");
+            }
+        }catch(Exception ex){MessageBox.Show(this,ex.Message,"debug saves");}};
         importSaves.Click+=delegate{
             try{
                 if(Storage.AnyRuntime())throw new IOException("close the game before importing saves");
@@ -354,9 +383,9 @@ sealed class Launcher : Form {
         Row("Update channel",channel,check); Row("GitHub release",releases,install);
         repo.Dock=DockStyle.Fill;repo.BackColor=game.BackColor;repo.ForeColor=game.ForeColor;repo.BorderStyle=BorderStyle.FixedSingle;
         Row("github url",repo,gitImport);Row("",zipImport,notes);
-        var mouseBuild=Btn("install mouse-bindings runtime");Row("",mouseBuild);
+        var mouseBuild=Btn("install prewarm + mouse runtime");Row("",mouseBuild);
         mouseBuild.Click+=async delegate {if(busy)return;
-            await Import("https://github.com/ughhlarpers/larp-launcher/releases/download/v0.3.0/larp-1.0.10-mouse-bindings.zip");};
+            await Import("https://github.com/ughhlarpers/larp-launcher/releases/download/v0.4.0/larp-1.0.10-prewarm.zip");};
         gitImport.Click+=async delegate {if(String.IsNullOrWhiteSpace(repo.Text)){status.Text="paste a github repository, tag, branch, commit or zip url";return;}await Import(repo.Text.Trim());};
         zipImport.Click+=async delegate {using(var file=new OpenFileDialog{Filter="zip archive (*.zip)|*.zip"}) {
             if(file.ShowDialog(this)==DialogResult.OK)await Import(file.FileName);}};
