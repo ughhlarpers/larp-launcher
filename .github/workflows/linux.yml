@@ -8,11 +8,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install desktop test tools
-        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends python3-tk xvfb xauth wine64
+        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends python3-tk xvfb xauth wine64 imagemagick
       - name: Build and test Linux distribution
         run: |
           curl -fsSL --retry 3 https://github.com/ughhlarpers/larp-launcher/releases/download/v0.4.0/larp-1.0.10-prewarm.zip -o "$RUNNER_TEMP/runtime.zip"
           python3 linux/package.py "$RUNNER_TEMP/runtime.zip" "$RUNNER_TEMP/linux.tar.gz"
           tar -xzf "$RUNNER_TEMP/linux.tar.gz" -C "$RUNNER_TEMP"
-          xvfb-run -a /usr/bin/python3 linux/smoke.py "$RUNNER_TEMP/larp-launcher/larp-launcher.py"
+          LARP_SCREENSHOT="$RUNNER_TEMP/linux-launcher.png" xvfb-run -a /usr/bin/python3 linux/smoke.py "$RUNNER_TEMP/larp-launcher/larp-launcher.py"
           xvfb-run -a env WINEDEBUG=-all WINEPREFIX="$RUNNER_TEMP/wine" /usr/lib/wine/wine64 "$RUNNER_TEMP/larp-launcher/runtime/larp.exe" --help | grep prepare-pipelines
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-launcher-screenshot
+          path: ${{ runner.temp }}/linux-launcher.png

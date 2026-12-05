@@ -162,7 +162,12 @@ def gui():
                               (4, "mode", ["windowed", "borderless", "fullscreen"])]:
         ttk.Label(view, text=key).grid(row=row, column=0, sticky="w")
         ttk.Combobox(view, state="readonly", values=choices, textvariable=options[key]).grid(row=row, column=1, sticky="w", padx=6)
-    status = tk.StringVar(value="ready")
+    try:
+        with session_lock():
+            initial_status = "ready"
+    except ValueError as e:
+        initial_status = str(e)
+    status = tk.StringVar(value=initial_status)
     snapshot = lambda: {k: v.get() for k, v in options.items()}
     def launch(action):
         try:

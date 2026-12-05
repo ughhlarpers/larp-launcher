@@ -45,6 +45,9 @@ with tempfile.TemporaryDirectory() as tmp:
     def smoke(window):
         window.update()
         assert window.winfo_viewable()
+        if os.environ.get("LARP_SCREENSHOT"):
+            import subprocess
+            subprocess.run(["import", "-window", str(window.winfo_id()), os.environ["LARP_SCREENSHOT"]], check=True)
         window.destroy()
     with patch.object(tkinter.Tk, "mainloop", smoke):
         app.gui()
