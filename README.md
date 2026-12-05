@@ -1,12 +1,16 @@
 # larp launcher
 
-A small Windows launcher for LARP. Pick a game executable, choose a preset, and press **play**. The launcher manages local runtime builds and passes your settings to the selected build.
+A small launcher for LARP on Windows, with an experimental x86-64 Linux edition. Pick a game executable, choose a preset, and press **play**. The launcher manages local runtime builds and passes your settings to the selected build.
 
 **Bring your own game files.** The download contains the launcher, this guide and optional saves for debugging. You supply a compatible game executable and the rest of its game directory. LARP is a separate project. This launcher does not supply games, download game assets, or make an unsupported title compatible.
 
 ![The launcher home screen with play and three resolution presets](docs/launcher.png)
 
-## Getting started
+## Linux preview
+
+Download **larp-launcher-linux-x86_64.tar.gz**, extract it and run **./larp-launcher.py**. The Linux GUI uses Proton through umu-run and includes a prebuilt runtime. [Linux setup, features and storage locations](linux/README.md).
+
+## Getting started on Windows
 
 1. Download **larp-launcher-windows.zip** from [Releases](https://github.com/ughhlarpers/larp-launcher/releases), extract it to a writable folder, and open **LarpLauncher.exe**. Windows x64 with .NET Framework 4.8 is recommended.
 2. Open **updates**. Import a complete LARP runtime ZIP, or paste a trusted LARP source repository into **github url** and select **import github**. For a source build, open **updates → build dependencies**. Install Rustup with the stable x64 MSVC Rust toolchain, Visual Studio 2022 Build Tools with the C++ workload, and the DirectX Shader Compiler (dxc.exe) supplied by the Windows SDK. Select **refresh** after setup. The launcher starts the installers through Windows Package Manager or opens the official download page when it is unavailable. Prebuilt runtime ZIPs can be installed directly. For an existing installation, the launcher also recognizes version folders such as `1.0.8\larp.exe` beside itself.
