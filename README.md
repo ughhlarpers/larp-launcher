@@ -20,6 +20,12 @@ Download **larp-launcher-linux-x86_64.tar.gz**, extract it and run **./larp-laun
 
 While that game is running, a live session row shows the active build and process ID. Choose **show** to bring its game window forward. A background session is labeled **no window**. Choose **end session** and confirm to terminate the selected process, then press **play** to start the currently selected build. Ending a session can discard unsaved progress.
 
+### Importing a packaged Windows runtime
+
+For a pack such as **Gimzzy-Larp.zip**, open **updates → import zip** and select the original archive. The launcher finds the single nested `bin/larp.exe` and installs everything beside it, including D3D12, DLSS, FSR and replacement shaders. A complete binary pack can be imported into a fresh launcher folder without installing source build tools.
+
+Choose the imported ZIP by name under **settings → installed release**, select your own game executable, and press **play**. The launcher starts the imported runtime directly. The pack’s outer CMD menus, PowerShell startup scripts and top-level `options.ini` belong to its standalone launch flow. For the example pack’s 60 fps cap, set `LARP_FRAME_RATE` to `60` in **advanced settings**. Advanced overrides are shared across selected runtimes. Offline **prepare pipelines** requires a runtime that implements that command.
+
 ### Windows source build tools
 
 If you want to play with the prebuilt runtime, open **updates → install prewarm + mouse runtime** and skip this guide. Follow the steps below when importing LARP source code on x64 Windows.
