@@ -17,14 +17,25 @@ public class Asset {
     public long size;
 }
 public class Release {
-    public string tag_name, name, html_url;
+    public string tag_name, name, html_url, body;
+    internal bool fromCodeberg;
+    internal string PageUrl { get { return Packages.Repository(fromCodeberg) + "/releases/tag/" + tag_name; } }
     public bool draft, prerelease;
     public Asset[] assets;
     public override string ToString() { return name ?? tag_name; }
 }
 
 static class Packages {
-    const string Repo = "https://github.com/gamingwithhomie/larp";
+    internal static string Repository(bool codeberg) {
+        return (codeberg ? "https://codeberg.org" : "https://github.com") + "/gamingwithhomie/larp";
+    }
+    internal static string Digest(Release release, Asset asset) {
+        if (!String.IsNullOrEmpty(asset.digest) || !release.fromCodeberg) return asset.digest;
+        // Match the ZIP's own checksum. A release can also list hashes for its contents.
+        string afterName = @"`\**[ \t]*(?:\([`0-9, .]+bytes\)[ \t]*[^\w\r\n`]*[ \t]*)?SHA-256:?[ \t]*`([A-Fa-f0-9]{64})`";
+        var match = Regex.Match(release.body ?? "", "`" + Regex.Escape(asset.name) + afterName, RegexOptions.IgnoreCase);
+        return match.Success ? "sha256:" + match.Groups[1].Value : null;
+    }
     static readonly Regex Tag = new Regex(@"^v[0-9]+\.[0-9]+\.[0-9]+(?:-amd(?:-test\.[0-9]+)?)?$");
     public static bool IsVersion(string folder) { return Tag.IsMatch("v" + folder) || Regex.IsMatch(folder ?? "", "^import-[a-f0-9]{16}$"); }
     public static string Display(string id) {
@@ -39,7 +50,7 @@ static class Packages {
         var client = new WebClient();
         client.Encoding = System.Text.Encoding.UTF8;
         client.Headers["User-Agent"] = "Larp-Windows-Launcher/1";
-        client.Headers["Accept"] = "application/vnd.github+json";
+        client.Headers["Accept"] = "application/json";
         return client;
     }
     internal static Asset WindowsAsset(Release release) {
@@ -48,26 +59,29 @@ static class Packages {
         string prefix = "larp-" + version + "-windows-" + gpu;
         foreach (string name in new[]{prefix + "-FULL.zip", prefix + ".zip", "larp.exe"}) {
             var asset = release.assets.FirstOrDefault(a => a.name == name &&
-                a.browser_download_url == Repo + "/releases/download/" + release.tag_name + "/" + name &&
-                Regex.IsMatch(a.digest ?? "", "^sha256:[a-fA-F0-9]{64}$") && a.size > 0);
+                a.browser_download_url == Repository(release.fromCodeberg) + "/releases/download/" + release.tag_name + "/" + name &&
+                Regex.IsMatch(Digest(release,a) ?? "", "^sha256:[a-fA-F0-9]{64}$") && a.size > 0);
             if (asset != null) return asset;
         }
         return null;
     }
-    public static List<Release> Discover(bool amd) {
+    public static List<Release> Discover(bool amd, bool codeberg) {
         var found = new List<Release>();
         var json = new JavaScriptSerializer { MaxJsonLength = 16000000 };
         using (var client = Client()) {
+            int pageSize = codeberg ? 20 : 100;
+            string endpoint = codeberg ? "https://codeberg.org/api/v1/repos/gamingwithhomie/larp/releases?limit=" : "https://api.github.com/repos/gamingwithhomie/larp/releases?per_page=";
             for (int page = 1; ; page++) {
                 var rows = json.Deserialize<Release[]>(client.DownloadString(
-                    "https://api.github.com/repos/gamingwithhomie/larp/releases?per_page=100&page=" + page));
+                    endpoint + pageSize + "&page=" + page));
                 foreach (var r in rows) {
+                    r.fromCodeberg = codeberg;
                     if (r.draft || !Tag.IsMatch(r.tag_name) || r.assets == null) continue;
                     bool isAmd = r.tag_name.Contains("-amd");
                     if (amd != isAmd || (!amd && r.prerelease)) continue;
                     if (WindowsAsset(r) != null) found.Add(r);
                 }
-                if (rows.Length < 100) break;
+                if (rows.Length < pageSize) break;
             }
         }
         return found.OrderByDescending(r => new Version(r.tag_name.Substring(1).Split('-')[0]))
@@ -88,8 +102,8 @@ static class Packages {
         try {
             string file = Path.Combine(temp, asset.name);
             using (var client = Client()) client.DownloadFile(asset.browser_download_url, file);
-            if (new FileInfo(file).Length != asset.size || !asset.digest.Equals("sha256:" + Imports.Hash(file), StringComparison.OrdinalIgnoreCase))
-                throw new IOException("Download verification failed. Try checking GitHub again.");
+            if (new FileInfo(file).Length != asset.size || !Digest(release,asset).Equals("sha256:" + Imports.Hash(file), StringComparison.OrdinalIgnoreCase))
+                throw new IOException("Download verification failed. Check releases and try again.");
             string stage = Directory.CreateDirectory(Path.Combine(temp, "runtime")).FullName;
             if (asset.name == "larp.exe") File.Move(file, Path.Combine(stage, "larp.exe"));
             else {
@@ -127,15 +141,15 @@ sealed class Launcher : Form {
     readonly Panel home = new Panel(), pages = new Panel();
     readonly Label summary = new Label();
     readonly Button settingsTab = Btn("settings"), updatesTab = Btn("updates");
-    readonly Button zipImport=Btn("import zip"), gitImport=Btn("import github");
+    readonly Button zipImport=Btn("import zip"), gitImport=Btn("import url");
     readonly TextBox repo=new TextBox();
     Dictionary<string,string> overrides=new Dictionary<string,string>();
     readonly TextBox game = new TextBox();
-    readonly ComboBox version = List(), resolution = List(), mode = List(), input = List(), console = List(), channel = List(), releases = List();
+    readonly ComboBox version = List(), resolution = List(), mode = List(), input = List(), console = List(), channel = List(), provider = List(), releases = List();
     readonly Label status = new Label();
     readonly Button warm=Btn("warm up"),storage=Btn("storage");
     readonly Label warmth=new Label {AutoSize=true,Anchor=AnchorStyles.None,ForeColor=Color.Silver};
-    readonly Button check = Btn("Check GitHub"), install = Btn("Install"), play = Btn("Play game"), notes = Btn("Release notes");
+    readonly Button check = Btn("check releases"), install = Btn("Install"), play = Btn("Play game"), notes = Btn("Release notes");
     bool busy;
     readonly FlowLayoutPanel sessions=new FlowLayoutPanel {AutoSize=true,Anchor=AnchorStyles.None,FlowDirection=FlowDirection.TopDown,WrapContents=false};
     readonly Timer sessionTimer=new Timer {Interval=3000};
@@ -250,7 +264,7 @@ sealed class Launcher : Form {
         install.Enabled = !busy && r != null && !Directory.Exists(Path.Combine(root, r.tag_name.Substring(1)));
         notes.Enabled = !busy && r != null;
         warm.Enabled=play.Enabled = !busy && version.SelectedItem != null;
-        gitImport.Enabled=zipImport.Enabled=channel.Enabled = releases.Enabled = check.Enabled = !busy;
+        gitImport.Enabled=zipImport.Enabled=provider.Enabled=channel.Enabled = releases.Enabled = check.Enabled = !busy;
     }
     public Launcher() {
         Text="larp"; ShowIcon=false; Font=new Font("Segoe UI",10); BackColor=Color.Black; ForeColor=Color.WhiteSmoke;
@@ -393,33 +407,35 @@ sealed class Launcher : Form {
         Row("gpu",new Label { Text = string.Join(" / ", real.Length > 0 ? real : gpus.ToArray()).ToLowerInvariant(), AutoSize = true });
         Choices(channel,"Windows stable (NVIDIA)","AMD test releases");
         if(real.Any(g=>Regex.IsMatch(g,"Radeon|AMD",RegexOptions.IgnoreCase)) && !real.Any(g=>g.Contains("NVIDIA"))) channel.SelectedIndex=1;
-        Row("Update channel",channel,check); Row("GitHub release",releases,install);
+        Choices(provider,"GitHub","Codeberg"); Row("release source",provider);
+        Row("Update channel",channel,check); Row("release",releases,install);
         repo.Dock=DockStyle.Fill;repo.BackColor=game.BackColor;repo.ForeColor=game.ForeColor;repo.BorderStyle=BorderStyle.FixedSingle;
-        Row("github url",repo,gitImport);Row("",zipImport,notes);
+        Row("repository url",repo,gitImport);Row("",zipImport,notes);
         var mouseBuild=Btn("install prewarm + mouse runtime");Row("",mouseBuild);
         mouseBuild.Click+=async delegate {if(busy)return;
             await Import("https://github.com/ughhlarpers/larp-launcher/releases/download/v0.4.0/larp-1.0.10-prewarm.zip");};
-        gitImport.Click+=async delegate {if(String.IsNullOrWhiteSpace(repo.Text)){status.Text="paste a github repository, tag, branch, commit or zip url";return;}await Import(repo.Text.Trim());};
+        gitImport.Click+=async delegate {if(String.IsNullOrWhiteSpace(repo.Text)){status.Text="paste a GitHub or Codeberg repository, tag, branch, commit or zip url";return;}await Import(repo.Text.Trim());};
         zipImport.Click+=async delegate {using(var file=new OpenFileDialog{Filter="zip archive (*.zip)|*.zip"}) {
             if(file.ShowDialog(this)==DialogResult.OK)await Import(file.FileName);}};
         LoadProfile();
         Page(home);
+        provider.SelectedIndexChanged += delegate { releases.Items.Clear(); EnabledState(); SaveProfile(); };
         channel.SelectedIndexChanged += delegate { releases.Items.Clear(); EnabledState(); };
         releases.SelectedIndexChanged += delegate { EnabledState(); };
         check.Click += async delegate {
-            busy=true; EnabledState(); releases.Items.Clear(); status.Text="Checking GitHub…";
-            try { bool amd=channel.SelectedIndex==1; var rows=await Task.Run(()=>Packages.Discover(amd));
+            busy=true; EnabledState(); releases.Items.Clear(); status.Text="Checking "+provider.Text+"…";
+            try { bool amd=channel.SelectedIndex==1; bool codeberg=provider.SelectedIndex==1; var rows=await Task.Run(()=>Packages.Discover(amd,codeberg));
                 foreach(var row in rows) releases.Items.Add(row);
                 if(rows.Count>0) releases.SelectedIndex=0;
                 status.Text=rows.Count==0 ? "No compatible releases with a SHA-256 digest found." : "Newest release shown first. Choose Install to download it.";
             } catch(Exception ex) { status.Text=ex.Message; } finally {busy=false; EnabledState();}
         };
         notes.Click += delegate { var r=(Release)releases.SelectedItem;
-            Process.Start("https://github.com/gamingwithhomie/larp/releases/tag/"+r.tag_name); };
+            Process.Start(r.PageUrl); };
         install.Click += async delegate {
             var r=(Release)releases.SelectedItem;
             if(Packages.WindowsAsset(r).name=="larp.exe" && !Directory.Exists(Path.Combine(root,"shader-replace")) && version.Items.Count==0){
-                await Import("https://github.com/gamingwithhomie/larp/releases/tag/"+r.tag_name); return;
+                await Import(r.PageUrl); return;
             }
             busy=true; EnabledState(); status.Text="Downloading and verifying "+r.tag_name+"…";
             try { await Task.Run(()=>Packages.Install(root,r)); Versions(r.tag_name.Substring(1)); SaveProfile(); status.Text="Installed "+r.tag_name+". Ready to play."; }
@@ -482,7 +498,7 @@ sealed class Launcher : Form {
         } catch(Exception ex){status.Text=ex.Message;}finally{busy=false;EnabledState();}
     }
     void SaveProfile() {
-        var values=new[]{game.Text,version.Text,resolution.Text,mode.Text,input.Text,console.Text,channel.Text,repo.Text,new JavaScriptSerializer().Serialize(overrides)};
+        var values=new[]{game.Text,version.Text,resolution.Text,mode.Text,input.Text,console.Text,channel.Text,repo.Text,new JavaScriptSerializer().Serialize(overrides),provider.Text};
         Directory.CreateDirectory(Path.GetDirectoryName(profile));
         string temp=profile+"."+Guid.NewGuid().ToString("N")+".tmp";
         File.WriteAllText(temp,new JavaScriptSerializer().Serialize(values));
@@ -494,6 +510,7 @@ sealed class Launcher : Form {
         try {var v=new JavaScriptSerializer().Deserialize<string[]>(File.ReadAllText(profile)); if(v==null || v.Length<7)return;
             game.Text=v[0]; var boxes=new[]{version,resolution,mode,input,console,channel};
             for(int i=0;i<boxes.Length;i++) SelectValue(boxes[i],v[i+1]);
+            if(v.Length>=10)SelectValue(provider,v[9]);
             if(v.Length>=9){repo.Text=v[7];overrides=new JavaScriptSerializer().Deserialize<Dictionary<string,string>>(v[8])??new Dictionary<string,string>();}
         } catch(Exception) {}
     }

@@ -35,13 +35,21 @@ static class Imports {
     }
     static string Fetch(string url,string temp) {
         Uri uri;
-        if(!Uri.TryCreate(url.Trim(),UriKind.Absolute,out uri) || uri.Scheme!="https" || uri.Host!="github.com" || !uri.IsDefaultPort || uri.UserInfo!="")
-            throw new IOException("enter an https://github.com repository, tag, branch, commit or zip link");
+        if(!Uri.TryCreate(url.Trim(),UriKind.Absolute,out uri) || uri.Scheme!="https" || (uri.Host!="github.com" && uri.Host!="codeberg.org") || !uri.IsDefaultPort || uri.UserInfo!="")
+            throw new IOException("enter an HTTPS GitHub or Codeberg repository, tag, branch, commit or zip link");
         var p=uri.AbsolutePath.Trim('/').Split('/');
-        if(p.Length<2 || !Regex.IsMatch(p[0],@"^[a-zA-Z0-9-]+$") || !Regex.IsMatch(p[1],@"^[a-zA-Z0-9_.-]+$") || p[1]=="..") throw new IOException("invalid github repository");
+        if(p.Length<2 || !Regex.IsMatch(p[0],@"^[a-zA-Z0-9-]+$") || !Regex.IsMatch(p[1],@"^[a-zA-Z0-9_.-]+$") || p[1]=="..") throw new IOException("invalid repository");
         string repo=p[1].EndsWith(".git")?p[1].Substring(0,p[1].Length-4):p[1];
-        string api="https://api.github.com/repos/"+p[0]+"/"+repo;
+        bool codeberg=uri.Host=="codeberg.org";
+        string api=(codeberg?"https://codeberg.org/api/v1/repos/":"https://api.github.com/repos/")+p[0]+"/"+repo;
+        string archive="https://codeberg.org/"+p[0]+"/"+repo+"/archive/";
         string download=api+"/zipball", expected=null;
+        if(codeberg && p.Length==2) {
+            using(var client=Packages.Client()) {
+                var meta=new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(client.DownloadString(api));
+                download=archive+Uri.EscapeDataString((string)meta["default_branch"])+".zip";
+            }
+        }
         if(p.Length>2) {
             if(p[2]=="archive" && p.Last().EndsWith(".zip",StringComparison.OrdinalIgnoreCase)) download=uri.AbsoluteUri;
             else if(p[2]=="releases" && p.Length>=5 && p[3]=="download" && p.Last().EndsWith(".zip",StringComparison.OrdinalIgnoreCase)) {
@@ -49,19 +57,23 @@ static class Imports {
                 using(var client=Packages.Client()) {
                     var release=new JavaScriptSerializer().Deserialize<Release>(client.DownloadString(api+"/releases/tags/"+tag));
                     var asset=release.assets.FirstOrDefault(a=>a.browser_download_url==uri.GetLeftPart(UriPartial.Path));
-                    if(asset==null) throw new IOException("github could not verify the release asset");
-                    expected=asset.digest; download=asset.browser_download_url;
+                    if(asset==null) throw new IOException("repository could not verify the release asset");
+                    release.fromCodeberg=codeberg;
+                    expected=Packages.Digest(release,asset);
+                    if(codeberg && String.IsNullOrEmpty(expected))throw new IOException("no SHA-256 published for this Codeberg release asset");
+                     download=asset.browser_download_url;
                 }
             } else {
-                int offset=p[2]=="tree" || p[2]=="commit"?3:p.Length>=4 && p[2]=="releases" && p[3]=="tag"?4:0;
+                int offset=codeberg && p.Length>=5 && p[2]=="src" && (p[3]=="branch" || p[3]=="tag" || p[3]=="commit")?4:p[2]=="tree" || p[2]=="commit"?3:p.Length>=4 && p[2]=="releases" && p[3]=="tag"?4:0;
                 if(offset==0 || offset>=p.Length) throw new IOException("use a repository, branch, commit, release tag or zip link");
-                download+="/"+String.Join("/",p.Skip(offset));
+                string revision=String.Join("/",p.Skip(offset));
+                download=codeberg?archive+revision+".zip":download+"/"+revision;
             }
         }
         string zip=Path.Combine(temp,"download.zip");
         using(var client=Packages.Client()) client.DownloadFile(download,zip);
         if(!String.IsNullOrEmpty(expected) && !String.Equals("sha256:"+Hash(zip),expected,StringComparison.OrdinalIgnoreCase))
-            throw new IOException("github package checksum mismatch");
+            throw new IOException("release package checksum mismatch");
         return zip;
     }
     static void Agility(string stage,string temp) {
