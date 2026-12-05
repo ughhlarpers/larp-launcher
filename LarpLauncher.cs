@@ -421,11 +421,30 @@ sealed class Launcher : Form {
             if(Storage.Dialog(this,Storage.Resolve(cache,cwd),Storage.Resolve(Support.DataRoot(overrides),cwd),game.Text,
                 version.SelectedIndex<0?null:Path.Combine(root,version.Text),!busy && version.SelectedIndex>=0 && File.Exists(game.Text)))Launch(true);
         }catch(Exception ex){status.Text=ex.Message;}};
-        FormClosing += delegate(object sender,FormClosingEventArgs e) { if(busy){e.Cancel=true; return;} try {SaveProfile();} catch(IOException) {} catch(UnauthorizedAccessException) {} };
+        FormClosing += delegate(object sender,FormClosingEventArgs e) { if(busy){e.Cancel=true; return;} try {SaveProfile();} catch(IOException) {} catch(UnauthorizedAccessException) {}
+            if(e.CloseReason==CloseReason.UserClosing && Warmup.Active){e.Cancel=true;Hide();}
+        };
         EnabledState();
         Shown+=async delegate {sessionTimer.Start();await RefreshSessions();};
         sessionTimer.Tick+=async delegate {await RefreshSessions();};
         FormClosed+=delegate {sessionTimer.Dispose();};
+    }
+    internal void RestoreWindow(){if(WindowState==FormWindowState.Minimized)WindowState=FormWindowState.Normal;Show();Activate();}
+    void SessionFinished(int pid,DateTime start,string error){
+        if(IsDisposed || !IsHandleCreated)return;
+        try{BeginInvoke(new Action(delegate{
+            if(error!=null)status.Text="session monitor: "+error;
+            if(!Visible && !Warmup.Active)Close();
+            else if(Visible)ReadFinalReport(pid,start);
+        }));}catch(InvalidOperationException){}
+    }
+    async void ReadFinalReport(int pid,DateTime start){
+        try{
+            string dir=CrashDirectory();
+            var report=await Task.Run(()=>CrashReport.Find(dir,pid,start.ToUniversalTime().AddSeconds(-2)));
+            if(!IsDisposed && report!=null){lastCrash=report;details.Visible=true;status.Text=report.Explanation;}
+            if(!IsDisposed)await RefreshSessions();
+        }catch(Exception ex){if(!IsDisposed)status.Text=ex.Message;}
     }
     void Launch(bool warming) {
             try { var info=Packages.LaunchInfo(root,version.Text,game.Text,resolution.Text,mode.Text,
@@ -435,7 +454,7 @@ sealed class Launcher : Form {
                 if(active.Count!=0){status.Text="already running: "+active[0].VersionName(root)+" (pid "+active[0].Id+"). see session controls.";return;}
                 SaveProfile();
                 DateTime launch=DateTime.UtcNow.AddSeconds(-2);
-                int pid=Warmup.Start(info,warming);observed[pid]=launch;details.Visible=false;
+                int pid=Warmup.Start(info,warming,SessionFinished);observed[pid]=launch;details.Visible=false;
                 if(warming){monitoredPid=pid;menuWasReady=false;status.Text="warm-up started · pid "+pid;}
                 else status.Text="started larp "+version.Text+" · pid "+pid;
             } catch(Exception ex) {status.Text=ex.Message;}
@@ -466,7 +485,7 @@ sealed class Launcher : Form {
         } catch(Exception) {}
     }
     [STAThread] static void Main(string[] args) {
-        if(args.Length==1 && args[0]=="--warmup-monitor"){Warmup.Monitor();return;}
+
         bool first;
         using(var activate=new System.Threading.EventWaitHandle(false,System.Threading.EventResetMode.AutoReset,
             @"Local\Ughhlarpers.LarpLauncher.Activate",out first)){
@@ -474,7 +493,7 @@ sealed class Launcher : Form {
             Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
             using(var form=new Launcher()){
                 var timer=new Timer {Interval=250};
-                timer.Tick+=delegate{if(activate.WaitOne(0)){if(form.WindowState==FormWindowState.Minimized)form.WindowState=FormWindowState.Normal;form.Show();form.Activate();}};
+                timer.Tick+=delegate{if(activate.WaitOne(0)){form.RestoreWindow();}};
                 timer.Start();try{Application.Run(form);}finally{timer.Dispose();}
             }
         }

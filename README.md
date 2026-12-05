@@ -14,6 +14,8 @@ A small Windows launcher for LARP. Pick a game executable, choose a preset, and 
 
 While that game is running, a live session row shows the active build and process ID. Choose **show** to bring its game window forward. A background session is labeled **no window**. Choose **end session** and confirm to terminate the selected process, then press **play** to start the currently selected build. Ending a session can discard unsaved progress.
 
+For source builds, follow the [Windows build tools installation guide](docs/source-build-tools.html).
+
 ### Which download do I need?
 
 Download **larp-launcher-windows.zip** for the launcher. For optional mouse remapping, choose **updates → install prewarm + mouse runtime**. That button downloads the compiled runtime. The separate **mouse-bindings-source.zip** is for inspecting or building its code.
@@ -24,9 +26,9 @@ The launcher is unsigned. Windows SmartScreen may display an unknown-publisher o
 
 If antivirus names a threat or quarantines a file, leave it quarantined and report the detection name, product, affected filename, hash and release version in a GitHub issue. Keep protection enabled. Third-party runtimes and source builds contain their own executable code.
 
-### Updating during play
+### Updating after play
 
-Close the launcher window, extract the new release to a temporary folder, copy **LarpLauncher.exe** over your installed launcher, and reopen it. The running game continues. If the session monitor is in use, replace **LarpSessionMonitor.exe** after the game exits. The updates tab installs runtimes, which are selected for the next game launch.
+Exit the game and close the launcher window before replacing LarpLauncher.exe. If you already closed the window during play, the launcher exits automatically after it finishes saving the session log.
 
 ### Prepare pipelines before starting the game
 
@@ -34,11 +36,11 @@ Choose **updates → install prewarm + mouse runtime**, then **prepare pipelines
 
 ### Warm up ahead of time
 
-Choose **warm up** to start the actual game with the selected settings. You can leave the launcher or close its window. The background session monitor watches for LARP's startup pipeline queue to drain and menu input to unlock. Reopen the launcher to check the same session. **Ready to play** means the runtime reported that milestone. Choose **show** to switch to the game. A later scene can still require more pipelines. Forks that omit the readiness message can be checked in the game window.
+Choose **warm up** to start the actual game with the selected settings. You can leave the launcher or close its window. The launcher watches for LARP's startup pipeline queue to drain and menu input to unlock. Reopen the launcher to check the same session. **Ready to play** means the runtime reported that milestone. Choose **show** to switch to the game. A later scene can still require more pipelines. Forks that omit the readiness message can be checked in the game window.
 
 **Storage** shows folder paths and logical file sizes for pipeline and shader caches, prepared images, DirectStorage data, title data and the selected runtime. Open a row to inspect it. **Clear caches** deletes recognized compiled shader and pipeline cache files, including the recorded pipeline lists. **Clear + warm up** then starts a fresh game session. Close all LARP games first. The confirmation shows the shared cache locations; resetting them can affect several titles and builds. The launcher leaves saves, game files, driver caches and other runtime data alone.
 
-Windows shows one launcher window per sign-in session. Opening the launcher again focuses it. Keep **LarpSessionMonitor.exe** beside the launcher when extracting or updating. This helper monitors the game across launcher restarts.
+Opening the launcher again shows the existing session. Closing its window during play keeps that same process running in the background to track warm-up readiness and record crashes.
 
 ### Optional NVIDIA setup
 
@@ -77,7 +79,7 @@ Upstream LARP 1.0.10 hardcodes physical mouse buttons. For those controls, use *
 
 ### Share a crash report
 
-After a matching session crashes, **crash details** shows the recorded reason and original evidence. **Settings → last crash** opens the latest available report with the title, time and PID. A log reporting a specific FSR4 output-size mismatch offers that resolution for the next launch. GPU device removal and unknown exceptions show what the runtime reported; an exception code alone cannot establish a root cause. For abnormal exits without a title crash report, the background monitor records the exit code and up to 18 recent stderr lines under `%LOCALAPPDATA%\LarpLauncher\reports`. **Show log** locates the file for review.
+After a matching session crashes, **crash details** shows the recorded reason and original evidence. **Settings → last crash** opens the latest available report with the title, time and PID. A log reporting a specific FSR4 output-size mismatch offers that resolution for the next launch. GPU device removal and unknown exceptions show what the runtime reported; an exception code alone cannot establish a root cause. For abnormal exits without a title crash report, the launcher records the exit code and up to 18 recent stderr lines under `%LOCALAPPDATA%\LarpLauncher\reports`. **Show log** locates the file for review.
 
 In **settings**, choose **share crash logs**, then choose where to save the ZIP. The launcher reads the most recent 1 MiB of each available per-title `crashes.log` under the effective `LARP_DATA_DIR` (normally `%LOCALAPPDATA%\larp\data`). It replaces matching Windows profile and selected game-directory paths, then opens File Explorer with the ZIP selected. Review its contents and attach it to the issue or message you choose. Exporting does not upload anything. If the runtime has not written a crash log there, the launcher tells you.
 
