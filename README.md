@@ -22,13 +22,19 @@ While that game is running, a live session row shows the active build and proces
 
 ### Windows source build tools
 
-**Using a prebuilt runtime?** You can skip these tools. Install them when you want to compile LARP from a source ZIP or a GitHub repository.
+If you want to play with the prebuilt runtime, open **updates → install prewarm + mouse runtime** and skip this guide. Follow the steps below when importing LARP source code on x64 Windows.
 
-| Tool | Why it is needed | Official download |
-| --- | --- | --- |
-| Rustup and Cargo | Install the stable x64 MSVC Rust toolchain. Cargo uses it to compile the runtime. | [Install Rust](https://rust-lang.org/tools/install/) |
-| Visual Studio 2022 Build Tools | Choose **Desktop development with C++** for the native x64 compiler and linker used by the build. | [Build Tools 2022 installer](https://aka.ms/vs/17/release/vs_buildtools.exe) |
-| DirectX Shader Compiler (dxc.exe) | Compiles the replacement shaders. Install the Windows SDK if your C++ workload did not already supply DXC. | [Download the Windows SDK](https://developer.microsoft.com/en-us/windows/downloads/windows-sdk/) |
+1. **Install the C++ tools.** Open the [Visual Studio 2022 Build Tools installer](https://aka.ms/vs/17/release/vs_buildtools.exe). If Build Tools 2022 is already installed, choose **Modify** in Visual Studio Installer. Select **Desktop development with C++**. In the installation details, include **MSVC v143 x64/x86 build tools** and a **Windows 10 or 11 SDK**, then apply the changes. MSVC supplies the compiler and linker used by the Windows build.
+
+2. **Check the shader compiler.** In File Explorer, paste `%ProgramFiles(x86)%\Windows Kits\10\bin` into the address bar. Open a version-numbered folder, then **x64**, and look for **dxc.exe**. LARP uses it to compile replacement shaders. If it is missing, install the [Windows SDK](https://developer.microsoft.com/en-us/windows/downloads/windows-sdk/) and check again. LARP searches this SDK location directly.
+
+3. **Install Rust.** Download and run **rustup-init.exe (x64)** from the [official Rust install page](https://rust-lang.org/tools/install/). For a new installation, accept the default stable MSVC toolchain. Rustup supplies the Rust compiler and Cargo builds the runtime.
+
+4. **Verify the tools.** Open a new **x64 Native Tools Command Prompt for VS 2022** from the Start menu. Run `cl` and look for the Microsoft compiler banner for x64. Run `rustc -vV` and check for `host: x86_64-pc-windows-msvc`, then run `cargo --version` and check for a version number. If a tool is missing, revisit its install step and open a new prompt before checking again.
+
+5. **Build your runtime.** Reopen the launcher so it picks up the new environment. In **updates**, choose **import zip** for a source ZIP, or enter the trusted repository URL and select **import github**. Review the build prompt and confirm. When the launcher reports **runtime ready**, select your own game executable in **settings** and press **play**.
+
+**Why the setup is manual.** Microsoft Defender flagged the published v0.4.1 Windows ZIP. Its alert identified the archive as a whole. We could not confirm which component triggered it. We withdrew that download and restored the original v0.4.0 ZIP. Hosting this guide separately keeps that release verifiable against its published checksum and lets source builders install each tool directly from its publisher. Keep antivirus protection enabled.
 
 For a separate window with these links, download and open the [build tools guide](https://github.com/ughhlarpers/larp-launcher/releases/download/v0.4.0/source-build-tools.html).
 

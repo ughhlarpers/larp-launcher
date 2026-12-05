@@ -6,15 +6,16 @@
 <style>
 :root{color-scheme:dark;font:1rem/1.5 system-ui,sans-serif;background:#111;color:#eee}
 dialog{position:relative;margin:6vh auto;padding:1.5rem;width:min(35rem,80vw);background:#191919;color:#eee;border:1px solid #666}
-h1{font-size:1.5rem;margin-top:0}a{color:#a9d6ff}dt{font-weight:600}dd{margin:0 0 1rem}
+h1{font-size:1.5rem;margin-top:0}a{color:#a9d6ff}li{margin-bottom:1rem}h2{font-size:1.15rem}code{overflow-wrap:anywhere}
 </style>
 <dialog open aria-labelledby="heading">
 <h1 id="heading">source build tools</h1>
-<p>Using a prebuilt runtime? You can go straight to play. Install these tools if you want the launcher to build LARP from a source ZIP or GitHub repository.</p>
-<dl>
-<dt><a href="https://rust-lang.org/tools/install/">Rustup and Cargo</a></dt><dd>Choose the stable x64 MSVC Rust toolchain. Cargo uses it to compile the runtime.</dd>
-<dt><a href="https://aka.ms/vs/17/release/vs_buildtools.exe">Visual Studio 2022 Build Tools</a></dt><dd>Select Desktop development with C++ for the x64 compiler and linker.</dd>
-<dt><a href="https://developer.microsoft.com/en-us/windows/downloads/windows-sdk/">Windows SDK with dxc.exe</a></dt><dd>The DirectX Shader Compiler builds replacement shaders. Your C++ workload may already include it.</dd>
-</dl>
+<p>If you want to play with the prebuilt runtime, open <strong>updates → install prewarm + mouse runtime</strong> and skip this guide. Follow the steps below when importing LARP source code on x64 Windows.</p><ol>
+<li><strong>Install the C++ tools.</strong> Open the <a href="https://aka.ms/vs/17/release/vs_buildtools.exe">Visual Studio 2022 Build Tools installer</a>. If Build Tools 2022 is already installed, choose <strong>Modify</strong> in Visual Studio Installer. Select <strong>Desktop development with C++</strong>. In the installation details, include <strong>MSVC v143 x64/x86 build tools</strong> and a <strong>Windows 10 or 11 SDK</strong>, then apply the changes. MSVC supplies the compiler and linker used by the Windows build.</li>
+<li><strong>Check the shader compiler.</strong> In File Explorer, paste <code>%ProgramFiles(x86)%\Windows Kits\10\bin</code> into the address bar. Open a version-numbered folder, then <strong>x64</strong>, and look for <strong>dxc.exe</strong>. LARP uses it to compile replacement shaders. If it is missing, install the <a href="https://developer.microsoft.com/en-us/windows/downloads/windows-sdk/">Windows SDK</a> and check again. LARP searches this SDK location directly.</li>
+<li><strong>Install Rust.</strong> Download and run <strong>rustup-init.exe (x64)</strong> from the <a href="https://rust-lang.org/tools/install/">official Rust install page</a>. For a new installation, accept the default stable MSVC toolchain. Rustup supplies the Rust compiler and Cargo builds the runtime.</li>
+<li><strong>Verify the tools.</strong> Open a new <strong>x64 Native Tools Command Prompt for VS 2022</strong> from the Start menu. Run <code>cl</code> and look for the Microsoft compiler banner for x64. Run <code>rustc -vV</code> and check for <code>host: x86_64-pc-windows-msvc</code>, then run <code>cargo --version</code> and check for a version number. If a tool is missing, revisit its install step and open a new prompt before checking again.</li>
+<li><strong>Build your runtime.</strong> Reopen the launcher so it picks up the new environment. In <strong>updates</strong>, choose <strong>import zip</strong> for a source ZIP, or enter the trusted repository URL and select <strong>import github</strong>. Review the build prompt and confirm. When the launcher reports <strong>runtime ready</strong>, select your own game executable in <strong>settings</strong> and press <strong>play</strong>.</li>
+</ol><h2>why the setup is manual</h2><p>Microsoft Defender flagged the published v0.4.1 Windows ZIP. Its alert identified the archive as a whole. We could not confirm which component triggered it. We withdrew that download and restored the original v0.4.0 ZIP. Hosting this guide separately keeps that release verifiable against its published checksum and lets source builders install each tool directly from its publisher. Keep antivirus protection enabled.</p>
 </dialog>
 </html>
