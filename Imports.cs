@@ -1,0 +1,126 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Net;
+using System.Security.Cryptography;
+using System.Text.RegularExpressions;
+using System.Web.Script.Serialization;
+
+static class Imports {
+    internal static string Hash(string path) {
+        using (var stream=File.OpenRead(path))
+        using (var sha=SHA256.Create()) return BitConverter.ToString(sha.ComputeHash(stream)).Replace("-","").ToLowerInvariant();
+    }
+    static void Extract(string file,string dest) {
+        long total=0;
+        using(var zip=ZipFile.OpenRead(file)) {
+            if(zip.Entries.Count>50000) throw new IOException("too many files in zip");
+            foreach(var entry in zip.Entries) {
+                string name=entry.FullName.Replace('\\','/');
+                var parts=name.TrimEnd('/').Split('/');
+                if(parts.Any(s=>s.Length==0 || s.EndsWith(".") || s.EndsWith(" ") || s.IndexOfAny(Path.GetInvalidFileNameChars())>=0 ||
+                    Regex.IsMatch(s,@"^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)",RegexOptions.IgnoreCase)))
+                    throw new IOException("invalid zip path");
+                string target=Path.GetFullPath(Path.Combine(dest,String.Join(Path.DirectorySeparatorChar.ToString(),parts)));
+                if(!target.StartsWith(dest+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase)) throw new IOException("invalid zip path");
+                if(name.EndsWith("/")) { Directory.CreateDirectory(target); continue; }
+                total=checked(total+entry.Length);
+                if(total>4L*1024*1024*1024) throw new IOException("package exceeds 4 gib");
+                Directory.CreateDirectory(Path.GetDirectoryName(target)); entry.ExtractToFile(target);
+            }
+        }
+    }
+    static string Fetch(string url,string temp) {
+        Uri uri;
+        if(!Uri.TryCreate(url.Trim(),UriKind.Absolute,out uri) || uri.Scheme!="https" || uri.Host!="github.com" || !uri.IsDefaultPort || uri.UserInfo!="")
+            throw new IOException("enter an https://github.com repository, tag, branch, commit or zip link");
+        var p=uri.AbsolutePath.Trim('/').Split('/');
+        if(p.Length<2 || !Regex.IsMatch(p[0],@"^[a-zA-Z0-9-]+$") || !Regex.IsMatch(p[1],@"^[a-zA-Z0-9_.-]+$") || p[1]=="..") throw new IOException("invalid github repository");
+        string repo=p[1].EndsWith(".git")?p[1].Substring(0,p[1].Length-4):p[1];
+        string api="https://api.github.com/repos/"+p[0]+"/"+repo;
+        string download=api+"/zipball", expected=null;
+        if(p.Length>2) {
+            if(p[2]=="archive" && p.Last().EndsWith(".zip",StringComparison.OrdinalIgnoreCase)) download=uri.AbsoluteUri;
+            else if(p[2]=="releases" && p.Length>=5 && p[3]=="download" && p.Last().EndsWith(".zip",StringComparison.OrdinalIgnoreCase)) {
+                string tag=String.Join("/",p.Skip(4).Take(p.Length-5));
+                using(var client=Packages.Client()) {
+                    var release=new JavaScriptSerializer().Deserialize<Release>(client.DownloadString(api+"/releases/tags/"+tag));
+                    var asset=release.assets.FirstOrDefault(a=>a.browser_download_url==uri.GetLeftPart(UriPartial.Path));
+                    if(asset==null) throw new IOException("github could not verify the release asset");
+                    expected=asset.digest; download=asset.browser_download_url;
+                }
+            } else {
+                int offset=p[2]=="tree" || p[2]=="commit"?3:p.Length>=4 && p[2]=="releases" && p[3]=="tag"?4:0;
+                if(offset==0 || offset>=p.Length) throw new IOException("use a repository, branch, commit, release tag or zip link");
+                download+="/"+String.Join("/",p.Skip(offset));
+            }
+        }
+        string zip=Path.Combine(temp,"download.zip");
+        using(var client=Packages.Client()) client.DownloadFile(download,zip);
+        if(!String.IsNullOrEmpty(expected) && !String.Equals("sha256:"+Hash(zip),expected,StringComparison.OrdinalIgnoreCase))
+            throw new IOException("github package checksum mismatch");
+        return zip;
+    }
+    static void Agility(string stage,string temp) {
+        const string url="https://api.nuget.org/v3-flatcontainer/microsoft.direct3d.d3d12/1.620.2/microsoft.direct3d.d3d12.1.620.2.nupkg";
+        string pkg=Path.Combine(temp,"agility.nupkg");
+        using(var client=Packages.Client()) client.DownloadFile(url,pkg);
+        if(Hash(pkg)!="70489669c2bbeaf318b62d72b0ac3e753d521387bfc848c9763791c4e920bfcc") throw new IOException("direct3d package checksum mismatch");
+        string dir=Path.Combine(stage,"D3D12");Directory.CreateDirectory(dir);
+        using(var zip=ZipFile.OpenRead(pkg))
+            foreach(string name in new[]{"build/native/bin/x64/D3D12Core.dll","build/native/bin/x64/d3d12SDKLayers.dll","LICENSE.txt","LICENSE-CODE.txt"})
+                zip.GetEntry(name).ExtractToFile(Path.Combine(dir,Path.GetFileName(name)));
+    }
+    public static void Runtime(string root,string stage) {
+        var options=new[]{Path.Combine(root,"1.0.8"),root}.Concat(Directory.GetDirectories(root).Where(d=>Packages.IsVersion(Path.GetFileName(d))));
+        foreach(string part in new[]{"D3D12","shader-replace"}) {
+            string dest=Path.Combine(stage,part);
+            if(Directory.Exists(dest)) continue;
+            var src=options.Select(d=>Path.Combine(d,part)).FirstOrDefault(Directory.Exists);
+            if(src==null) throw new IOException("first import a complete runtime zip or build a source repository to supply "+part);
+            Packages.CopyTree(src,dest);
+        }
+        if(!File.Exists(Path.Combine(stage,"D3D12","D3D12Core.dll")) || !Directory.EnumerateFiles(Path.Combine(stage,"shader-replace"),"*.dxil").Any())
+            throw new IOException("incomplete graphics runtime");
+    }
+    static string Cargo() {
+        var paths=new[]{Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),".cargo","bin")}.Concat((Environment.GetEnvironmentVariable("PATH")??"").Split(';'));
+        return paths.Where(Path.IsPathRooted).Select(p=>Path.Combine(p.Trim('"'),"cargo.exe")).FirstOrDefault(File.Exists);
+    }
+    public static string Install(string root,string source,Func<bool> approveBuild) {
+        string temp=Directory.CreateDirectory(Path.Combine(Path.GetTempPath(),"larp-import-"+Guid.NewGuid().ToString("N"))).FullName;
+        string stage=Path.Combine(root,".install-"+Guid.NewGuid().ToString("N"));
+        try {
+            string zip=File.Exists(source)?source:Fetch(source,temp);
+            string key="import-"+Hash(zip).Substring(0,16);
+            if(File.Exists(Path.Combine(root,key,"larp.exe"))) return key;
+            string unpack=Directory.CreateDirectory(Path.Combine(temp,"package")).FullName;
+            Extract(zip,unpack);
+            var bins=Directory.GetFiles(unpack,"larp.exe",SearchOption.AllDirectories);
+            if(bins.Length>1) throw new IOException("zip contains multiple runtimes; import the desired runtime separately");
+            if(bins.Length==1) Packages.CopyTree(Path.GetDirectoryName(bins[0]),stage);
+            else {
+                var manifests=Directory.GetFiles(unpack,"Cargo.toml",SearchOption.AllDirectories)
+                    .Select(Path.GetDirectoryName).Where(d=>File.Exists(Path.Combine(d,"apps","larp","Cargo.toml")) && File.Exists(Path.Combine(d,"Cargo.lock"))).ToArray();
+                if(manifests.Length!=1) throw new IOException("expected a larp.exe runtime or one larp cargo workspace");
+                if(!approveBuild()) throw new OperationCanceledException("source build cancelled");
+                string cargo=Cargo(); if(cargo==null) throw new IOException("source builds require rust, visual c++ build tools and windows sdk with dxc");
+                string src=manifests[0], target=Path.Combine(temp,"target");
+                var info=new ProcessStartInfo(cargo,"build --locked --release -p larp") {WorkingDirectory=src,UseShellExecute=false};
+                info.EnvironmentVariables["CARGO_TARGET_DIR"]=target;
+                using(var process=Process.Start(info)){process.WaitForExit(); if(process.ExitCode!=0) throw new IOException("cargo build failed (exit "+process.ExitCode+")");}
+                Directory.CreateDirectory(stage);File.Copy(Path.Combine(target,"release","larp.exe"),Path.Combine(stage,"larp.exe"));
+                Packages.CopyTree(Path.Combine(src,"target","shader-replace"),Path.Combine(stage,"shader-replace"));
+                string license=Path.Combine(src,"LICENSE"); if(File.Exists(license)) File.Copy(license,Path.Combine(stage,"LICENSE"));
+                string agility=Path.Combine(src,"apps","larp","src","agility.rs");
+                if(File.Exists(agility) && Regex.IsMatch(File.ReadAllText(agility),@"D3D12SDKVersion\s*:\s*u32\s*=\s*620\s*;")) Agility(stage,temp);
+            }
+            Runtime(root,stage);
+            File.WriteAllText(Path.Combine(stage,"launcher-source.txt"),File.Exists(source)?Path.GetFileName(source):source);
+            Directory.Move(stage,Path.Combine(root,key)); return key;
+        } finally { if(Directory.Exists(stage)) Directory.Delete(stage,true); if(Directory.Exists(temp)) Directory.Delete(temp,true); }
+    }
+}
