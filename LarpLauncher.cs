@@ -309,13 +309,15 @@ sealed class Launcher : Form {
             }
         };
         Row("",advanced,export);
-        var titleSettings=Btn("open title settings.ini");
-        titleSettings.Click+=delegate {
-            string dir=Support.DataRoot(overrides);
-            using(var picker=new OpenFileDialog {Title="choose a title's settings.ini",Filter="title settings (settings.ini)|settings.ini",InitialDirectory=Directory.Exists(dir)?dir:root}) {
-                if(picker.ShowDialog(this)==DialogResult.OK)Process.Start(Path.Combine(Environment.SystemDirectory,"notepad.exe"),"\""+picker.FileName+"\"");
-            }
-        };var previous=Btn("last crash");previous.Click+=delegate{try{ShowCrash(CrashReport.Find(CrashDirectory(),0,DateTime.MinValue));}catch(Exception ex){status.Text=ex.Message;}};
+        var titleSettings=Btn("game settings");
+        titleSettings.Click+=delegate {try{
+            string title=SaveImport.TitleFolder(game.Text,Support.DataRoot(overrides));
+            var info=Packages.LaunchInfo(root,version.Text,game.Text,resolution.Text,mode.Text,input.Text,console.Text);
+            foreach(var option in overrides)info.EnvironmentVariables[option.Key]=option.Value;
+            bool known=version.Text=="1.0.10" || File.Exists(Path.Combine(root,version.Text,"larp-input-v1.txt"));
+            PictureSettings.Edit(this,Path.Combine(title,"settings.ini"),known,key=>info.EnvironmentVariables[key]);
+        }catch(Exception ex){MessageBox.Show(this,ex.Message,"game settings");}};
+        var previous=Btn("last crash");previous.Click+=delegate{try{ShowCrash(CrashReport.Find(CrashDirectory(),0,DateTime.MinValue));}catch(Exception ex){status.Text=ex.Message;}};
         Row("",titleSettings,previous);
         var importSaves=Btn("import saves");Row("",importSaves);
         importSaves.Click+=delegate{

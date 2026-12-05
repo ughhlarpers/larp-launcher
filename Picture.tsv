@@ -1,0 +1,99 @@
+picture	language	language	default, en, de, fr, pl, tr, zh-CN, zh-TW	LARP_LANGUAGE
+picture	resolution	Resolution	default, 3840x2160, 2560x1440, 1920x1080, 1664x936, 1280x720	LARP_RESOLUTION
+picture	frame_rate	Frame-rate cap	default, 30, 40, 60	LARP_FRAME_RATE
+picture	upscaler	Upscaler	default, off, dlss, fsr	LARP_UPSCALER
+picture	upscaler_mode	Upscaler mode	default, quality, balanced, performance, ultra performance	LARP_UPSCALER_SCALE
+picture	upscaler_sharpening	Upscaler sharpening	default, off, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1	LARP_SHARPENING
+picture	exposure	exposure (ev)	default, -2.0, -1.5, -1.0, -0.75, -0.5, -0.25, 0.0, +0.25, +0.5, +0.75, +1.0, +1.5, +2.0	LARP_EXPOSURE
+picture	frame_generation	Frame generation	default, off, 2x, 3x, 4x	LARP_FRAME_GENERATION
+picture	frame_generator	Frame generator	default, dlss, fsr	LARP_FRAME_GENERATOR
+picture	reflex	NVIDIA Reflex	default, off, on, boost	LARP_REFLEX
+picture	texture_detail	Texture detail	default, full, 1 level down, 2 levels down	LARP_TEXTURE_DETAIL
+picture	scaling_mode	Render scale (title's)	default, 1/1, 1/2, 2/3, 3/4, 4/5, 5/6, 7/8, 9/10, 11/12, 14/15, 29/30
+picture	taa	Temporal anti-aliasing	default, 0, 1, 2
+picture	motion_blur	Motion blur	default, off, on
+picture	motion_blur_limit	Motion blur limit	default, 4, 8, 12, 16, 24, 32
+picture	motion_blur_scale	Motion blur scale	default, 0.25, 0.5, 0.75, 1, 1.5, 2
+picture	gamma	Gamma	default, 0 to 30
+picture	sync_interval	Sync interval	default, 1, 2, 3, 4
+untested	desired_fps	Desired frame rate	default, 30, 40, 60
+untested	directional_shadow_quality	Sun shadow quality	default, low, medium, high, ultra
+untested	global_illumination_quality	Global illumination quality	default, low, medium, high, ultra
+untested	graphics_quality_preset	Graphics quality preset	default, 0, 1, 2, 3
+untested	lighting_quality	Lighting quality	default, low, medium, high, ultra
+untested	local_shadow_quality	Local shadow quality	default, low, medium, high, ultra
+untested	mirror_quality	Mirror quality	default, low, medium, high, ultra
+untested	particle_quality	Particle quality	default, low, medium, high, ultra
+untested	reflection_quality	Reflection quality	default, low, medium, high, ultra
+untested	subsurface_scatter_quality	Subsurface scattering	default, low, medium, high, ultra
+untested	tessellation	Tessellation	default, low, medium, high, ultra
+untested	texture_quality	Texture quality	default, low, medium, high, ultra
+untested	volumetrics_quality	Volumetrics quality	default, low, medium, high, ultra
+untested	water_quality	Water quality	default, low, medium, high, ultra
+untested	async_compute_enabled	Asynchronous compute	default, off, on
+untested	alpha_transmission	Light through thin surfaces	default, low, medium, high, ultra
+untested	bvh_quality	Ray-tracing structure quality	default, low, medium, high, ultra
+untested	damage_models_enabled	Damage models	default, off, on
+untested	decal_quality	Decal quality	default, low, medium, high, ultra
+untested	decoration_resolution_shift	Decoration texture shift	default, 0, 1, 2, 3
+untested	deepsurface_quality	Deep surface quality	default, low, medium, high, ultra
+untested	directional_screen_space_shadow_quality	Sun screen-space shadows	default, 0, 1, 2, 3
+untested	fur_display_quality	Fur display quality	default, low, medium, high, ultra
+untested	grass_lod	Grass detail distance	default, 0.25, 0.5, 0.75, 1, 1.5, 2, 4
+untested	hair_gpu_memory_budget	Hair memory budget	default, low, medium, high, ultra
+untested	hair_simulation_quality	Hair simulation quality	default, low, medium, high, ultra
+untested	lod_scale	Object detail distance	default, 0.25, 0.5, 0.75, 1, 1.5, 2, 4
+untested	tex_lod_scale_global	Texture distance, all	default, 0.25, 0.5, 0.75, 1, 1.5, 2, 4
+untested	tex_lod_scale_mat_high	Texture distance, high mat.	default, 0.0625, 0.125, 0.1875, 0.25, 0.375, 0.5, 1
+untested	tex_lod_scale_mat_med	Texture distance, medium mat.	default, 0.125, 0.25, 0.375, 0.5, 0.75, 1, 2
+untested	tex_lod_scale_mat_low	Texture distance, low mat.	default, 0.25, 0.5, 0.75, 1, 1.5, 2, 4
+untested	tex_lod_scale_buildings	Texture distance, buildings	default, 0.25, 0.5, 0.75, 1, 1.5, 2, 4
+untested	tex_lod_scale_objects	Texture distance, objects	default, 0.25, 0.5, 0.75, 1, 1.5, 2, 4
+untested	tex_lod_scale_hd	Texture distance, HD models	default, 0.25, 0.5, 0.75, 1, 1.5, 2, 4
+untested	tex_lod_scale_orphan_hd	Texture distance, lone HD	default, 0.25, 0.5, 0.75, 1, 1.5, 2, 4
+untested	tex_lod_scale_lod	Texture distance, distant	default, 0.5, 1, 1.5, 2, 3, 4, 8
+untested	tex_lod_scale_slod1	Texture distance, far 1	default, 1, 2, 3, 4, 6, 8, 16
+untested	tex_lod_scale_slod2	Texture distance, far 2	default, 2, 4, 6, 8, 12, 16, 32
+untested	tex_lod_scale_slod3	Texture distance, far 3	default, 4, 8, 12, 16, 24, 32, 64
+untested	tex_lod_scale_slod4	Texture distance, far 4	default, 8, 16, 24, 32, 48, 64, 128
+untested	small_cull_threshold	Small object cull size	default, 0, 0.5, 1, 2, 4
+untested	max_tex_upgrades_per_frame	Texture upgrades a frame	default, 1, 2, 5, 10, 20, 40
+untested	texture_streaming_quality	Texture streaming quality	default, low, medium, high, ultra
+untested	lens_flares_screen_res_div_exponent	Lens flare resolution shift	default, 0 to 4
+untested	ped_max_texture_quality	People texture limit	default, low, medium, high, ultra
+untested	ped_prop_max_texture_quality	People props texture limit	default, low, medium, high, ultra
+untested	pom_quality	Parallax occlusion quality	default, low, medium, high, ultra
+untested	rt_directional_shadows	Ray-traced sun shadows	default, low, medium, high, ultra
+untested	rt_local_shadows	Ray-traced local shadows	default, low, medium, high, ultra
+untested	rt_lod_light_shadows	Ray-traced distant lights	default, off, on
+untested	rt_dynamic_shadows	Ray-traced moving shadows	default, off, on
+untested	shadow_alpha_shadow_quality	See-through shadow quality	default, low, medium, high, ultra
+untested	shadow_alpha_tinted_shadows	Tinted see-through shadows	default, off, on
+untested	shadow_grass_shadows	Grass shadows	default, low, medium, high, ultra
+untested	shadow_long_shadows	Long shadows	default, off, on
+untested	shadow_particle_shadows	Particle shadows	default, off, on
+untested	shadow_soft_shadows	Soft shadows	default, low, medium, high, ultra
+untested	sharpen_intensity	Sharpening strength (adv.)	default, 0, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 2
+untested	ssro_sample_count	Screen-space samples	default, 1, 2, 4, 8
+untested	transfer_queues_enabled	Transfer queues	default, off, on
+untested	tree_quality	Tree quality	default, low, medium, high, ultra
+untested	tree_tessellation_enabled	Tree tessellation	default, off, on
+untested	imposter_quality	Imposter quality	default, low, medium, high, ultra
+untested	vehicle_lod_bias	Vehicle detail bias	default, -1, -0.5, 0, 0.5, 1
+untested	vehicle_max_texture_quality	Vehicle texture limit	default, low, medium, high, ultra
+untested	vehicle_hd_count	High-detail vehicles	default, 0, 1, 2, 3, 4, 6, 8
+untested	volumetrics_lighting_quality	Volumetric lighting quality	default, low, medium, high, ultra
+untested	volumetrics_raymarch_resolution_unclamped	Volumetric full resolution	default, off, on
+untested	water_lighting_quality	Water lighting quality	default, low, medium, high, ultra
+untested	water_reflection_res_x	Water reflection width	default, 256, 512, 1024, 2048
+untested	water_reflection_res_y	Water reflection height	default, 128, 256, 512, 1024
+untested	water_reflection_ssr	Water screen-space reflection	default, off, on
+untested	water_simulation_quality	Water simulation quality	default, low, medium, high, ultra
+untested	water_surface_wave_sim_quality	Water wave simulation	default, low, medium, high, ultra
+untested	water_tessellation_quality	Water tessellation	default, low, medium, high, ultra
+untested	weapon_max_texture_quality	Weapon texture limit	default, low, medium, high, ultra
+untested	world_height_shadow_quality	Height-map shadow quality	default, 0, 1, 2, 3
+untested	map_msaa	Map multisampling	default, off, on
+untested	vrs_enabled	Variable-rate shading	default, off, on
+untested	timecycle_quality	Time-of-day quality	default, low, medium, high, ultra
+untested	manual_mip_bias	Texture level bias	default, -2, -1, -0.5, 0, 0.5, 1

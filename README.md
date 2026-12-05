@@ -14,6 +14,20 @@ A small Windows launcher for LARP. Pick a game executable, choose a preset, and 
 
 While that game is running, a live session row shows the active build and process ID. Choose **show** to bring its game window forward. A background session is labeled **no window**. Choose **end session** and confirm to terminate the selected process, then press **play** to start the currently selected build. Ending a session can discard unsaved progress.
 
+### Which download do I need?
+
+Download **larp-launcher-windows.zip** for the launcher. For optional mouse remapping, choose **updates → install mouse-bindings runtime**. That button downloads the compiled runtime. The separate **mouse-bindings-source.zip** is for inspecting or building its code.
+
+### Windows warnings and antivirus reports
+
+The launcher is unsigned. Windows SmartScreen may display an unknown-publisher or reputation warning. To verify your download, run `Get-FileHash .\larp-launcher-windows.zip -Algorithm SHA256` in PowerShell and compare the result with the SHA-256 digest beside that asset on the GitHub release page. A match confirms you downloaded the same file that was published.
+
+If antivirus names a threat or quarantines a file, leave it quarantined and report the detection name, product, affected filename, hash and release version in a GitHub issue. Keep protection enabled. Third-party runtimes and source builds contain their own executable code.
+
+### Updating during play
+
+Close the launcher window, extract the new release to a temporary folder, copy **LarpLauncher.exe** over your installed launcher, and reopen it. The running game continues. If the session monitor is in use, replace **LarpSessionMonitor.exe** after the game exits. The updates tab installs runtimes, which are selected for the next game launch.
+
 ### Warm up ahead of time
 
 Choose **warm up** to start the actual game with the selected settings. You can leave the launcher or close its window. The background session monitor watches for LARP's startup pipeline queue to drain and menu input to unlock. Reopen the launcher to check the same session. **Ready to play** means the runtime reported that milestone. Choose **show** to switch to the game. A later scene can still require more pipelines. Forks that omit the readiness message can be checked in the game window.
@@ -38,7 +52,7 @@ To undo your setup, review the **cnf** profile in Inspector and remove the setti
 
 Presets change resolution and console together. **Settings** also offers windowed, borderless or fullscreen output, automatic or explicit controller and keyboard/mouse input, and the game's saved resolution. **Advanced settings** lists 35 runtime overrides for frame rate, upscaling, frame generation, HDR, controller behavior, shader compilation, storage and other options. Leave a value blank for the runtime default. You can add a fork-specific `LARP_*` option on the last row. Availability depends on the selected build, hardware and game.
 
-For options managed by the title, use **open title settings.ini** after its first launch. Settings and the selected game path are saved locally under `%LOCALAPPDATA%\LarpLauncher`. The game, saves and preferences stay on your machine.
+Open **settings → game settings** to edit the F10 picture options and untested settings. The editor shows saved values and launch overrides side by side. Launcher edits apply at the next game start. Use F10 for changes during play. Later F10 edits can overwrite pending file changes. Settings and the selected game path are saved locally under `%LOCALAPPDATA%\LarpLauncher`. The game, saves and preferences stay on your machine.
 
 ### Keyboard, mouse and controller input
 
@@ -72,3 +86,22 @@ To report a launcher bug, use [launcher issues](https://github.com/ughhlarpers/l
 ### Importing saves
 
 Close the game, then open **settings → import saves**. Choose a LARP `saves` folder from the same game, or its enclosing title folder. Extract zipped backups first. Check the source and destination before confirming. The launcher validates the manifests and numbered blobs before replacing your saves. It keeps the previous folder alongside the new one as `saves-backup-…`. To restore it, select that backup in the same dialog. Xbox cloud, WGS and saves from other platforms require conversion to LARP format.
+
+## Screenshot gallery
+
+The [home screen](docs/launcher.png) is pictured above. These screenshots use an example installation. Select an image to view it at full size.
+
+| Screen | Preview |
+| --- | --- |
+| Settings — choose the game, display mode, input and runtime | ![Settings screen](docs/settings.png) |
+| Updates — install a runtime from GitHub or a ZIP | ![Runtime updates and imports](docs/updates.png) |
+| Game settings — picture options and launch overrides | ![Picture options with dropdowns](docs/picture.png) |
+| Game settings — untested options | ![Untested settings tab](docs/untested.png) |
+| Input bindings — controller status and keyboard actions | ![Controller status and keyboard mappings](docs/input.png) |
+| Input bindings — mouse buttons and scroll wheel | ![Mouse bindings](docs/mouse.png) |
+| Assign key — capture a replacement key | ![Assign key dialog](docs/assign-key.png) |
+| Advanced settings — runtime environment overrides | ![Advanced settings editor](docs/advanced.png) |
+| Storage — cache sizes and locations | ![Storage window](docs/storage.png) |
+| Crash details — explanation and suggested resolution for an example crash | ![Example resolution mismatch](docs/crash.png) |
+
+Save imports, crash-log exports and file browsing use standard Windows pickers. Warm-up and session controls appear on the home screen.
