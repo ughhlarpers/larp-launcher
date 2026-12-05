@@ -187,9 +187,24 @@ sealed class Launcher : Form {
         string cwd=File.Exists(game.Text)?Path.GetDirectoryName(Path.GetFullPath(game.Text)):root;
         return Storage.Resolve(Support.DataRoot(overrides),cwd);
     }
+    string PackageData { get {return HasPackage()?Path.Combine(root,"data"):null;} }
+    void ResetCrashResolution(CrashReport report) {
+        if(GameSession.Find(game.Text,HasPackage()?PackageExe:null).Count>0)throw new IOException("close the game before resetting resolution settings");
+        string folder=Path.GetFileName(report.FilePath).Equals("crashes.log",StringComparison.OrdinalIgnoreCase)
+            ?Path.GetDirectoryName(report.FilePath):SaveImport.TitleFolder(game.Text,Support.DataRoot(overrides));
+        PictureSettings.ResetResolution(Path.Combine(folder,"settings.ini"));
+        SelectValue(resolution,"Game setting");
+        foreach(string key in overrides.Keys.Where(k=>k.Equals("LARP_RESOLUTION",StringComparison.OrdinalIgnoreCase)).ToArray())overrides.Remove(key);
+        SaveProfile();
+    }
     void ShowCrash(CrashReport report) {
         if(report==null){status.Text="no crash report found";return;}
-        if(report.Show(this,report.Resolution!=null && resolution.Items.Contains(report.Resolution))){
+        if(report.Show(this,report.ResetResolution || (report.Resolution!=null && resolution.Items.Contains(report.Resolution)))){
+            if(report.ResetResolution){
+                try{ResetCrashResolution(report);Page(home);status.Text="resolution reset · press play to use the console default";}
+                catch(Exception ex){status.Text="reset incomplete: "+ex.Message;}
+                return;
+            }
             SelectValue(resolution,report.Resolution);SaveProfile();Page(home);status.Text="next launch uses "+report.Resolution;
         }
     }
@@ -209,7 +224,7 @@ sealed class Launcher : Form {
             }
             foreach(int id in observed.Keys.Where(id=>!found.Any(s=>s.Id==id)).ToArray()) {
                 DateTime start=observed[id];observed.Remove(id);string dir=CrashDirectory();
-                var report=await Task.Run(()=>CrashReport.Find(dir,id,start));
+                var report=await Task.Run(()=>CrashReport.Find(dir,id,start,PackageData));
                 if(IsDisposed)return;
                 if(report!=null){lastCrash=report;details.Visible=true;status.Text=report.Explanation;}
             }
@@ -389,7 +404,7 @@ sealed class Launcher : Form {
             bool known=version.Text=="1.0.10" || File.Exists(Path.Combine(root,version.Text,"larp-input-v1.txt"));
             PictureSettings.Edit(this,Path.Combine(title,"settings.ini"),known,key=>info.EnvironmentVariables[key]);
         }catch(Exception ex){MessageBox.Show(this,ex.Message,"game settings");}};
-        var previous=Btn("last crash");previous.Click+=delegate{try{ShowCrash(CrashReport.Find(CrashDirectory(),0,DateTime.MinValue));}catch(Exception ex){status.Text=ex.Message;}};
+        var previous=Btn("last crash");previous.Click+=delegate{try{ShowCrash(CrashReport.Find(CrashDirectory(),0,DateTime.MinValue,PackageData));}catch(Exception ex){status.Text=ex.Message;}};
         Row("",titleSettings,previous);
         var importSaves=Btn("import saves");var bundled=Btn("debug saves");Row("",importSaves,bundled);
         bundled.Click+=delegate{try{
@@ -497,7 +512,7 @@ sealed class Launcher : Form {
     async void ReadFinalReport(int pid,DateTime start){
         try{
             string dir=CrashDirectory();
-            var report=await Task.Run(()=>CrashReport.Find(dir,pid,start.ToUniversalTime().AddSeconds(-2)));
+            var report=await Task.Run(()=>CrashReport.Find(dir,pid,start.ToUniversalTime().AddSeconds(-2),PackageData));
             if(!IsDisposed && report!=null){lastCrash=report;details.Visible=true;status.Text=report.Explanation;}
             if(!IsDisposed)await RefreshSessions();
         }catch(Exception ex){if(!IsDisposed)status.Text=ex.Message;}

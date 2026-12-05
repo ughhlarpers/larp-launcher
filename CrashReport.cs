@@ -11,6 +11,7 @@ sealed class CrashReport {
     public string FilePath,Title,Details,Explanation,Resolution;
     public DateTime Time;
     public int Pid;
+    internal bool ResetResolution;
     static readonly Regex Header=new Regex(@"(?m)^unix time (\d+), process (\d+)\s*$");
     internal static string Tail(string path) {
         using(var f=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete)){
@@ -21,6 +22,11 @@ sealed class CrashReport {
     internal void Explain() {
         var mismatch=Regex.Match(Details,@"FSR4 configuration mismatch:[^\r\n]*?maxUpscaleSize must be (\d+x\d+); received (\d+x\d+)",RegexOptions.IgnoreCase);
         if(mismatch.Success){Resolution=mismatch.Groups[1].Value;Explanation="the title requires "+Resolution+" for its fsr4 shaders. it received "+mismatch.Groups[2].Value+".";return;}
+        if(Regex.IsMatch(Details,@"(?im)^(?:larp:\s*)?unhandled exception\s+0x80000003\s+at\s+larp-image-[0-9a-f]+\.dll\+0x0*247af2d\b")){
+            ResetResolution=true;
+            Explanation="this startup crash matches a custom output resolution issue. reset both resolution settings to use the console default on the next launch.";
+            return;
+        }
         var said=Regex.Match(Details,@"(?im)^\s*title said:\s*(.+)$");
         if(said.Success){Explanation="the game reported: "+said.Groups[1].Value.Trim();return;}
         if(Details.IndexOf("host GPU failure",StringComparison.OrdinalIgnoreCase)>=0){
@@ -30,9 +36,10 @@ sealed class CrashReport {
         Explanation=exception.Success?"the game stopped with exception "+exception.Groups[1].Value+". the underlying cause is unknown.":
             "the session ended unexpectedly. the underlying cause is unknown; review the recorded output below.";
     }
-    public static CrashReport Find(string data,int pid,DateTime since) {
+    public static CrashReport Find(string data,int pid,DateTime since,string packageData=null) {
         var list=new List<CrashReport>();
-        if(Directory.Exists(data))foreach(var dir in Directory.GetDirectories(data)){
+        foreach(var source in new[]{data,packageData}.Where(Directory.Exists).Distinct(StringComparer.OrdinalIgnoreCase))
+        foreach(var dir in Directory.GetDirectories(source)){
             string file=Path.Combine(dir,"crashes.log");if(!File.Exists(file))continue;
             string log=Tail(file);var headers=Header.Matches(log);
             for(int i=headers.Count-1;i>=0;i--){
@@ -59,7 +66,7 @@ sealed class CrashReport {
             var text=new TextBox{Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Both,WordWrap=false,Dock=DockStyle.Fill,BackColor=Color.FromArgb(28,28,28),ForeColor=Color.WhiteSmoke,Text=Details.Replace("\r\n","\n").Replace("\n","\r\n")};
             var buttons=new FlowLayoutPanel{Dock=DockStyle.Bottom,AutoSize=true};
             var file=new Button{Text="show log",AutoSize=true,FlatStyle=FlatStyle.Flat};file.Click+=delegate{Process.Start("explorer.exe","/select,\""+FilePath+"\"");};buttons.Controls.Add(file);
-            if(canApply && Resolution!=null){var apply=new Button{Text="use "+Resolution,AutoSize=true,FlatStyle=FlatStyle.Flat,DialogResult=DialogResult.OK};buttons.Controls.Add(apply);}
+            if(canApply){var apply=new Button{Text=ResetResolution?"reset both resolution settings":"use "+Resolution,AutoSize=true,FlatStyle=FlatStyle.Flat,DialogResult=DialogResult.OK};buttons.Controls.Add(apply);}
             form.Controls.Add(text);form.Controls.Add(intro);form.Controls.Add(buttons);return form.ShowDialog(owner)==DialogResult.OK;
         }
     }
