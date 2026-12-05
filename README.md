@@ -40,6 +40,14 @@ Presets change resolution and console together. **Settings** also offers windowe
 
 For options managed by the title, use **open title settings.ini** after its first launch. Settings and the selected game path are saved locally under `%LOCALAPPDATA%\LarpLauncher`. The game, saves and preferences stay on your machine.
 
+### Keyboard, mouse and controller input
+
+Open **settings → input bindings**. The top line checks all four Windows XInput slots and shows when a connected controller is sending button, trigger or stick input. If no slot appears, check whether Windows sees the controller or reports a device error. The runtime's automatic mode supports both keyboard and controller input.
+
+Double-click a keyboard action, press a key, then choose **save bindings**. The editor starts from the controls file the selected runtime would load, preserves other ini entries, and writes the launcher's managed copy under `%LOCALAPPDATA%\LarpLauncher\controls.ini`. LARP reads it at the next launch. Enhanced builds supporting `LARP_CONTROLS_INI` are required.
+
+Upstream LARP 1.0.10 hardcodes physical mouse buttons. For those controls, use **updates → install mouse-bindings runtime**. This optional build is based on upstream 1.0.10. In its bindings editor, choose a controller output for left click, right click, middle click, either side button, and each wheel direction. **none** disables that mouse control. Defaults match upstream. The optional runtime and its corresponding source are separate release assets.
+
 ### GitHub releases and ZIPs
 
 - **Check github** lists releases from [gamingwithhomie/larp](https://github.com/gamingwithhomie/larp) for the selected channel. The launcher detects your GPU and suggests the NVIDIA stable or Radeon test channel. You can switch it yourself.
@@ -60,3 +68,7 @@ In **settings**, choose **share crash logs**, then choose where to save the ZIP.
 From a Windows checkout, run `build.cmd`. It uses the .NET Framework C# compiler and writes `dist\LarpLauncher.exe`. The launcher itself has no external NuGet dependencies. Rust and DXC are needed only for importing LARP **source**.
 
 To report a launcher bug, use [launcher issues](https://github.com/ughhlarpers/larp-launcher/issues). For a runtime crash, include the selected LARP version and use that runtime's issue tracker.
+
+### Importing saves
+
+Close the game, then open **settings → import saves**. Choose a LARP `saves` folder from the same game, or its enclosing title folder. Extract zipped backups first. Check the source and destination before confirming. The launcher validates the manifests and numbered blobs before replacing your saves. It keeps the previous folder alongside the new one as `saves-backup-…`. To restore it, select that backup in the same dialog. Xbox cloud, WGS and saves from other platforms require conversion to LARP format.

@@ -115,6 +115,7 @@ static class Imports {
                 Directory.CreateDirectory(stage);File.Copy(Path.Combine(target,"release","larp.exe"),Path.Combine(stage,"larp.exe"));
                 Packages.CopyTree(Path.Combine(src,"target","shader-replace"),Path.Combine(stage,"shader-replace"));
                 string license=Path.Combine(src,"LICENSE"); if(File.Exists(license)) File.Copy(license,Path.Combine(stage,"LICENSE"));
+                string inputMarker=Path.Combine(src,"larp-input-v1.txt");if(File.Exists(inputMarker))File.Copy(inputMarker,Path.Combine(stage,"larp-input-v1.txt"));
                 string agility=Path.Combine(src,"apps","larp","src","agility.rs");
                 if(File.Exists(agility) && Regex.IsMatch(File.ReadAllText(agility),@"D3D12SDKVersion\s*:\s*u32\s*=\s*620\s*;")) Agility(stage,temp);
             }

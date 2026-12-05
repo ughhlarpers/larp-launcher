@@ -12,7 +12,7 @@ static class Storage {
     static readonly Regex Shader=new Regex(@"^[a-f0-9]{2}\\[a-f0-9]{62}$",RegexOptions.IgnoreCase);
     static readonly Regex Pipeline=new Regex(@"^(?:(?:blobs|blobs-pix)\\[a-f0-9]{2}\\[a-f0-9]{30}|created-pipelines\.bin|created-shaders\.bin|quad-pipelines\.txt)$",RegexOptions.IgnoreCase);
     public static string Resolve(string path,string cwd) {return Path.GetFullPath(Path.IsPathRooted(path)?path:Path.Combine(cwd,path));}
-    static void NoLinks(string path) {
+    internal static void NoLinks(string path) {
         for(var d=new DirectoryInfo(path);d!=null;d=d.Parent)
             if(d.Exists && (d.Attributes&FileAttributes.ReparsePoint)!=0)throw new IOException("linked directory: "+d.FullName);
     }
@@ -42,7 +42,7 @@ static class Storage {
         }
         return files;
     }
-    static bool AnyRuntime() {
+    internal static bool AnyRuntime() {
         var processes=Process.GetProcessesByName("larp");
         try{return processes.Any(p=>!p.HasExited);}
         finally{foreach(var p in processes)p.Dispose();}

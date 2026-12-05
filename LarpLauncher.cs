@@ -29,6 +29,7 @@ static class Packages {
     public static bool IsVersion(string folder) { return Tag.IsMatch("v" + folder) || Regex.IsMatch(folder ?? "", "^import-[a-f0-9]{16}$"); }
     public static string Display(string id) {
         if(id==null || !id.StartsWith("import-") || !IsVersion(id))return id;
+        if(File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,id,"larp-input-v1.txt")))return "1.0.10 · mouse bindings";
         string path=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,id,"launcher-source.txt");
         return File.Exists(path)?File.ReadAllText(path).Replace("https://github.com/","")+" · "+id.Substring(7,6):id;
     }
@@ -202,7 +203,7 @@ sealed class Launcher : Form {
         settingsTab.Text = page == settings ? "← back" : "settings";
         updatesTab.Text = page == updates ? "← back" : "updates";
         status.Text = "";
-        summary.Text = version.SelectedIndex<0?"import a runtime in updates":((version.Text.StartsWith("import-")?"":"v")+version.Text+"  ·  "+resolution.Text.Replace("x"," × ")+"  ·  "+mode.Text).ToLowerInvariant();
+        summary.Text = version.SelectedIndex<0?"import a runtime in updates":((version.Text.StartsWith("import-")?Packages.Display(version.Text):"v"+version.Text)+"  ·  "+resolution.Text.Replace("x"," × ")+"  ·  "+mode.Text).ToLowerInvariant();
         AcceptButton = page == home ? play : null;
     }
     [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
@@ -287,7 +288,14 @@ sealed class Launcher : Form {
         Row("Game executable",game,browse); Versions("1.0.8"); Row("Installed release",version);
         Choices(resolution,"1920x1080","Game setting","1280x720","1664x936","2560x1440","3840x2160"); Row("Resolution",resolution);
         Choices(mode,"windowed","borderless","fullscreen"); Row("Display mode",mode);
-        Choices(input,"Automatic","Mouse and keyboard","Controller"); Row("Controls",input);
+        var binds=Btn("input bindings");
+        Choices(input,"Automatic","Mouse and keyboard","Controller"); Row("Controls",input,binds);
+        binds.Click+=delegate {try{
+            if(version.SelectedIndex<0)throw new IOException("select a runtime first");
+            string file;overrides.TryGetValue("LARP_CONTROLS_INI",out file);
+            string saved=InputBindings.Edit(this,root,version.Text,game.Text,file);
+            if(saved!=null){overrides["LARP_CONTROLS_INI"]=saved;SaveProfile();status.Text="bindings saved · applies on next launch";}
+        }catch(Exception ex){status.Text=ex.Message;}};
         Choices(console,"Series X","Series S"); Row("Console",console);
         var advanced=Btn("advanced settings"); var export=Btn("share crash logs");
         advanced.Click+=delegate {overrides=Support.Edit(this,overrides);};
@@ -309,6 +317,19 @@ sealed class Launcher : Form {
             }
         };var previous=Btn("last crash");previous.Click+=delegate{try{ShowCrash(CrashReport.Find(CrashDirectory(),0,DateTime.MinValue));}catch(Exception ex){status.Text=ex.Message;}};
         Row("",titleSettings,previous);
+        var importSaves=Btn("import saves");Row("",importSaves);
+        importSaves.Click+=delegate{
+            try{
+                if(Storage.AnyRuntime())throw new IOException("close the game before importing saves");
+                string title=SaveImport.TitleFolder(game.Text,Support.DataRoot(overrides));
+                using(var pick=new FolderBrowserDialog{Description="choose a LARP saves folder for this title",ShowNewFolderButton=false}){
+                    if(pick.ShowDialog(this)!=DialogResult.OK)return;
+                    if(MessageBox.Show(this,"replace the saves for title "+Path.GetFileName(title)+" with the selected folder? existing saves will be backed up first.\n\nfrom: "+pick.SelectedPath+"\nto: "+Path.Combine(title,"saves"),"import saves",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+                    string backup=SaveImport.Install(pick.SelectedPath,title,Storage.AnyRuntime);
+                    MessageBox.Show(this,backup==null?"saves imported":"saves imported. previous saves are in:\n"+backup,"import saves");
+                }
+            }catch(Exception ex){MessageBox.Show(this,ex.Message,"import saves");}
+        };
         var gpus = new List<string>();
         try { using(var query = new ManagementObjectSearcher("select Name from Win32_VideoController"))
             using(var adapters = query.Get()) foreach(ManagementObject item in adapters) gpus.Add(Convert.ToString(item["Name"])); } catch(ManagementException) {}
@@ -331,6 +352,9 @@ sealed class Launcher : Form {
         Row("Update channel",channel,check); Row("GitHub release",releases,install);
         repo.Dock=DockStyle.Fill;repo.BackColor=game.BackColor;repo.ForeColor=game.ForeColor;repo.BorderStyle=BorderStyle.FixedSingle;
         Row("github url",repo,gitImport);Row("",zipImport,notes);
+        var mouseBuild=Btn("install mouse-bindings runtime");Row("",mouseBuild);
+        mouseBuild.Click+=async delegate {if(busy)return;
+            await Import("https://github.com/ughhlarpers/larp-launcher/releases/download/v0.3.0/larp-1.0.10-mouse-bindings.zip");};
         gitImport.Click+=async delegate {if(String.IsNullOrWhiteSpace(repo.Text)){status.Text="paste a github repository, tag, branch, commit or zip url";return;}await Import(repo.Text.Trim());};
         zipImport.Click+=async delegate {using(var file=new OpenFileDialog{Filter="zip archive (*.zip)|*.zip"}) {
             if(file.ShowDialog(this)==DialogResult.OK)await Import(file.FileName);}};
