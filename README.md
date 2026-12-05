@@ -10,6 +10,8 @@ A small launcher for LARP on Windows, with an experimental x86-64 Linux edition.
 
 Download **larp-launcher-linux-x86_64.tar.gz**, extract it and run **./larp-launcher.py**. The Linux GUI uses Proton through umu-run and includes a prebuilt runtime. [Linux setup, features and storage locations](linux/README.md).
 
+![Linux launcher with game selection, presets and pipeline preparation](docs/linux-launcher.png)
+
 ## Getting started on Windows
 
 1. Download **larp-launcher-windows.zip** from [Releases](https://github.com/ughhlarpers/larp-launcher/releases), extract it to a writable folder, and open **LarpLauncher.exe**. Windows x64 with .NET Framework 4.8 is recommended.

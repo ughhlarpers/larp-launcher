@@ -134,6 +134,7 @@ def gui():
     style.theme_use("clam")
     style.configure(".", background="#121212", foreground="white", fieldbackground="#242424")
     style.map("TButton", background=[("active", "#444444")])
+    style.map("TCombobox", fieldbackground=[("readonly", "#242424")], foreground=[("readonly", "white")])
     window.option_add("*TCombobox*Listbox.background", "#242424")
     window.option_add("*TCombobox*Listbox.foreground", "white")
     values = DEFAULTS.copy()

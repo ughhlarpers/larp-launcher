@@ -49,6 +49,8 @@ with tempfile.TemporaryDirectory() as tmp:
             import subprocess
             subprocess.run(["import", "-window", str(window.winfo_id()), os.environ["LARP_SCREENSHOT"]], check=True)
         window.destroy()
+    if os.environ.get("LARP_SCREENSHOT"):
+        app.persist(dict(settings, game="/games/americas/game_scarlett_master.exe"))
     with patch.object(tkinter.Tk, "mainloop", smoke):
         app.gui()
 print("Linux GUI, runner arguments, session lock, prewarm, all 11 save imports and settings passed")
