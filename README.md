@@ -14,11 +14,23 @@ Download **larp-launcher-linux-x86_64.tar.gz**, extract it and run **./larp-laun
 
 ## Getting started on Windows
 
-1. Download **larp-launcher-windows.zip** from [Releases](https://github.com/ughhlarpers/larp-launcher/releases), extract it to a writable folder, and open **LarpLauncher.exe**. Windows x64 with .NET Framework 4.8 is recommended.
-2. Open **updates**. Import a complete LARP runtime ZIP, or paste a trusted LARP source repository into **github url** and select **import github**. For a source build, open **updates → build dependencies**. Install Rustup with the stable x64 MSVC Rust toolchain, Visual Studio 2022 Build Tools with the C++ workload, and the DirectX Shader Compiler (dxc.exe) supplied by the Windows SDK. Select **refresh** after setup. The launcher starts the installers through Windows Package Manager or opens the official download page when it is unavailable. Prebuilt runtime ZIPs can be installed directly. For an existing installation, the launcher also recognizes version folders such as `1.0.8\larp.exe` beside itself.
+1. Download the [v0.4.0 Windows launcher ZIP](https://github.com/ughhlarpers/larp-launcher/releases/download/v0.4.0/larp-launcher-windows.zip), extract it to a writable folder, and open **LarpLauncher.exe**. Windows x64 with .NET Framework 4.8 is recommended.
+2. Open **updates**. Import a complete LARP runtime ZIP, or paste a trusted LARP source repository into **github url** and select **import github**. For source builds, install the tools below first. For an existing installation, the launcher also recognizes version folders such as `1.0.8\larp.exe` beside itself.
 3. In **settings**, browse to your own game executable and choose an installed release. Return to the home screen and select **play**.
 
 While that game is running, a live session row shows the active build and process ID. Choose **show** to bring its game window forward. A background session is labeled **no window**. Choose **end session** and confirm to terminate the selected process, then press **play** to start the currently selected build. Ending a session can discard unsaved progress.
+
+### Windows source build tools
+
+**Using a prebuilt runtime?** You can skip these tools. Install them when you want to compile LARP from a source ZIP or a GitHub repository.
+
+| Tool | Why it is needed | Official download |
+| --- | --- | --- |
+| Rustup and Cargo | Install the stable x64 MSVC Rust toolchain. Cargo uses it to compile the runtime. | [Install Rust](https://rust-lang.org/tools/install/) |
+| Visual Studio 2022 Build Tools | Choose **Desktop development with C++** for the native x64 compiler and linker used by the build. | [Build Tools 2022 installer](https://aka.ms/vs/17/release/vs_buildtools.exe) |
+| DirectX Shader Compiler (dxc.exe) | Compiles the replacement shaders. Install the Windows SDK if your C++ workload did not already supply DXC. | [Download the Windows SDK](https://developer.microsoft.com/en-us/windows/downloads/windows-sdk/) |
+
+For a separate window with these links, download and open the [build tools guide](https://github.com/ughhlarpers/larp-launcher/releases/download/v0.4.0/source-build-tools.html).
 
 ### Which download do I need?
 
@@ -110,7 +122,6 @@ The [home screen](docs/launcher.png) is pictured above. These screenshots use an
 | Input bindings — controller status and keyboard actions | ![Controller status and keyboard mappings](docs/input.png) |
 | Input bindings — mouse buttons and scroll wheel | ![Mouse bindings](docs/mouse.png) |
 | Assign key — capture a replacement key | ![Assign key dialog](docs/assign-key.png) |
-| Build dependencies — detect and install the source build tools | ![Build dependency installer](docs/dependencies.png) |
 | Advanced settings — runtime environment overrides | ![Advanced settings editor](docs/advanced.png) |
 | Storage — cache sizes and locations | ![Storage window](docs/storage.png) |
 | Crash details — explanation and suggested resolution for an example crash | ![Example resolution mismatch](docs/crash.png) |
