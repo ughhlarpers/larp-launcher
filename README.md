@@ -14,6 +14,20 @@ A small Windows launcher for LARP. Pick a game executable, choose a preset, and 
 
 While that game is running, a live session row shows the active build and process ID. Choose **show** to bring its game window forward. A background session is labeled **no window**. Choose **end session** and confirm to terminate the selected process, then press **play** to start the currently selected build. Ending a session can discard unsaved progress.
 
+### Warm up ahead of time
+
+Choose **warm up** to start the actual game with the selected settings. You can leave the launcher or close its window. The background session monitor watches for LARP's startup pipeline queue to drain and menu input to unlock. Reopen the launcher to check the same session. **Ready to play** means the runtime reported that milestone. Choose **show** to switch to the game. A later scene can still require more pipelines. Forks that omit the readiness message can be checked in the game window.
+
+**Storage** shows folder paths and logical file sizes for pipeline and shader caches, prepared images, DirectStorage data, title data and the selected runtime. Open a row to inspect it. **Clear caches** deletes recognized compiled shader and pipeline cache files, including the recorded pipeline lists. **Clear + warm up** then starts a fresh game session. Close all LARP games first. The confirmation shows the shared cache locations; resetting them can affect several titles and builds. The launcher leaves saves, game files, driver caches and other runtime data alone.
+
+Windows shows one launcher window per sign-in session. Opening the launcher again focuses it. Keep **LarpSessionMonitor.exe** beside the launcher when extracting or updating. This helper monitors the game across launcher restarts.
+
+### Optional NVIDIA setup
+
+On an NVIDIA system, **settings → set up nvidia profile** downloads the checksum-pinned stable [NVIDIA Profile Inspector 3.0.2.1](https://github.com/Orbmu2k/nvidiaProfileInspector/releases/tag/v3.0.2.1) into Program Files (x86). Windows requests administrator approval. Inspector merges a **cnf** application profile for the game executable name and larp.exe with setting **0x001ABC0F = 0x80000000** (2 GiB shader heap). The launcher also sets Windows' high-performance preference for the two selected executable paths. These persistent preferences take effect on a subsequent game launch. Another executable with the same filename can match the NVIDIA profile. After installing a runtime in another folder, run setup again to apply the Windows path preference to that copy.
+
+To undo your setup, review the **cnf** profile in Inspector and remove the setting or the dedicated profile. Reset the two applications to **Let Windows decide** in Windows Graphics settings.
+
 ### Presets and settings
 
 | Home preset | Output resolution | Emulated console |
@@ -36,6 +50,8 @@ For options managed by the title, use **open title settings.ini** after its firs
 - Installations go into separate folders beside the launcher. Choose an earlier runtime from **installed release** to switch back. No game restart or upgrade takes place just because you checked GitHub.
 
 ### Share a crash report
+
+After a matching session crashes, **crash details** shows the recorded reason and original evidence. **Settings → last crash** opens the latest available report with the title, time and PID. A log reporting a specific FSR4 output-size mismatch offers that resolution for the next launch. GPU device removal and unknown exceptions show what the runtime reported; an exception code alone cannot establish a root cause. For abnormal exits without a title crash report, the background monitor records the exit code and up to 18 recent stderr lines under `%LOCALAPPDATA%\LarpLauncher\reports`. **Show log** locates the file for review.
 
 In **settings**, choose **share crash logs**, then choose where to save the ZIP. The launcher reads the most recent 1 MiB of each available per-title `crashes.log` under the effective `LARP_DATA_DIR` (normally `%LOCALAPPDATA%\larp\data`). It replaces matching Windows profile and selected game-directory paths, then opens File Explorer with the ZIP selected. Review its contents and attach it to the issue or message you choose. Exporting does not upload anything. If the runtime has not written a crash log there, the launcher tells you.
 

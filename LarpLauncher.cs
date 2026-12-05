@@ -118,18 +118,49 @@ sealed class Launcher : Form {
     readonly TextBox game = new TextBox();
     readonly ComboBox version = List(), resolution = List(), mode = List(), input = List(), console = List(), channel = List(), releases = List();
     readonly Label status = new Label();
+    readonly Button warm=Btn("warm up"),storage=Btn("storage");
+    readonly Label warmth=new Label {AutoSize=true,Anchor=AnchorStyles.None,ForeColor=Color.Silver};
     readonly Button check = Btn("Check GitHub"), install = Btn("Install"), play = Btn("Play game"), notes = Btn("Release notes");
     bool busy;
     readonly FlowLayoutPanel sessions=new FlowLayoutPanel {AutoSize=true,Anchor=AnchorStyles.None,FlowDirection=FlowDirection.TopDown,WrapContents=false};
     readonly Timer sessionTimer=new Timer {Interval=3000};
     bool checking;
     string sessionKey;
+    int monitoredPid;
+    bool menuWasReady;
+    readonly Button details=Btn("crash details");
+    readonly Dictionary<int,DateTime> observed=new Dictionary<int,DateTime>();
+    CrashReport lastCrash;
+    string CrashDirectory() {
+        string cwd=File.Exists(game.Text)?Path.GetDirectoryName(Path.GetFullPath(game.Text)):root;
+        return Storage.Resolve(Support.DataRoot(overrides),cwd);
+    }
+    void ShowCrash(CrashReport report) {
+        if(report==null){status.Text="no crash report found";return;}
+        if(report.Show(this,report.Resolution!=null && resolution.Items.Contains(report.Resolution))){
+            SelectValue(resolution,report.Resolution);SaveProfile();Page(home);status.Text="next launch uses "+report.Resolution;
+        }
+    }
     async Task RefreshSessions() {
         if(checking || IsDisposed)return;
         checking=true;string path=game.Text;
         try {
             var found=await Task.Run(()=>GameSession.Find(path));
             if(IsDisposed || path!=game.Text)return;
+            foreach(var s in found)observed[s.Id]=s.Start.ToUniversalTime().AddSeconds(-2);
+            var warming=found.Select(s=>new {Session=s,State=Warmup.State(s)}).FirstOrDefault(x=>x.State=="ready" || x.State=="warming");
+            warmth.Text=warming==null?"":warming.State=="ready"?"ready to play · choose show":"warming up · waiting for menu input · show game for progress";
+            if(warming!=null){monitoredPid=warming.Session.Id;menuWasReady=warming.State=="ready";}
+            else if(monitoredPid!=0 && !found.Any(s=>s.Id==monitoredPid)){
+                status.Text=menuWasReady?"warm-up session ended":"warm-up ended before readiness was confirmed · check crash logs in settings";
+                monitoredPid=0;menuWasReady=false;
+            }
+            foreach(int id in observed.Keys.Where(id=>!found.Any(s=>s.Id==id)).ToArray()) {
+                DateTime start=observed[id];observed.Remove(id);string dir=CrashDirectory();
+                var report=await Task.Run(()=>CrashReport.Find(dir,id,start));
+                if(IsDisposed)return;
+                if(report!=null){lastCrash=report;details.Visible=true;status.Text=report.Explanation;}
+            }
             string key=String.Join("|",found.Select(s=>s.Id+"-"+s.Start.Ticks+"-"+s.HasWindow));
             if(sessionKey==key)return;
             sessionKey=key;
@@ -141,7 +172,7 @@ sealed class Launcher : Form {
                 var stop=Btn("end session");stop.Click+=async delegate {
                     if(MessageBox.Show(this,"end "+s.VersionName(root)+" (pid "+s.Id+")? unsaved game progress may be lost.\n\n"+s.Executable,
                         "end session",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
-                    try{s.Act(true);status.Text="ending session "+s.Id;await RefreshSessions();}catch(Exception ex){status.Text=ex.Message;}
+                    try{Warmup.MarkEnding(s);s.Act(true);status.Text="ending session "+s.Id;await RefreshSessions();}catch(Exception ex){status.Text=ex.Message;}
                 };row.Controls.Add(stop);sessions.Controls.Add(row);
             }
         } catch(Exception ex){if(!IsDisposed)status.Text="session check: "+ex.Message;}
@@ -203,12 +234,12 @@ sealed class Launcher : Form {
         var r = releases.SelectedItem as Release;
         install.Enabled = !busy && r != null && !Directory.Exists(Path.Combine(root, r.tag_name.Substring(1)));
         notes.Enabled = !busy && r != null;
-        play.Enabled = !busy && version.SelectedItem != null;
+        warm.Enabled=play.Enabled = !busy && version.SelectedItem != null;
         gitImport.Enabled=zipImport.Enabled=channel.Enabled = releases.Enabled = check.Enabled = !busy;
     }
     public Launcher() {
         Text="larp"; ShowIcon=false; Font=new Font("Segoe UI",10); BackColor=Color.Black; ForeColor=Color.WhiteSmoke;
-        AutoScaleMode=AutoScaleMode.Dpi; ClientSize=new Size(560,430); MinimumSize=new Size(520,465); StartPosition=FormStartPosition.CenterScreen;
+        AutoScaleMode=AutoScaleMode.Dpi; ClientSize=new Size(590,490); MinimumSize=new Size(565,525); StartPosition=FormStartPosition.CenterScreen;
         var layout=new TableLayoutPanel {Dock=DockStyle.Fill,ColumnCount=1,RowCount=4,Padding=new Padding(24,12,24,12)};
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100)); layout.RowStyles.Add(new RowStyle(SizeType.Percent,100));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize)); layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -233,10 +264,12 @@ sealed class Launcher : Form {
                 Page(home);};
         }
         hero.RowCount=5;hero.Controls.Add(presets,0,3);hero.Controls.Add(new Label {Text="configure more in settings",AutoSize=true,Anchor=AnchorStyles.None,ForeColor=Color.Silver},0,4);
+        hero.RowCount=7;warm.Anchor=AnchorStyles.None;hero.Controls.Add(warm,0,5);hero.Controls.Add(warmth,0,6);
         EventHandler center=delegate {hero.Location=new Point(Math.Max(0,(home.ClientSize.Width-hero.Width)/2),Math.Max(0,(home.ClientSize.Height-hero.Height)/2));};
         hero.SizeChanged+=center; home.Resize+=center;
         var nav=new FlowLayoutPanel {AutoSize=true,Anchor=AnchorStyles.None,WrapContents=false};
-        foreach(var b in new[]{settingsTab,updatesTab}) {b.BackColor=Color.Black; b.ForeColor=Color.Silver; nav.Controls.Add(b);}
+        foreach(var b in new[]{settingsTab,storage,updatesTab}) {b.BackColor=Color.Black; b.ForeColor=Color.Silver; nav.Controls.Add(b);}
+        details.Visible=false;nav.Controls.Add(details);details.Click+=delegate{ShowCrash(lastCrash);};
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));layout.Controls.Add(nav,0,3);layout.Controls.Add(sessions,0,1);
         status.AutoSize=true; status.ForeColor=Color.Silver; status.Anchor=AnchorStyles.None; status.MaximumSize=new Size(470,0);
         status.TextChanged+=delegate {string lower=status.Text.ToLowerInvariant(); if(status.Text!=lower) status.Text=lower;};
@@ -274,11 +307,23 @@ sealed class Launcher : Form {
             using(var picker=new OpenFileDialog {Title="choose a title's settings.ini",Filter="title settings (settings.ini)|settings.ini",InitialDirectory=Directory.Exists(dir)?dir:root}) {
                 if(picker.ShowDialog(this)==DialogResult.OK)Process.Start(Path.Combine(Environment.SystemDirectory,"notepad.exe"),"\""+picker.FileName+"\"");
             }
-        };Row("",titleSettings);
+        };var previous=Btn("last crash");previous.Click+=delegate{try{ShowCrash(CrashReport.Find(CrashDirectory(),0,DateTime.MinValue));}catch(Exception ex){status.Text=ex.Message;}};
+        Row("",titleSettings,previous);
         var gpus = new List<string>();
         try { using(var query = new ManagementObjectSearcher("select Name from Win32_VideoController"))
             using(var adapters = query.Get()) foreach(ManagementObject item in adapters) gpus.Add(Convert.ToString(item["Name"])); } catch(ManagementException) {}
         var real = gpus.Where(g => Regex.IsMatch(g,"NVIDIA|Radeon|Intel|AMD",RegexOptions.IgnoreCase)).ToArray();
+        if(real.Any(g=>g.IndexOf("NVIDIA",StringComparison.OrdinalIgnoreCase)>=0)){
+            var nv=Btn("set up nvidia profile");Row("",nv);
+            nv.Click+=async delegate {
+                if(busy || MessageBox.Show(this,"install verified NVIDIA Profile Inspector in Program Files (x86), merge the cnf 2 GiB shader heap profile, and set both executable paths to high performance? Windows will ask for administrator permission.",
+                    "nvidia setup",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+                string exe=Path.Combine(root,version.Text,"larp.exe"),title=game.Text;
+                busy=true;nv.Enabled=false;EnabledState();
+                try{await Task.Run(()=>Nvidia.Configure(exe,title));status.Text="verified 2 gib shader heap and high-performance preferences · applies on next launch";}
+                catch(Exception ex){status.Text=ex.Message;}finally{busy=false;nv.Enabled=true;EnabledState();}
+            };
+        }
         grid=updates;
         Row("gpu",new Label { Text = string.Join(" / ", real.Length > 0 ? real : gpus.ToArray()).ToLowerInvariant(), AutoSize = true });
         Choices(channel,"Windows stable (NVIDIA)","AMD test releases");
@@ -312,20 +357,33 @@ sealed class Launcher : Form {
             try { await Task.Run(()=>Packages.Install(root,r)); Versions(r.tag_name.Substring(1)); SaveProfile(); status.Text="Installed "+r.tag_name+". Ready to play."; }
             catch(Exception ex) {status.Text=ex.Message;} finally {busy=false; EnabledState();}
         };
-        play.Click += delegate {
-            try { var info=Packages.LaunchInfo(root,version.Text,game.Text,resolution.Text,mode.Text,
-                new[]{"auto","mnk","pad"}[input.SelectedIndex],console.SelectedIndex==0?"series-x":"series-s");
-                foreach(var option in overrides)info.EnvironmentVariables[option.Key]=option.Value;
-                var active=GameSession.Find(game.Text);
-                if(active.Count!=0){status.Text="already running: "+active[0].VersionName(root)+" (pid "+active[0].Id+"). see session controls.";return;}
-                SaveProfile(); using(var process=Process.Start(info)) status.Text="Started LARP "+version.Text+" (process "+process.Id+").";
-            } catch(Exception ex) {status.Text=ex.Message;}
-        };
+        warm.Click+=delegate {Launch(true);};
+        play.Click+=delegate {Launch(false);};
+        storage.Click+=delegate {try{
+            string cwd=File.Exists(game.Text)?Path.GetDirectoryName(Path.GetFullPath(game.Text)):root;
+            string cache;if(!overrides.TryGetValue("LARP_CACHE_DIR",out cache))cache=Environment.GetEnvironmentVariable("LARP_CACHE_DIR");
+            if(String.IsNullOrWhiteSpace(cache))cache=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"larp","cache");
+            if(Storage.Dialog(this,Storage.Resolve(cache,cwd),Storage.Resolve(Support.DataRoot(overrides),cwd),game.Text,
+                version.SelectedIndex<0?null:Path.Combine(root,version.Text),!busy && version.SelectedIndex>=0 && File.Exists(game.Text)))Launch(true);
+        }catch(Exception ex){status.Text=ex.Message;}};
         FormClosing += delegate(object sender,FormClosingEventArgs e) { if(busy){e.Cancel=true; return;} try {SaveProfile();} catch(IOException) {} catch(UnauthorizedAccessException) {} };
         EnabledState();
         Shown+=async delegate {sessionTimer.Start();await RefreshSessions();};
         sessionTimer.Tick+=async delegate {await RefreshSessions();};
         FormClosed+=delegate {sessionTimer.Dispose();};
+    }
+    void Launch(bool warming) {
+            try { var info=Packages.LaunchInfo(root,version.Text,game.Text,resolution.Text,mode.Text,
+                new[]{"auto","mnk","pad"}[input.SelectedIndex],console.SelectedIndex==0?"series-x":"series-s");
+                foreach(var option in overrides)info.EnvironmentVariables[option.Key]=option.Value;
+                var active=GameSession.Find(game.Text);
+                if(active.Count!=0){status.Text="already running: "+active[0].VersionName(root)+" (pid "+active[0].Id+"). see session controls.";return;}
+                SaveProfile();
+                DateTime launch=DateTime.UtcNow.AddSeconds(-2);
+                int pid=Warmup.Start(info,warming);observed[pid]=launch;details.Visible=false;
+                if(warming){monitoredPid=pid;menuWasReady=false;status.Text="warm-up started · pid "+pid;}
+                else status.Text="started larp "+version.Text+" · pid "+pid;
+            } catch(Exception ex) {status.Text=ex.Message;}
     }
     async Task Import(string source) {
         busy=true;EnabledState();status.Text="preparing package…";
@@ -352,5 +410,18 @@ sealed class Launcher : Form {
             if(v.Length>=9){repo.Text=v[7];overrides=new JavaScriptSerializer().Deserialize<Dictionary<string,string>>(v[8])??new Dictionary<string,string>();}
         } catch(Exception) {}
     }
-    [STAThread] static void Main() { Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false); Application.Run(new Launcher()); }
+    [STAThread] static void Main(string[] args) {
+        if(args.Length==1 && args[0]=="--warmup-monitor"){Warmup.Monitor();return;}
+        bool first;
+        using(var activate=new System.Threading.EventWaitHandle(false,System.Threading.EventResetMode.AutoReset,
+            @"Local\Ughhlarpers.LarpLauncher.Activate",out first)){
+            if(!first){activate.Set();return;}
+            Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
+            using(var form=new Launcher()){
+                var timer=new Timer {Interval=250};
+                timer.Tick+=delegate{if(activate.WaitOne(0)){if(form.WindowState==FormWindowState.Minimized)form.WindowState=FormWindowState.Normal;form.Show();form.Activate();}};
+                timer.Start();try{Application.Run(form);}finally{timer.Dispose();}
+            }
+        }
+    }
 }
