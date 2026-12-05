@@ -86,10 +86,6 @@ static class Imports {
         if(!File.Exists(Path.Combine(stage,"D3D12","D3D12Core.dll")) || !Directory.EnumerateFiles(Path.Combine(stage,"shader-replace"),"*.dxil").Any())
             throw new IOException("incomplete graphics runtime");
     }
-    static string Cargo() {
-        var paths=new[]{Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),".cargo","bin")}.Concat((Environment.GetEnvironmentVariable("PATH")??"").Split(';'));
-        return paths.Where(Path.IsPathRooted).Select(p=>Path.Combine(p.Trim('"'),"cargo.exe")).FirstOrDefault(File.Exists);
-    }
     public static string Install(string root,string source,Func<bool> approveBuild) {
         string temp=Directory.CreateDirectory(Path.Combine(Path.GetTempPath(),"larp-import-"+Guid.NewGuid().ToString("N"))).FullName;
         string stage=Path.Combine(root,".install-"+Guid.NewGuid().ToString("N"));
@@ -107,11 +103,13 @@ static class Imports {
                     .Select(Path.GetDirectoryName).Where(d=>File.Exists(Path.Combine(d,"apps","larp","Cargo.toml")) && File.Exists(Path.Combine(d,"Cargo.lock"))).ToArray();
                 if(manifests.Length!=1) throw new IOException("expected a larp.exe runtime or one larp cargo workspace");
                 if(!approveBuild()) throw new OperationCanceledException("source build cancelled");
-                string cargo=Cargo(); if(cargo==null) throw new IOException("source builds require rust, visual c++ build tools and windows sdk with dxc");
+                string cargo=BuildTools.Cargo(); if(cargo==null) throw new IOException("cargo is missing. open updates → build dependencies to install rustup");
                 string src=manifests[0], target=Path.Combine(temp,"target");
                 var info=new ProcessStartInfo(cargo,"build --locked --release -p larp") {WorkingDirectory=src,UseShellExecute=false};
                 info.EnvironmentVariables["CARGO_TARGET_DIR"]=target;
-                using(var process=Process.Start(info)){process.WaitForExit(); if(process.ExitCode!=0) throw new IOException("cargo build failed (exit "+process.ExitCode+")");}
+                string dxc=BuildTools.Dxc();if(dxc!=null)info.EnvironmentVariables["DXC"]=dxc;
+                info.EnvironmentVariables["PATH"]=Path.GetDirectoryName(cargo)+";"+info.EnvironmentVariables["PATH"];
+                using(var process=Process.Start(info)){process.WaitForExit(); if(process.ExitCode!=0) throw new IOException("cargo build failed (exit "+process.ExitCode+"). check updates → build dependencies");}
                 Directory.CreateDirectory(stage);File.Copy(Path.Combine(target,"release","larp.exe"),Path.Combine(stage,"larp.exe"));
                 Packages.CopyTree(Path.Combine(src,"target","shader-replace"),Path.Combine(stage,"shader-replace"));
                 string license=Path.Combine(src,"LICENSE"); if(File.Exists(license)) File.Copy(license,Path.Combine(stage,"LICENSE"));

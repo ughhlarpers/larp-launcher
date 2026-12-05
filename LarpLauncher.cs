@@ -377,6 +377,8 @@ sealed class Launcher : Form {
             };
         }
         grid=updates;
+        var dependencies=Btn("build dependencies");Row("",dependencies);
+        dependencies.Click+=delegate{try{BuildTools.Show(this);}catch(Exception ex){status.Text=ex.Message;}};
         Row("gpu",new Label { Text = string.Join(" / ", real.Length > 0 ? real : gpus.ToArray()).ToLowerInvariant(), AutoSize = true });
         Choices(channel,"Windows stable (NVIDIA)","AMD test releases");
         if(real.Any(g=>Regex.IsMatch(g,"Radeon|AMD",RegexOptions.IgnoreCase)) && !real.Any(g=>g.Contains("NVIDIA"))) channel.SelectedIndex=1;
@@ -444,10 +446,14 @@ sealed class Launcher : Form {
         busy=true;EnabledState();status.Text="preparing package…";
         try {
             var selected=await Task.Run(()=>Imports.Install(root,source,()=> (bool)Invoke(new Func<bool>(()=>
-                MessageBox.Show(this,"build this source with cargo? build scripts from this source run with your windows account.\n\n"+source,
-                "build trusted source",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)==DialogResult.Yes))));
+                ConfirmSourceBuild(source)))));
             Versions(selected);SaveProfile();status.Text="runtime ready: "+selected;
         } catch(Exception ex){status.Text=ex.Message;}finally{busy=false;EnabledState();}
+    }
+    bool ConfirmSourceBuild(string source){
+        if(BuildTools.Detect().Any(found=>!found))BuildTools.Show(this);
+        return MessageBox.Show(this,"build this source with cargo? build scripts from this source run with your windows account.\n\n"+source,
+                "build trusted source",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)==DialogResult.Yes;
     }
     void SaveProfile() {
         var values=new[]{game.Text,version.Text,resolution.Text,mode.Text,input.Text,console.Text,channel.Text,repo.Text,new JavaScriptSerializer().Serialize(overrides)};
