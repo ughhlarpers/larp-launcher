@@ -57,7 +57,7 @@ To undo your setup, review the **cnf** profile in Inspector and remove the setti
 | Home preset | Output resolution | Emulated console |
 | --- | --- | --- |
 | light | 1280 × 720 | Series S |
-| balanced | 1920 × 1080 | Series X |
+| balanced | native 1920 × 1080 (game setting) | Series S |
 | quality | 2560 × 1440 | Series X |
 
 Presets change resolution and console together. **Settings** also offers windowed, borderless or fullscreen output, automatic or explicit controller and keyboard/mouse input, and the game's saved resolution. **Advanced settings** lists 35 runtime overrides for frame rate, upscaling, frame generation, HDR, controller behavior, shader compilation, storage and other options. Leave a value blank for the runtime default. You can add a fork-specific `LARP_*` option on the last row. Availability depends on the selected build, hardware and game.

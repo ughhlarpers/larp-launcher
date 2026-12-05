@@ -34,7 +34,17 @@ static class Packages {
         // Match the ZIP's own checksum. A release can also list hashes for its contents.
         string afterName = @"`\**[ \t]*(?:\([`0-9, .]+bytes\)[ \t]*[^\w\r\n`]*[ \t]*)?SHA-256:?[ \t]*`([A-Fa-f0-9]{64})`";
         var match = Regex.Match(release.body ?? "", "`" + Regex.Escape(asset.name) + afterName, RegexOptions.IgnoreCase);
-        return match.Success ? "sha256:" + match.Groups[1].Value : null;
+        if(match.Success)return "sha256:" + match.Groups[1].Value;
+        // Some Codeberg releases identify the full archive by platform in their notes.
+        string version=release.tag_name.Split('-')[0];
+        bool amd=release.tag_name.EndsWith("-amd",StringComparison.Ordinal);
+        string gpu=amd?"amd":"nvidia";
+        if(asset.name!="larp-"+version+"-windows-"+gpu+"-FULL.zip")return null;
+        string label=amd?"AMD FULL":"NVIDIA FULL";
+        if(amd && release.assets.Count(a=>a.name.EndsWith("-FULL.zip",StringComparison.OrdinalIgnoreCase))==1)
+            label="(?:AMD FULL|Verify: FULL)";
+        var hashes=Regex.Matches(release.body??"", @"(?im)^[ \t]*(?:-[ \t]+)?"+label+@"[ \t]+SHA-256:?[ \t]+`([a-f0-9]{64})`");
+        return hashes.Count==1?"sha256:"+hashes[0].Groups[1].Value:null;
     }
     static readonly Regex Tag = new Regex(@"^v[0-9]+\.[0-9]+\.[0-9]+(?:-amd(?:-test\.[0-9]+)?)?$");
     public static bool IsVersion(string folder) { return Tag.IsMatch("v" + folder) || Regex.IsMatch(folder ?? "", "^import-[a-f0-9]{16}$"); }
@@ -192,10 +202,13 @@ sealed class Launcher : Form {
         if(GameSession.Find(game.Text,HasPackage()?PackageExe:null).Count>0)throw new IOException("close the game before resetting resolution settings");
         string folder=Path.GetFileName(report.FilePath).Equals("crashes.log",StringComparison.OrdinalIgnoreCase)
             ?Path.GetDirectoryName(report.FilePath):SaveImport.TitleFolder(game.Text,Support.DataRoot(overrides));
+        ClearResolution(folder);
+        SaveProfile();
+    }
+    void ClearResolution(string folder) {
         PictureSettings.ResetResolution(Path.Combine(folder,"settings.ini"));
         SelectValue(resolution,"Game setting");
         foreach(string key in overrides.Keys.Where(k=>k.Equals("LARP_RESOLUTION",StringComparison.OrdinalIgnoreCase)).ToArray())overrides.Remove(key);
-        SaveProfile();
     }
     void ShowCrash(CrashReport report) {
         if(report==null){status.Text="no crash report found";return;}
@@ -330,7 +343,18 @@ sealed class Launcher : Form {
         var presets=new FlowLayoutPanel {AutoSize=true,WrapContents=false,Anchor=AnchorStyles.None,Margin=new Padding(0,14,0,0)};
         foreach(var choice in new[]{"light · 720p","balanced · 1080p","quality · 1440p"}) {
             var label=choice;var b=Btn(label);presets.Controls.Add(b);
-            b.Click+=delegate {resolution.SelectedItem=label.StartsWith("light")?"1280x720":label.StartsWith("balanced")?"1920x1080":"2560x1440";
+            b.Click+=delegate {
+                if(label.StartsWith("balanced")){
+                    try{
+                        if(!File.Exists(game.Text))throw new IOException("choose your game executable in settings first");
+                        if(GameSession.Find(game.Text).Count!=0)throw new IOException("close the game before applying the balanced preset");
+                        ClearResolution(SaveImport.TitleFolder(game.Text,Support.DataRoot(overrides)));
+                        SelectValue(console,"Series S");
+                        SaveProfile();Page(home);status.Text="balanced · series s native 1080p · ready to play";
+                    }catch(Exception ex){status.Text=ex.Message;}
+                    return;
+                }
+                resolution.SelectedItem=label.StartsWith("light")?"1280x720":"2560x1440";
                 console.SelectedIndex=label.StartsWith("light")?1:0;
                 Page(home);};
         }
