@@ -25,7 +25,7 @@ public class Release {
 
 static class Packages {
     const string Repo = "https://github.com/gamingwithhomie/larp";
-    static readonly Regex Tag = new Regex(@"^v[0-9]+\.[0-9]+\.[0-9]+(?:-amd-test\.[0-9]+)?$");
+    static readonly Regex Tag = new Regex(@"^v[0-9]+\.[0-9]+\.[0-9]+(?:-amd(?:-test\.[0-9]+)?)?$");
     public static bool IsVersion(string folder) { return Tag.IsMatch("v" + folder) || Regex.IsMatch(folder ?? "", "^import-[a-f0-9]{16}$"); }
     public static string Display(string id) {
         if(id==null || !id.StartsWith("import-") || !IsVersion(id))return id;
@@ -42,6 +42,18 @@ static class Packages {
         client.Headers["Accept"] = "application/vnd.github+json";
         return client;
     }
+    internal static Asset WindowsAsset(Release release) {
+        string version = release.tag_name.Split('-')[0];
+        string gpu = release.tag_name.Contains("-amd") ? "amd" : "nvidia";
+        string prefix = "larp-" + version + "-windows-" + gpu;
+        foreach (string name in new[]{prefix + "-FULL.zip", prefix + ".zip", "larp.exe"}) {
+            var asset = release.assets.FirstOrDefault(a => a.name == name &&
+                a.browser_download_url == Repo + "/releases/download/" + release.tag_name + "/" + name &&
+                Regex.IsMatch(a.digest ?? "", "^sha256:[a-fA-F0-9]{64}$") && a.size > 0);
+            if (asset != null) return asset;
+        }
+        return null;
+    }
     public static List<Release> Discover(bool amd) {
         var found = new List<Release>();
         var json = new JavaScriptSerializer { MaxJsonLength = 16000000 };
@@ -51,15 +63,15 @@ static class Packages {
                     "https://api.github.com/repos/gamingwithhomie/larp/releases?per_page=100&page=" + page));
                 foreach (var r in rows) {
                     if (r.draft || !Tag.IsMatch(r.tag_name) || r.assets == null) continue;
-                    bool isAmd = r.tag_name.Contains("-amd-test.");
+                    bool isAmd = r.tag_name.Contains("-amd");
                     if (amd != isAmd || (!amd && r.prerelease)) continue;
-                    if (r.assets.Any(a => a.name == "larp.exe" && Regex.IsMatch(a.digest ?? "", "^sha256:[a-fA-F0-9]{64}$"))) found.Add(r);
+                    if (WindowsAsset(r) != null) found.Add(r);
                 }
                 if (rows.Length < 100) break;
             }
         }
         return found.OrderByDescending(r => new Version(r.tag_name.Substring(1).Split('-')[0]))
-            .ThenByDescending(r => amd ? int.Parse(r.tag_name.Split('.').Last()) : 0).ToList();
+            .ThenByDescending(r => r.tag_name.Contains("-test.") ? int.Parse(r.tag_name.Split('.').Last()) : int.MaxValue).ToList();
     }
     internal static void CopyTree(string source, string dest) {
         Directory.CreateDirectory(dest);
@@ -70,24 +82,25 @@ static class Packages {
         if (!Tag.IsMatch(release.tag_name)) throw new IOException("Unsupported release tag.");
         string dest = Path.Combine(root, release.tag_name.Substring(1));
         if (Directory.Exists(dest)) throw new IOException("This version is already installed.");
-        Asset asset = release.assets.Single(a => a.name == "larp.exe");
-        string link = Repo + "/releases/download/" + release.tag_name + "/larp.exe";
-        if (asset.browser_download_url != link || !Regex.IsMatch(asset.digest ?? "", "^sha256:[a-fA-F0-9]{64}$"))
-            throw new IOException("GitHub did not supply the expected asset URL and SHA-256 digest.");
-        string stage = Path.Combine(root, ".install-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(stage);
+        Asset asset = WindowsAsset(release);
+        if (asset == null) throw new IOException("No verified Windows package for this release.");
+        string temp = Directory.CreateDirectory(Path.Combine(root, ".install-" + Guid.NewGuid().ToString("N"))).FullName;
         try {
-            string exe = Path.Combine(stage, "larp.exe");
-            using (var client = Client()) client.DownloadFile(link, exe);
-            using (var hash = SHA256.Create())
-            using (var input = File.OpenRead(exe)) {
-                string actual = "sha256:" + BitConverter.ToString(hash.ComputeHash(input)).Replace("-", "");
-                if (input.Length != asset.size || !actual.Equals(asset.digest, StringComparison.OrdinalIgnoreCase))
-                    throw new IOException("Download verification failed. Try checking GitHub again.");
+            string file = Path.Combine(temp, asset.name);
+            using (var client = Client()) client.DownloadFile(asset.browser_download_url, file);
+            if (new FileInfo(file).Length != asset.size || !asset.digest.Equals("sha256:" + Imports.Hash(file), StringComparison.OrdinalIgnoreCase))
+                throw new IOException("Download verification failed. Try checking GitHub again.");
+            string stage = Directory.CreateDirectory(Path.Combine(temp, "runtime")).FullName;
+            if (asset.name == "larp.exe") File.Move(file, Path.Combine(stage, "larp.exe"));
+            else {
+                Imports.Extract(file, stage);
+                var bins = Directory.GetFiles(stage, "larp.exe", SearchOption.AllDirectories);
+                if (bins.Length != 1) throw new IOException("Expected one larp.exe in the Windows package.");
+                stage = Path.GetDirectoryName(bins[0]);
             }
             Imports.Runtime(root,stage);
             Directory.Move(stage, dest);
-        } finally { if (Directory.Exists(stage)) Directory.Delete(stage, true); }
+        } finally { if (Directory.Exists(temp)) Directory.Delete(temp,true); }
     }
     public static ProcessStartInfo LaunchInfo(string root, string ver, string file, string resolution, string mode, string input, string console) {
         if (!IsVersion(ver) || !File.Exists(file) || !String.Equals(Path.GetExtension(file), ".exe", StringComparison.OrdinalIgnoreCase))
@@ -405,7 +418,7 @@ sealed class Launcher : Form {
             Process.Start("https://github.com/gamingwithhomie/larp/releases/tag/"+r.tag_name); };
         install.Click += async delegate {
             var r=(Release)releases.SelectedItem;
-            if(!Directory.Exists(Path.Combine(root,"shader-replace")) && version.Items.Count==0){
+            if(Packages.WindowsAsset(r).name=="larp.exe" && !Directory.Exists(Path.Combine(root,"shader-replace")) && version.Items.Count==0){
                 await Import("https://github.com/gamingwithhomie/larp/releases/tag/"+r.tag_name); return;
             }
             busy=true; EnabledState(); status.Text="Downloading and verifying "+r.tag_name+"…";
