@@ -124,7 +124,7 @@ static class Packages {
             }
             Imports.Runtime(root,stage);
             Directory.Move(stage, dest);
-        } finally { if (Directory.Exists(temp)) Directory.Delete(temp,true); }
+        } finally { Imports.CleanInstallDirectory(temp); }
     }
     public static ProcessStartInfo LaunchInfo(string root, string ver, string file, string resolution, string mode, string input, string console) {
         if (!IsVersion(ver) || !File.Exists(file) || !String.Equals(Path.GetExtension(file), ".exe", StringComparison.OrdinalIgnoreCase))

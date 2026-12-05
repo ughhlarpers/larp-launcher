@@ -10,6 +10,12 @@ using System.Text.RegularExpressions;
 using System.Web.Script.Serialization;
 
 static class Imports {
+    internal static void CleanInstallDirectory(string path) {
+        // Cleanup must preserve both a committed installation and the original install error.
+        try { if(Directory.Exists(path)) Directory.Delete(path,true); }
+        catch(UnauthorizedAccessException ex) { Trace.WriteLine(ex.Message); }
+        catch(IOException ex) { Trace.WriteLine(ex.Message); }
+    }
     internal static string Hash(string path) {
         using (var stream=File.OpenRead(path))
         using (var sha=SHA256.Create()) return BitConverter.ToString(sha.ComputeHash(stream)).Replace("-","").ToLowerInvariant();
@@ -135,6 +141,6 @@ static class Imports {
             Runtime(root,stage);
             File.WriteAllText(Path.Combine(stage,"launcher-source.txt"),File.Exists(source)?Path.GetFileName(source):source);
             Directory.Move(stage,Path.Combine(root,key)); return key;
-        } finally { if(Directory.Exists(stage)) Directory.Delete(stage,true); if(Directory.Exists(temp)) Directory.Delete(temp,true); }
+        } finally { CleanInstallDirectory(stage); CleanInstallDirectory(temp); }
     }
 }
