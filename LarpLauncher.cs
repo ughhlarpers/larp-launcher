@@ -120,6 +120,33 @@ sealed class Launcher : Form {
     readonly Label status = new Label();
     readonly Button check = Btn("Check GitHub"), install = Btn("Install"), play = Btn("Play game"), notes = Btn("Release notes");
     bool busy;
+    readonly FlowLayoutPanel sessions=new FlowLayoutPanel {AutoSize=true,Anchor=AnchorStyles.None,FlowDirection=FlowDirection.TopDown,WrapContents=false};
+    readonly Timer sessionTimer=new Timer {Interval=3000};
+    bool checking;
+    string sessionKey;
+    async Task RefreshSessions() {
+        if(checking || IsDisposed)return;
+        checking=true;string path=game.Text;
+        try {
+            var found=await Task.Run(()=>GameSession.Find(path));
+            if(IsDisposed || path!=game.Text)return;
+            string key=String.Join("|",found.Select(s=>s.Id+"-"+s.Start.Ticks+"-"+s.HasWindow));
+            if(sessionKey==key)return;
+            sessionKey=key;
+            while(sessions.Controls.Count>0)sessions.Controls[0].Dispose();
+            foreach(var s in found) {
+                var row=new FlowLayoutPanel {AutoSize=true,WrapContents=false};
+                row.Controls.Add(new Label {Text="running · "+s.VersionName(root)+" · pid "+s.Id+(s.HasWindow?"":" · no window"),AutoSize=true,Anchor=AnchorStyles.Left});
+                if(s.HasWindow) {var show=Btn("show");show.Click+=delegate {try{s.Act(false);}catch(Exception ex){status.Text=ex.Message;}};row.Controls.Add(show);}
+                var stop=Btn("end session");stop.Click+=async delegate {
+                    if(MessageBox.Show(this,"end "+s.VersionName(root)+" (pid "+s.Id+")? unsaved game progress may be lost.\n\n"+s.Executable,
+                        "end session",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+                    try{s.Act(true);status.Text="ending session "+s.Id;await RefreshSessions();}catch(Exception ex){status.Text=ex.Message;}
+                };row.Controls.Add(stop);sessions.Controls.Add(row);
+            }
+        } catch(Exception ex){if(!IsDisposed)status.Text="session check: "+ex.Message;}
+        finally {checking=false;}
+    }
     static ComboBox List() {
         var box = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill, FlatStyle = FlatStyle.Flat,
             DrawMode = DrawMode.OwnerDrawFixed, BackColor = Color.FromArgb(28,28,28), ForeColor = Color.White };
@@ -182,7 +209,7 @@ sealed class Launcher : Form {
     public Launcher() {
         Text="larp"; ShowIcon=false; Font=new Font("Segoe UI",10); BackColor=Color.Black; ForeColor=Color.WhiteSmoke;
         AutoScaleMode=AutoScaleMode.Dpi; ClientSize=new Size(560,430); MinimumSize=new Size(520,465); StartPosition=FormStartPosition.CenterScreen;
-        var layout=new TableLayoutPanel {Dock=DockStyle.Fill,ColumnCount=1,RowCount=3,Padding=new Padding(24,12,24,12)};
+        var layout=new TableLayoutPanel {Dock=DockStyle.Fill,ColumnCount=1,RowCount=4,Padding=new Padding(24,12,24,12)};
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100)); layout.RowStyles.Add(new RowStyle(SizeType.Percent,100));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize)); layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         Controls.Add(layout); pages.Dock=DockStyle.Fill; layout.Controls.Add(pages,0,0);
@@ -210,10 +237,10 @@ sealed class Launcher : Form {
         hero.SizeChanged+=center; home.Resize+=center;
         var nav=new FlowLayoutPanel {AutoSize=true,Anchor=AnchorStyles.None,WrapContents=false};
         foreach(var b in new[]{settingsTab,updatesTab}) {b.BackColor=Color.Black; b.ForeColor=Color.Silver; nav.Controls.Add(b);}
-        layout.Controls.Add(nav,0,2);
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));layout.Controls.Add(nav,0,3);layout.Controls.Add(sessions,0,1);
         status.AutoSize=true; status.ForeColor=Color.Silver; status.Anchor=AnchorStyles.None; status.MaximumSize=new Size(470,0);
         status.TextChanged+=delegate {string lower=status.Text.ToLowerInvariant(); if(status.Text!=lower) status.Text=lower;};
-        layout.Controls.Add(status,0,1);
+        layout.Controls.Add(status,0,2);
         settingsTab.Click+=delegate {Page(settings.Visible ? (Control)home : settings);};
         updatesTab.Click+=delegate {Page(updates.Visible ? (Control)home : updates);};
         grid=settings; game.BackColor=Color.FromArgb(27,27,27); game.ForeColor=Color.WhiteSmoke; game.BorderStyle=BorderStyle.FixedSingle;
@@ -289,19 +316,16 @@ sealed class Launcher : Form {
             try { var info=Packages.LaunchInfo(root,version.Text,game.Text,resolution.Text,mode.Text,
                 new[]{"auto","mnk","pad"}[input.SelectedIndex],console.SelectedIndex==0?"series-x":"series-s");
                 foreach(var option in overrides)info.EnvironmentVariables[option.Key]=option.Value;
-                using (var query = new ManagementObjectSearcher("select CommandLine from Win32_Process where Name='larp.exe'"))
-                using (var rows = query.Get()) {
-                    if (rows.Cast<ManagementObject>().Any(row =>
-                        (Convert.ToString(row["CommandLine"]) ?? "").IndexOf(Path.GetFullPath(game.Text),StringComparison.OrdinalIgnoreCase)>=0)) {
-                        status.Text="LARP is already running this game. Close that session before launching again.";
-                        return;
-                    }
-                }
+                var active=GameSession.Find(game.Text);
+                if(active.Count!=0){status.Text="already running: "+active[0].VersionName(root)+" (pid "+active[0].Id+"). see session controls.";return;}
                 SaveProfile(); using(var process=Process.Start(info)) status.Text="Started LARP "+version.Text+" (process "+process.Id+").";
             } catch(Exception ex) {status.Text=ex.Message;}
         };
         FormClosing += delegate(object sender,FormClosingEventArgs e) { if(busy){e.Cancel=true; return;} try {SaveProfile();} catch(IOException) {} catch(UnauthorizedAccessException) {} };
         EnabledState();
+        Shown+=async delegate {sessionTimer.Start();await RefreshSessions();};
+        sessionTimer.Tick+=async delegate {await RefreshSessions();};
+        FormClosed+=delegate {sessionTimer.Dispose();};
     }
     async Task Import(string source) {
         busy=true;EnabledState();status.Text="preparing package…";

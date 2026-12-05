@@ -12,6 +12,8 @@ A small Windows launcher for LARP. Pick a game executable, choose a preset, and 
 2. Open **updates**. Import a complete LARP runtime ZIP, or paste a trusted LARP source repository into **github url** and select **import github**. A source build requires Rust with the MSVC toolchain, Visual Studio C++ build tools, and the Windows SDK with the x64 DXC shader compiler. For an existing installation, the launcher also recognizes version folders such as `1.0.8\larp.exe` beside itself.
 3. In **settings**, browse to your own game executable and choose an installed release. Return to the home screen and select **play**.
 
+While that game is running, a live session row shows the active build and process ID. Choose **show** to bring its game window forward. A background session is labeled **no window**. Choose **end session** and confirm to terminate the selected process, then press **play** to start the currently selected build. Ending a session can discard unsaved progress.
+
 ### Presets and settings
 
 | Home preset | Output resolution | Emulated console |
