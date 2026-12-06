@@ -165,6 +165,38 @@ sealed class Launcher : Form {
     readonly Label warmth=new Label {AutoSize=true,Anchor=AnchorStyles.None,ForeColor=Color.Silver};
     readonly Button check = Btn("check releases"), install = Btn("Install"), play = Btn("Play game"), notes = Btn("Release notes");
     bool busy;
+    const string LauncherReleasePage="https://github.com/ughhlarpers/larp-launcher/releases/latest";
+    static readonly Version LauncherVersion=new Version(0,4,12);
+    readonly Button updateNotice=Btn("launcher update available · view release");
+    Version availableLauncher;
+    DateTime checkLauncherAfter=DateTime.MinValue;
+    bool gameWasRunning;
+    static Version NewLauncherVersion(){
+        using(var client=Packages.Client()){
+            var release=new JavaScriptSerializer().Deserialize<Release>(client.DownloadString(
+                "https://api.github.com/repos/ughhlarpers/larp-launcher/releases/latest"));
+            Version version;
+            if(release==null || release.draft || release.prerelease ||
+               !Regex.IsMatch(release.tag_name??"", @"^v\d+\.\d+\.\d+$") ||
+               !Version.TryParse(release.tag_name.Substring(1),out version))return null;
+            return version>LauncherVersion?version:null;
+        }
+    }
+    void NoticeDuringGame(){
+        gameWasRunning=true;updateNotice.Visible=false;
+    }
+    async Task RefreshUpdateNotice(bool gameRunning){
+        if(gameRunning){NoticeDuringGame();return;}
+        if(gameWasRunning){checkLauncherAfter=DateTime.MinValue;gameWasRunning=false;}
+        if(DateTime.UtcNow>=checkLauncherAfter){
+            checkLauncherAfter=DateTime.UtcNow.AddHours(1);
+            try{availableLauncher=await Task.Run(()=>NewLauncherVersion());}
+            catch(Exception ex){Debug.WriteLine(ex.Message);checkLauncherAfter=DateTime.UtcNow.AddMinutes(10);}
+        }
+        if(IsDisposed || Disposing || gameWasRunning || Warmup.Active)return;
+        if(availableLauncher!=null)updateNotice.Text="launcher v"+availableLauncher+" available · view release";
+        updateNotice.Visible=availableLauncher!=null;
+    }
     readonly FlowLayoutPanel sessions=new FlowLayoutPanel {AutoSize=true,Anchor=AnchorStyles.None,FlowDirection=FlowDirection.TopDown,WrapContents=false};
     readonly Timer sessionTimer=new Timer {Interval=3000};
     bool checking;
@@ -194,6 +226,7 @@ sealed class Launcher : Form {
             if(GameSession.Find(title,PackageExe).Count!=0)throw new IOException("a game session is already running");
             if(packageWindow!=null)packageWindow.Dispose();
             packageWindow=Process.Start(new ProcessStartInfo(PackageCommand){WorkingDirectory=root,UseShellExecute=true,Verb="open"});
+            NoticeDuringGame();
             status.Text="started existing series x package · log: logs\\play.log";
         }catch(Exception ex){status.Text=ex.Message;}
     }
@@ -231,6 +264,14 @@ sealed class Launcher : Form {
         try {
             var found=await Task.Run(()=>GameSession.Find(path,HasPackage()?PackageExe:null));
             if(IsDisposed || path!=game.Text)return;
+            bool playing=found.Count!=0 || Warmup.Active || (packageWindow!=null && !packageWindow.HasExited &&
+                DateTime.Now-packageWindow.StartTime<TimeSpan.FromSeconds(5));
+            await RefreshUpdateNotice(playing);
+            if(IsDisposed || path!=game.Text)return;
+            if(!Visible && !gameWasRunning && !Warmup.Active){
+                if(availableLauncher!=null)RestoreWindow();else Close();
+                if(IsDisposed)return;
+            }
             foreach(var s in found)observed[s.Id]=s.Start.ToUniversalTime().AddSeconds(-2);
             var warming=found.Select(s=>new {Session=s,State=Warmup.State(s)}).FirstOrDefault(x=>x.State=="ready" || x.State=="warming");
             warmth.Text=warming==null?"":warming.State=="ready"?"ready to play · choose show":"warming up · waiting for menu input · show game for progress";
@@ -424,6 +465,12 @@ sealed class Launcher : Form {
         foreach(var b in new[]{settingsTab,storage,updatesTab}) {b.BackColor=Color.Black; b.ForeColor=Color.Silver; nav.Controls.Add(b);}
         details.Visible=false;nav.Controls.Add(details);details.Click+=delegate{ShowCrash(lastCrash);};
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));layout.Controls.Add(nav,0,3);layout.Controls.Add(sessions,0,1);
+        updateNotice.Visible=false;
+        updateNotice.Click+=delegate {
+            try{Process.Start(LauncherReleasePage);}
+            catch(Exception ex){status.Text="could not open the release page: "+ex.Message;}
+        };
+        layout.RowCount=5;layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));layout.Controls.Add(updateNotice,0,4);
         status.AutoSize=true; status.ForeColor=Color.Silver; status.Anchor=AnchorStyles.None; status.MaximumSize=new Size(470,0);
         status.TextChanged+=delegate {string lower=status.Text.ToLowerInvariant(); if(status.Text!=lower) status.Text=lower;};
         layout.Controls.Add(status,0,2);
@@ -572,7 +619,7 @@ sealed class Launcher : Form {
                 version.SelectedIndex<0?null:Path.Combine(root,version.Text),!busy && version.SelectedIndex>=0 && File.Exists(game.Text)))Launch(true);
         }catch(Exception ex){status.Text=ex.Message;}};
         FormClosing += delegate(object sender,FormClosingEventArgs e) { if(busy){e.Cancel=true; return;} try {SaveProfile();} catch(IOException) {} catch(UnauthorizedAccessException) {}
-            if(e.CloseReason==CloseReason.UserClosing && Warmup.Active){e.Cancel=true;Hide();}
+            if(e.CloseReason==CloseReason.UserClosing && (Warmup.Active || gameWasRunning)){e.Cancel=true;Hide();}
         };
         EnabledState();
         Shown+=async delegate {sessionTimer.Start();await RefreshSessions();if(!IsDisposed)await CheckRuntimeUpdate();};
@@ -584,8 +631,7 @@ sealed class Launcher : Form {
         if(IsDisposed || !IsHandleCreated)return;
         try{BeginInvoke(new Action(delegate{
             if(error!=null)status.Text="session monitor: "+error;
-            if(!Visible && !Warmup.Active)Close();
-            else if(Visible)ReadFinalReport(pid,start);
+            ReadFinalReport(pid,start);
         }));}catch(InvalidOperationException){}
     }
     async void ReadFinalReport(int pid,DateTime start){
@@ -606,6 +652,7 @@ sealed class Launcher : Form {
                 SaveProfile();
                 DateTime launch=DateTime.UtcNow.AddSeconds(-2);
                 int pid=Warmup.Start(info,warming,SessionFinished);observed[pid]=launch;details.Visible=false;
+                NoticeDuringGame();
                 if(warming){monitoredPid=pid;menuWasReady=false;status.Text="warm-up started · pid "+pid;}
                 else status.Text="started larp "+version.Text+" · pid "+pid;
             } catch(Exception ex) {status.Text=ex.Message;}

@@ -42,6 +42,8 @@ With **settings → automatically update runtime** enabled, Play uses the newest
 
 ### Updating after play
 
+When a newer stable launcher is available, **view release** opens the latest official GitHub release in your browser. The notice appears while idle and is hidden during gameplay. If you close the launcher window during a monitored game, it reopens after play when there is an update to show. Updating the launcher executable is manual.
+
 Exit the game and close the launcher window before replacing LarpLauncher.exe. If you already closed the window during play, the launcher exits automatically after it finishes saving the session log.
 
 ### Prepare pipelines before starting the game
