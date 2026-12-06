@@ -9,12 +9,18 @@ A small Windows launcher for LARP. Pick a game executable, choose a preset, and 
 ## Getting started
 
 1. Download **larp-launcher-windows.zip** from [Releases](https://github.com/ughhlarpers/larp-launcher/releases), extract it to a writable folder, and open **LarpLauncher.exe**. Windows x64 with .NET Framework 4.8 is recommended.
-2. Open **updates**. Choose **GitHub** or **Codeberg** under **release source**, select your GPU channel, then choose **check releases** and **install**. You can also import a local ZIP or paste a trusted GitHub or Codeberg repository, branch, tag, commit, or release ZIP into **repository url** and select **import url**. A repository link imports source. For the prebuilt runtime, use the release selector. A source build requires Rust with the MSVC toolchain, Visual Studio C++ build tools, and the Windows SDK with the x64 DXC shader compiler. For an existing installation, the launcher also recognizes version folders such as `1.0.8\larp.exe` beside itself.
+2. Open **updates**. Choose **GitHub** or **Codeberg** under **release source**, select your GPU channel, then choose **check releases** and **install**. You can also import a local ZIP or paste a trusted GitHub or Codeberg repository, branch, tag, commit, or release ZIP into **source url** and select **import url**. A repository link imports source. For the prebuilt runtime, use the release selector. A source build requires Rust with the MSVC toolchain, Visual Studio C++ build tools, and the Windows SDK with the x64 DXC shader compiler. For an existing installation, the launcher also recognizes version folders such as `1.0.8\larp.exe` beside itself.
 3. In **settings**, browse to your own game executable and choose an installed release. Return to the home screen and select **play**.
 
 While that game is running, a live session row shows the active build and process ID. Choose **show** to bring its game window forward. A background session is labeled **no window**. Choose **end session** and confirm to terminate the selected process, then press **play** to start the currently selected build. Ending a session can discard unsaved progress.
 
 For source builds, follow the [Windows build tools installation guide](docs/source-build-tools.html).
+
+### Build or update from a Fluxer source ZIP
+
+In **updates → source url**, paste the complete Fluxer attachment link, including the text after the question mark. Choose **import url** and review the source-build prompt. Install the [Windows source build tools](docs/source-build-tools.html) first. The launcher builds the runtime, stages the graphics runtime and replacement shaders, then selects the finished build. You still supply your own game files.
+
+Each Fluxer attachment represents one upload. Paste the new link to update when another archive is posted. Identical archive bytes reuse the installed build. Changed bytes install to a separate folder so you can switch back under **settings → installed release**. If the link expires, copy a fresh one or use **import zip** with your downloaded file.
 
 ### Play an existing Series X package
 

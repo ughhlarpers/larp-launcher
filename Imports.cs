@@ -41,8 +41,21 @@ static class Imports {
     }
     static string Fetch(string url,string temp) {
         Uri uri;
-        if(!Uri.TryCreate(url.Trim(),UriKind.Absolute,out uri) || uri.Scheme!="https" || (uri.Host!="github.com" && uri.Host!="codeberg.org") || !uri.IsDefaultPort || uri.UserInfo!="")
-            throw new IOException("enter an HTTPS GitHub or Codeberg repository, tag, branch, commit or zip link");
+        if(!Uri.TryCreate(url.Trim(),UriKind.Absolute,out uri) || uri.Scheme!="https" || (uri.Host!="github.com" && uri.Host!="codeberg.org" && uri.Host!="fluxerusercontent.com") || !uri.IsDefaultPort || uri.UserInfo!="")
+            throw new IOException("enter a GitHub or Codeberg repository URL, or a Fluxer attachment ZIP link");
+        if(uri.Host=="fluxerusercontent.com"){
+            if(!Regex.IsMatch(uri.AbsolutePath,@"\A/attachments/[0-9]+/[0-9]+/[^/]+\.zip\z",RegexOptions.IgnoreCase))
+                throw new IOException("paste the full Fluxer attachment ZIP link");
+            string zipPath=Path.Combine(temp,"download.zip");
+            try{using(var client=Packages.Client())client.DownloadFile(uri,zipPath);}
+            catch(WebException ex){
+                var response=ex.Response as HttpWebResponse;
+                if(response!=null && (response.StatusCode==HttpStatusCode.Forbidden || response.StatusCode==HttpStatusCode.NotFound))
+                    throw new IOException("attachment unavailable. copy a fresh Fluxer link or use import zip.");
+                throw;
+            }
+            return zipPath;
+        }
         var p=uri.AbsolutePath.Trim('/').Split('/');
         if(p.Length<2 || !Regex.IsMatch(p[0],@"^[a-zA-Z0-9-]+$") || !Regex.IsMatch(p[1],@"^[a-zA-Z0-9_.-]+$") || p[1]=="..") throw new IOException("invalid repository");
         string repo=p[1].EndsWith(".git")?p[1].Substring(0,p[1].Length-4):p[1];
@@ -139,7 +152,8 @@ static class Imports {
                 if(File.Exists(agility) && Regex.IsMatch(File.ReadAllText(agility),@"D3D12SDKVersion\s*:\s*u32\s*=\s*620\s*;")) Agility(stage,temp);
             }
             Runtime(root,stage);
-            File.WriteAllText(Path.Combine(stage,"launcher-source.txt"),File.Exists(source)?Path.GetFileName(source):source);
+            string provenance=File.Exists(source)?Path.GetFileName(source):new Uri(source).GetLeftPart(UriPartial.Path);
+            File.WriteAllText(Path.Combine(stage,"launcher-source.txt"),provenance);
             Directory.Move(stage,Path.Combine(root,key)); return key;
         } finally { CleanInstallDirectory(stage); CleanInstallDirectory(temp); }
     }

@@ -476,11 +476,11 @@ sealed class Launcher : Form {
         Choices(provider,"GitHub","Codeberg"); Row("release source",provider);
         Row("Update channel",channel,check); Row("release",releases,install);
         repo.Dock=DockStyle.Fill;repo.BackColor=game.BackColor;repo.ForeColor=game.ForeColor;repo.BorderStyle=BorderStyle.FixedSingle;
-        Row("repository url",repo,gitImport);Row("",zipImport,notes);
+        Row("source url",repo,gitImport);Row("",zipImport,notes);
         var mouseBuild=Btn("install prewarm + mouse runtime");Row("",mouseBuild);
         mouseBuild.Click+=async delegate {if(busy)return;
             await Import("https://github.com/ughhlarpers/larp-launcher/releases/download/v0.4.0/larp-1.0.10-prewarm.zip");};
-        gitImport.Click+=async delegate {if(String.IsNullOrWhiteSpace(repo.Text)){status.Text="paste a GitHub or Codeberg repository, tag, branch, commit or zip url";return;}await Import(repo.Text.Trim());};
+        gitImport.Click+=async delegate {if(String.IsNullOrWhiteSpace(repo.Text)){status.Text="paste a GitHub, Codeberg or Fluxer ZIP link";return;}await Import(repo.Text.Trim());};
         zipImport.Click+=async delegate {using(var file=new OpenFileDialog{Filter="zip archive (*.zip)|*.zip"}) {
             if(file.ShowDialog(this)==DialogResult.OK)await Import(file.FileName);}};
         LoadProfile();
