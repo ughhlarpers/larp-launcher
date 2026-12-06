@@ -166,7 +166,7 @@ sealed class Launcher : Form {
     readonly Button check = Btn("check releases"), install = Btn("Install"), play = Btn("Play game"), notes = Btn("Release notes");
     bool busy;
     const string LauncherReleasePage="https://github.com/ughhlarpers/larp-launcher/releases/latest";
-    static readonly Version LauncherVersion=new Version(0,4,13);
+    static readonly Version LauncherVersion=new Version(0,4,14);
     readonly Button updateNotice=Btn("launcher update available · view release");
     Version availableLauncher;
     DateTime checkLauncherAfter=DateTime.MinValue;
@@ -549,13 +549,14 @@ sealed class Launcher : Form {
         if(real.Any(g=>g.IndexOf("NVIDIA",StringComparison.OrdinalIgnoreCase)>=0)){
             var nv=Btn("nvidia setup guide");Row("",nv);
             nv.Click+=delegate {
-                MessageBox.Show(this,
-                    "optional: if your runtime calls for the cnf profile, open NVIDIA Profile Inspector yourself. " +
-                    "the official download is linked in the launcher readme.\n\n" +
-                    "1. create or select cnf and add larp.exe and your game executable.\n" +
-                    "2. show unknown settings, find 0x001ABC0F, set it to 0x80000000 and apply changes.\n" +
-                    "3. in windows settings, open system > display > graphics. add each executable, then choose high performance in its options.",
-                    "nvidia setup guide",MessageBoxButtons.OK,MessageBoxIcon.Information);
+                var choice=MessageBox.Show(this,
+                    "optional for runtimes that call for cnf. download nvidia-profile.zip, extract it, then import cnf.nip in NVIDIA Profile Inspector. " +
+                    "the included guide covers backup, verification, windows graphics preferences and removal.\n\nopen the profile download in your browser?",
+                    "nvidia setup guide",MessageBoxButtons.YesNo,MessageBoxIcon.Information,MessageBoxDefaultButton.Button2);
+                if(choice==DialogResult.Yes){
+                    try{Process.Start("https://github.com/ughhlarpers/larp-launcher/releases/download/v0.4.14/nvidia-profile.zip");}
+                    catch(System.ComponentModel.Win32Exception){status.Text="open the optional profile link in the readme";}
+                }
             };
         }
         grid=updates;

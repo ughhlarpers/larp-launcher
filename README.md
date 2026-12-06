@@ -62,7 +62,7 @@ Opening the launcher again shows the existing session. Closing its window during
 
 ### Optional NVIDIA setup
 
-On NVIDIA systems, **settings → nvidia setup guide** shows optional manual steps for runtimes that call for the cnf profile. Download [NVIDIA Profile Inspector from its official releases page](https://github.com/Orbmu2k/nvidiaProfileInspector/releases). Changes you apply in Inspector persist across launches and apply to matching executable names. Windows graphics preferences apply to the executable paths you select.
+On NVIDIA systems, **settings → nvidia setup guide** links to the separate [optional NVIDIA profile ZIP](https://github.com/ughhlarpers/larp-launcher/releases/download/v0.4.14/nvidia-profile.zip) for runtimes that call for cnf. Extract it and follow the included import and removal guide. Download [NVIDIA Profile Inspector from its official releases page](https://github.com/Orbmu2k/nvidiaProfileInspector/releases). Changes you apply in Inspector persist across launches and apply to matching executable names. Windows graphics preferences apply to the executable paths you select.
 
 To undo your setup, review the **cnf** profile in Inspector and remove the setting or the dedicated profile. Reset the two applications to **Let Windows decide** in Windows Graphics settings.
 
