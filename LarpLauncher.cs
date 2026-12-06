@@ -305,6 +305,41 @@ sealed class Launcher : Form {
         grid.Controls.Add(field, 1, r);
         if (extra == null) grid.SetColumnSpan(field, 2); else grid.Controls.Add(extra, 2, r);
     }
+    readonly CheckBox latestInstalled=new CheckBox {Text="automatically update runtime",AutoSize=true,Checked=true};
+    bool IsPrewarm(string id) {
+        return File.Exists(Path.Combine(root,id,"larp-prewarm-v1.txt"));
+    }
+    void SelectLatestInstalled() {
+        if(!latestInstalled.Checked)return;
+        bool amd=channel.SelectedIndex==1;
+        var candidates=version.Items.Cast<string>().Where(id=>!id.StartsWith("import-") && id.Contains("-amd")==amd);
+        var latest=candidates.OrderByDescending(id=>new Version(id.Split('-')[0]))
+            .ThenByDescending(id=>id.Contains("-test.")?int.Parse(id.Split('.').Last()):int.MaxValue).FirstOrDefault();
+        if(latest!=null)SelectValue(version,latest);
+        else if(version.SelectedIndex>=0 && !version.Text.StartsWith("import-") && version.Text.Contains("-amd")!=amd)
+            version.SelectedIndex=-1;
+    }
+    async Task CheckRuntimeUpdate() {
+        if(!latestInstalled.Checked || busy || version.SelectedIndex<0 || Warmup.Active)return;
+        bool amd=channel.SelectedIndex==1, codeberg=provider.SelectedIndex==1;
+        string selected=version.Text;
+        bool installing=false;
+        try {
+            if(GameSession.Find(game.Text,HasPackage()?PackageExe:null).Count!=0)return;
+            var rows=await Task.Run(()=>Packages.Discover(amd,codeberg));
+            if(IsDisposed || Disposing || !latestInstalled.Checked || busy || selected!=version.Text ||
+               amd!=(channel.SelectedIndex==1) || codeberg!=(provider.SelectedIndex==1) || rows.Count==0)return;
+            var release=rows[0];
+            string target=release.tag_name.Substring(1);
+            if(Directory.Exists(Path.Combine(root,target)) || Warmup.Active || GameSession.Find(game.Text,HasPackage()?PackageExe:null).Count!=0)return;
+            if(!selected.StartsWith("import-") && new Version(selected.Split('-')[0])>new Version(target.Split('-')[0]))return;
+            // A legacy executable-only update needs an installed graphics base.
+            installing=busy=true;EnabledState();status.Text="updating runtime to "+release.tag_name+"…";
+            await Task.Run(()=>Packages.Install(root,release));
+            Versions(selected);SelectLatestInstalled();SaveProfile();Page(home);status.Text="updated runtime · play uses "+version.Text;
+        } catch(Exception ex){if(!IsDisposed)status.Text="automatic update: "+ex.Message;}
+        finally{if(installing && !IsDisposed){busy=false;EnabledState();}}
+    }
     void Versions(string selected) {
         version.Items.Clear();
         foreach (var dir in Directory.GetDirectories(root).OrderByDescending(x => x)) {
@@ -318,6 +353,7 @@ sealed class Launcher : Form {
         var r = releases.SelectedItem as Release;
         install.Enabled = !busy && r != null && !Directory.Exists(Path.Combine(root, r.tag_name.Substring(1)));
         notes.Enabled = !busy && r != null;
+        version.Enabled=latestInstalled.Enabled=!busy;
         packagePlay.Enabled=!busy;
         warm.Enabled=play.Enabled = !busy && version.SelectedItem != null;
         gitImport.Enabled=zipImport.Enabled=provider.Enabled=channel.Enabled = releases.Enabled = check.Enabled = !busy;
@@ -365,10 +401,11 @@ sealed class Launcher : Form {
         hero.RowCount=5;hero.Controls.Add(presets,0,3);hero.Controls.Add(new Label {Text="configure more in settings",AutoSize=true,Anchor=AnchorStyles.None,ForeColor=Color.Silver},0,4);
         hero.RowCount=7;warm.Anchor=AnchorStyles.None;var warmButtons=new FlowLayoutPanel{AutoSize=true,Anchor=AnchorStyles.None,WrapContents=false};var prepare=Btn("prepare pipelines");warmButtons.Controls.Add(warm);warmButtons.Controls.Add(prepare);hero.Controls.Add(warmButtons,0,5);
         prepare.Click+=async delegate{if(busy)return;
-            if(!File.Exists(Path.Combine(root,version.Text,"larp-prewarm-v1.txt"))){Page(updates);status.Text="install the prewarm runtime to prepare recorded pipelines";return;}
+            string prepareVersion=IsPrewarm(version.Text)?version.Text:version.Items.Cast<string>().FirstOrDefault(IsPrewarm);
+            if(prepareVersion==null){Page(updates);status.Text="install the prewarm runtime to prepare recorded pipelines";return;}
             try{
                 if(Storage.AnyRuntime())throw new IOException("finish the running session before preparing the shared cache");
-                var info=Packages.LaunchInfo(root,version.Text,game.Text,resolution.Text,mode.Text,input.Text,console.Text);
+                var info=Packages.LaunchInfo(root,prepareVersion,game.Text,resolution.Text,mode.Text,input.Text,console.Text);
                 foreach(var kv in overrides)info.EnvironmentVariables[kv.Key]=kv.Value;
                 info.Arguments="prepare-pipelines";info.CreateNoWindow=true;info.RedirectStandardOutput=true;info.RedirectStandardError=true;
                 info.StandardOutputEncoding=System.Text.Encoding.UTF8;info.StandardErrorEncoding=System.Text.Encoding.UTF8;
@@ -400,7 +437,7 @@ sealed class Launcher : Form {
                 if(dialog.ShowDialog(this) == DialogResult.OK) game.Text = dialog.FileName;
             }
         };
-        Row("Game executable",game,browse); Versions("1.0.8"); Row("Installed release",version);
+        Row("Game executable",game,browse); Versions("1.0.8"); Row("Installed release",version);Row("",latestInstalled);
         Choices(resolution,"1920x1080","Game setting","1280x720","1664x936","2560x1440","3840x2160"); Row("Resolution",resolution);
         Choices(mode,"windowed","borderless","fullscreen"); Row("Display mode",mode);
         var binds=Btn("input bindings");
@@ -499,9 +536,12 @@ sealed class Launcher : Form {
         zipImport.Click+=async delegate {using(var file=new OpenFileDialog{Filter="zip archive (*.zip)|*.zip"}) {
             if(file.ShowDialog(this)==DialogResult.OK)await Import(file.FileName);}};
         LoadProfile();
+        SelectLatestInstalled();
+        latestInstalled.CheckedChanged+=delegate {SelectLatestInstalled();EnabledState();};
+        version.SelectionChangeCommitted+=delegate {latestInstalled.Checked=false;};
         Page(home);
         provider.SelectedIndexChanged += delegate { releases.Items.Clear(); EnabledState(); SaveProfile(); };
-        channel.SelectedIndexChanged += delegate { releases.Items.Clear(); EnabledState(); };
+        channel.SelectedIndexChanged += delegate { releases.Items.Clear(); SelectLatestInstalled(); EnabledState(); };
         releases.SelectedIndexChanged += delegate { EnabledState(); };
         check.Click += async delegate {
             busy=true; EnabledState(); releases.Items.Clear(); status.Text="Checking "+provider.Text+"…";
@@ -519,7 +559,7 @@ sealed class Launcher : Form {
                 await Import(r.PageUrl); return;
             }
             busy=true; EnabledState(); status.Text="Downloading and verifying "+r.tag_name+"…";
-            try { await Task.Run(()=>Packages.Install(root,r)); Versions(r.tag_name.Substring(1)); SaveProfile(); status.Text="Installed "+r.tag_name+". Ready to play."; }
+            try { await Task.Run(()=>Packages.Install(root,r)); Versions(r.tag_name.Substring(1)); SelectLatestInstalled(); SaveProfile(); status.Text="Installed "+r.tag_name+". Ready to play."; }
             catch(Exception ex) {status.Text=ex.Message;} finally {busy=false; EnabledState();}
         };
         warm.Click+=delegate {Launch(true);};
@@ -535,7 +575,7 @@ sealed class Launcher : Form {
             if(e.CloseReason==CloseReason.UserClosing && Warmup.Active){e.Cancel=true;Hide();}
         };
         EnabledState();
-        Shown+=async delegate {sessionTimer.Start();await RefreshSessions();};
+        Shown+=async delegate {sessionTimer.Start();await RefreshSessions();if(!IsDisposed)await CheckRuntimeUpdate();};
         sessionTimer.Tick+=async delegate {await RefreshSessions();};
         FormClosed+=delegate {sessionTimer.Dispose();if(packageWindow!=null)packageWindow.Dispose();};
     }
@@ -557,7 +597,8 @@ sealed class Launcher : Form {
         }catch(Exception ex){if(!IsDisposed)status.Text=ex.Message;}
     }
     void Launch(bool warming) {
-            try { var info=Packages.LaunchInfo(root,version.Text,game.Text,resolution.Text,mode.Text,
+            try { if(latestInstalled.Checked){Versions(version.Text);SelectLatestInstalled();}
+                var info=Packages.LaunchInfo(root,version.Text,game.Text,resolution.Text,mode.Text,
                 new[]{"auto","mnk","pad"}[input.SelectedIndex],console.SelectedIndex==0?"series-x":"series-s");
                 foreach(var option in overrides)info.EnvironmentVariables[option.Key]=option.Value;
                 var active=GameSession.Find(game.Text);
@@ -575,11 +616,12 @@ sealed class Launcher : Form {
             var selected=await Task.Run(()=>Imports.Install(root,source,()=> (bool)Invoke(new Func<bool>(()=>
                 MessageBox.Show(this,"build this source with cargo? build scripts from this source run with your windows account.\n\n"+source,
                 "build trusted source",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)==DialogResult.Yes))));
-            Versions(selected);SaveProfile();status.Text="runtime ready: "+selected;
+            if(!IsPrewarm(selected))latestInstalled.Checked=false;
+            Versions(selected);SelectLatestInstalled();SaveProfile();status.Text="import complete · play uses "+Packages.Display(version.Text);
         } catch(Exception ex){status.Text=ex.Message;}finally{busy=false;EnabledState();}
     }
     void SaveProfile() {
-        var values=new[]{game.Text,version.Text,resolution.Text,mode.Text,input.Text,console.Text,channel.Text,repo.Text,new JavaScriptSerializer().Serialize(overrides),provider.Text};
+        var values=new[]{game.Text,version.Text,resolution.Text,mode.Text,input.Text,console.Text,channel.Text,repo.Text,new JavaScriptSerializer().Serialize(overrides),provider.Text,latestInstalled.Checked.ToString()};
         Directory.CreateDirectory(Path.GetDirectoryName(profile));
         string temp=profile+"."+Guid.NewGuid().ToString("N")+".tmp";
         File.WriteAllText(temp,new JavaScriptSerializer().Serialize(values));
@@ -591,6 +633,8 @@ sealed class Launcher : Form {
         try {var v=new JavaScriptSerializer().Deserialize<string[]>(File.ReadAllText(profile)); if(v==null || v.Length<7)return;
             game.Text=v[0]; var boxes=new[]{version,resolution,mode,input,console,channel};
             for(int i=0;i<boxes.Length;i++) SelectValue(boxes[i],v[i+1]);
+            latestInstalled.Checked=v.Length>=11?String.Equals(v[10],"True",StringComparison.OrdinalIgnoreCase):
+                !(v[1].StartsWith("import-") && version.Items.Contains(v[1]) && !IsPrewarm(v[1]));
             if(v.Length>=10)SelectValue(provider,v[9]);
             if(v.Length>=9){repo.Text=v[7];overrides=new JavaScriptSerializer().Deserialize<Dictionary<string,string>>(v[8])??new Dictionary<string,string>();}
         } catch(Exception) {}

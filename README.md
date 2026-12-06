@@ -36,6 +36,10 @@ The launcher is unsigned. Windows SmartScreen may display an unknown-publisher o
 
 If antivirus names a threat or quarantines a file, leave it quarantined and report the detection name, product, affected filename, hash and release version in a GitHub issue. Keep protection enabled. Third-party runtimes and source builds contain their own executable code.
 
+### Automatic runtime updates
+
+With **settings → automatically update runtime** enabled, Play uses the newest installed numbered release for your GPU channel. When opened with an installed runtime and no game running, the launcher also checks the selected release source and installs a newer verified package. Choosing an installed release manually pins it. Importing custom source selects that build for play. **Prepare pipelines** can use a separately installed offline warm-up build.
+
 ### Updating after play
 
 Exit the game and close the launcher window before replacing LarpLauncher.exe. If you already closed the window during play, the launcher exits automatically after it finishes saving the session log.
