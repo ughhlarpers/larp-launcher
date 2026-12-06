@@ -32,6 +32,8 @@ Download **larp-launcher-windows.zip** for the launcher. For optional mouse rema
 
 ### Windows warnings and antivirus reports
 
+Defender quarantined the previous Windows launcher as `Trojan:Script/Wacatac.H!ml` on a test PC. Version 0.4.13 removes automatic NVIDIA setup and its embedded administrator PowerShell script. The detection record did not identify which feature triggered it.
+
 The launcher is unsigned. Windows SmartScreen may display an unknown-publisher or reputation warning. To verify your download, run `Get-FileHash .\larp-launcher-windows.zip -Algorithm SHA256` in PowerShell and compare the result with the SHA-256 digest beside that asset on the GitHub release page. A match confirms you downloaded the same file that was published.
 
 If antivirus names a threat or quarantines a file, leave it quarantined and report the detection name, product, affected filename, hash and release version in a GitHub issue. Keep protection enabled. Third-party runtimes and source builds contain their own executable code.
@@ -60,7 +62,7 @@ Opening the launcher again shows the existing session. Closing its window during
 
 ### Optional NVIDIA setup
 
-On an NVIDIA system, **settings → set up nvidia profile** downloads the checksum-pinned stable [NVIDIA Profile Inspector 3.0.2.1](https://github.com/Orbmu2k/nvidiaProfileInspector/releases/tag/v3.0.2.1) into Program Files (x86). Windows requests administrator approval. Inspector merges a **cnf** application profile for the game executable name and larp.exe with setting **0x001ABC0F = 0x80000000** (2 GiB shader heap). The launcher also sets Windows' high-performance preference for the two selected executable paths. These persistent preferences take effect on a subsequent game launch. Another executable with the same filename can match the NVIDIA profile. After installing a runtime in another folder, run setup again to apply the Windows path preference to that copy.
+On NVIDIA systems, **settings → nvidia setup guide** shows optional manual steps for runtimes that call for the cnf profile. Download [NVIDIA Profile Inspector from its official releases page](https://github.com/Orbmu2k/nvidiaProfileInspector/releases). Changes you apply in Inspector persist across launches and apply to matching executable names. Windows graphics preferences apply to the executable paths you select.
 
 To undo your setup, review the **cnf** profile in Inspector and remove the setting or the dedicated profile. Reset the two applications to **Let Windows decide** in Windows Graphics settings.
 

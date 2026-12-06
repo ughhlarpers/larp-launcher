@@ -166,7 +166,7 @@ sealed class Launcher : Form {
     readonly Button check = Btn("check releases"), install = Btn("Install"), play = Btn("Play game"), notes = Btn("Release notes");
     bool busy;
     const string LauncherReleasePage="https://github.com/ughhlarpers/larp-launcher/releases/latest";
-    static readonly Version LauncherVersion=new Version(0,4,12);
+    static readonly Version LauncherVersion=new Version(0,4,13);
     readonly Button updateNotice=Btn("launcher update available · view release");
     Version availableLauncher;
     DateTime checkLauncherAfter=DateTime.MinValue;
@@ -547,14 +547,15 @@ sealed class Launcher : Form {
             using(var adapters = query.Get()) foreach(ManagementObject item in adapters) gpus.Add(Convert.ToString(item["Name"])); } catch(ManagementException) {}
         var real = gpus.Where(g => Regex.IsMatch(g,"NVIDIA|Radeon|Intel|AMD",RegexOptions.IgnoreCase)).ToArray();
         if(real.Any(g=>g.IndexOf("NVIDIA",StringComparison.OrdinalIgnoreCase)>=0)){
-            var nv=Btn("set up nvidia profile");Row("",nv);
-            nv.Click+=async delegate {
-                if(busy || MessageBox.Show(this,"install verified NVIDIA Profile Inspector in Program Files (x86), merge the cnf 2 GiB shader heap profile, and set both executable paths to high performance? Windows will ask for administrator permission.",
-                    "nvidia setup",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
-                string exe=Path.Combine(root,version.Text,"larp.exe"),title=game.Text;
-                busy=true;nv.Enabled=false;EnabledState();
-                try{await Task.Run(()=>Nvidia.Configure(exe,title));status.Text="verified 2 gib shader heap and high-performance preferences · applies on next launch";}
-                catch(Exception ex){status.Text=ex.Message;}finally{busy=false;nv.Enabled=true;EnabledState();}
+            var nv=Btn("nvidia setup guide");Row("",nv);
+            nv.Click+=delegate {
+                MessageBox.Show(this,
+                    "optional: if your runtime calls for the cnf profile, open NVIDIA Profile Inspector yourself. " +
+                    "the official download is linked in the launcher readme.\n\n" +
+                    "1. create or select cnf and add larp.exe and your game executable.\n" +
+                    "2. show unknown settings, find 0x001ABC0F, set it to 0x80000000 and apply changes.\n" +
+                    "3. in windows settings, open system > display > graphics. add each executable, then choose high performance in its options.",
+                    "nvidia setup guide",MessageBoxButtons.OK,MessageBoxIcon.Information);
             };
         }
         grid=updates;
