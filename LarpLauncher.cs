@@ -44,6 +44,10 @@ static class Packages {
         if(amd && release.assets.Count(a=>a.name.EndsWith("-FULL.zip",StringComparison.OrdinalIgnoreCase))==1)
             label="(?:AMD FULL|Verify: FULL)";
         var hashes=Regex.Matches(release.body??"", @"(?im)^[ \t]*(?:-[ \t]+)?"+label+@"[ \t]+SHA-256:?[ \t]+`([a-f0-9]{64})`");
+        if(hashes.Count==0){
+            string platform=amd?"AMD":"NVIDIA";
+            hashes=Regex.Matches(release.body??"", @"(?im)^[ \t]*SHA-256[ \t]+\(FULL\):[ \t]+"+platform+@"(?:[ \t]+FULL)?[ \t]+`([a-f0-9]{64})`");
+        }
         return hashes.Count==1?"sha256:"+hashes[0].Groups[1].Value:null;
     }
     static readonly Regex Tag = new Regex(@"^v[0-9]+\.[0-9]+\.[0-9]+(?:-amd(?:-test\.[0-9]+)?)?$");
@@ -480,7 +484,18 @@ sealed class Launcher : Form {
         var mouseBuild=Btn("install prewarm + mouse runtime");Row("",mouseBuild);
         mouseBuild.Click+=async delegate {if(busy)return;
             await Import("https://github.com/ughhlarpers/larp-launcher/releases/download/v0.4.0/larp-1.0.10-prewarm.zip");};
-        gitImport.Click+=async delegate {if(String.IsNullOrWhiteSpace(repo.Text)){status.Text="paste a GitHub, Codeberg or Fluxer ZIP link";return;}await Import(repo.Text.Trim());};
+        gitImport.Click+=async delegate {if(String.IsNullOrWhiteSpace(repo.Text)){status.Text="paste a GitHub, Codeberg or Fluxer ZIP link";return;}string url=repo.Text.Trim();
+            Uri uri;
+            if(Uri.TryCreate(url,UriKind.Absolute,out uri)){
+                string page=uri.GetLeftPart(UriPartial.Path).TrimEnd('/');
+                foreach(bool codeberg in new[]{false,true}){
+                    if(!String.Equals(page,Packages.Repository(codeberg)+"/releases",StringComparison.OrdinalIgnoreCase))continue;
+                    provider.SelectedIndex=codeberg?1:0;
+                    check.PerformClick();
+                    return;
+                }
+            }
+            await Import(url);};
         zipImport.Click+=async delegate {using(var file=new OpenFileDialog{Filter="zip archive (*.zip)|*.zip"}) {
             if(file.ShowDialog(this)==DialogResult.OK)await Import(file.FileName);}};
         LoadProfile();
