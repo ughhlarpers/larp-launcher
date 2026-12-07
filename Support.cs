@@ -40,8 +40,8 @@ static class Support {
         return logs.Length;
     }
     public static Dictionary<string,string> Edit(IWin32Window owner,Dictionary<string,string> values) {
-        using(var f=new Form {Text="advanced settings",ClientSize=new Size(720,470),BackColor=Color.Black,ForeColor=Color.White,
-            StartPosition=FormStartPosition.CenterParent,Font=new Font("Segoe UI",10)}) {
+        using(var f=new LauncherWindow {Text="advanced settings",ClientSize=new Size(720,470),BackColor=Color.Black,ForeColor=Color.White,
+            StartPosition=FormStartPosition.CenterParent,Font=LauncherStyle.Font(10)}) {
             var table=new DataGridView {Dock=DockStyle.Fill,BackgroundColor=Color.Black,AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.Fill,
                 RowHeadersVisible=false,AllowUserToOrderColumns=false,EnableHeadersVisualStyles=false,BorderStyle=BorderStyle.None};
             table.DefaultCellStyle.BackColor=Color.FromArgb(30,30,30);table.DefaultCellStyle.ForeColor=Color.White;
@@ -65,7 +65,7 @@ static class Support {
                     msg.Text="use a unique LARP_ option; game, resolution, controls and display have dedicated fields.";return;}
                 result.Add(key,val);
             }f.DialogResult=DialogResult.OK;};
-            return f.ShowDialog(owner)==DialogResult.OK?result:values;
+            LauncherStyle.PageGrid(table);return f.ShowDialog(owner)==DialogResult.OK?result:values;
         }
     }
 }

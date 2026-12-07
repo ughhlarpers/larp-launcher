@@ -28,18 +28,20 @@ sealed class GameSession {
                 if(arg=="--")break;
                 if(!run){run=arg=="run";continue;}
                 if(arg=="--execute")execute=true;
-                if(String.Equals(arg,game,StringComparison.OrdinalIgnoreCase))title=true;
+                if(String.Equals(arg,game,StringComparison.OrdinalIgnoreCase) || (game==null && arg.EndsWith(".exe",StringComparison.OrdinalIgnoreCase)))title=true;
             }
             return run && execute && title;
         } finally {LocalFree(argv);}
     }
-    public static List<GameSession> Find(string game) {
+    public static List<GameSession> Find(string game, string packageExe=null) {
         var list=new List<GameSession>();
-        if(String.IsNullOrWhiteSpace(game))return list;
-        string path=Path.GetFullPath(game);
+        if(String.IsNullOrWhiteSpace(game) && packageExe==null)return list;
+        string path=String.IsNullOrWhiteSpace(game)?null:Path.GetFullPath(game);
         using(var query=new ManagementObjectSearcher("select ProcessId, CommandLine, ExecutablePath from Win32_Process where Name='larp.exe'"))
         using(var rows=query.Get()) foreach(ManagementObject row in rows) {
-            if(!RunsTitle(Convert.ToString(row["CommandLine"]),path))continue;
+            string executable=Convert.ToString(row["ExecutablePath"]);
+            bool package=packageExe!=null && String.Equals(packageExe,executable,StringComparison.OrdinalIgnoreCase);
+            if(!RunsTitle(Convert.ToString(row["CommandLine"]),package?null:path) || (!package && path==null))continue;
             try {
                 using(var p=Process.GetProcessById(Convert.ToInt32(row["ProcessId"]))) {
                     if(p.HasExited || !p.ProcessName.Equals("larp",StringComparison.OrdinalIgnoreCase))continue;

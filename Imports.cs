@@ -10,6 +10,12 @@ using System.Text.RegularExpressions;
 using System.Web.Script.Serialization;
 
 static class Imports {
+    internal static void CleanInstallDirectory(string path) {
+        // Cleanup must preserve both a committed installation and the original install error.
+        try { if(Directory.Exists(path)) Directory.Delete(path,true); }
+        catch(UnauthorizedAccessException ex) { Trace.WriteLine(ex.Message); }
+        catch(IOException ex) { Trace.WriteLine(ex.Message); }
+    }
     internal static string Hash(string path) {
         using (var stream=File.OpenRead(path))
         using (var sha=SHA256.Create()) return BitConverter.ToString(sha.ComputeHash(stream)).Replace("-","").ToLowerInvariant();
@@ -35,13 +41,34 @@ static class Imports {
     }
     static string Fetch(string url,string temp) {
         Uri uri;
-        if(!Uri.TryCreate(url.Trim(),UriKind.Absolute,out uri) || uri.Scheme!="https" || uri.Host!="github.com" || !uri.IsDefaultPort || uri.UserInfo!="")
-            throw new IOException("enter an https://github.com repository, tag, branch, commit or zip link");
+        if(!Uri.TryCreate(url.Trim(),UriKind.Absolute,out uri) || uri.Scheme!="https" || (uri.Host!="github.com" && uri.Host!="codeberg.org" && uri.Host!="fluxerusercontent.com") || !uri.IsDefaultPort || uri.UserInfo!="")
+            throw new IOException("enter a GitHub or Codeberg repository URL, or a Fluxer attachment ZIP link");
+        if(uri.Host=="fluxerusercontent.com"){
+            if(!Regex.IsMatch(uri.AbsolutePath,@"\A/attachments/[0-9]+/[0-9]+/[^/]+\.zip\z",RegexOptions.IgnoreCase))
+                throw new IOException("paste the full Fluxer attachment ZIP link");
+            string zipPath=Path.Combine(temp,"download.zip");
+            try{using(var client=Packages.Client())client.DownloadFile(uri,zipPath);}
+            catch(WebException ex){
+                var response=ex.Response as HttpWebResponse;
+                if(response!=null && (response.StatusCode==HttpStatusCode.Forbidden || response.StatusCode==HttpStatusCode.NotFound))
+                    throw new IOException("attachment unavailable. copy a fresh Fluxer link or use import zip.");
+                throw;
+            }
+            return zipPath;
+        }
         var p=uri.AbsolutePath.Trim('/').Split('/');
-        if(p.Length<2 || !Regex.IsMatch(p[0],@"^[a-zA-Z0-9-]+$") || !Regex.IsMatch(p[1],@"^[a-zA-Z0-9_.-]+$") || p[1]=="..") throw new IOException("invalid github repository");
+        if(p.Length<2 || !Regex.IsMatch(p[0],@"^[a-zA-Z0-9-]+$") || !Regex.IsMatch(p[1],@"^[a-zA-Z0-9_.-]+$") || p[1]=="..") throw new IOException("invalid repository");
         string repo=p[1].EndsWith(".git")?p[1].Substring(0,p[1].Length-4):p[1];
-        string api="https://api.github.com/repos/"+p[0]+"/"+repo;
+        bool codeberg=uri.Host=="codeberg.org";
+        string api=(codeberg?"https://codeberg.org/api/v1/repos/":"https://api.github.com/repos/")+p[0]+"/"+repo;
+        string archive="https://codeberg.org/"+p[0]+"/"+repo+"/archive/";
         string download=api+"/zipball", expected=null;
+        if(codeberg && p.Length==2) {
+            using(var client=Packages.Client()) {
+                var meta=new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(client.DownloadString(api));
+                download=archive+Uri.EscapeDataString((string)meta["default_branch"])+".zip";
+            }
+        }
         if(p.Length>2) {
             if(p[2]=="archive" && p.Last().EndsWith(".zip",StringComparison.OrdinalIgnoreCase)) download=uri.AbsoluteUri;
             else if(p[2]=="releases" && p.Length>=5 && p[3]=="download" && p.Last().EndsWith(".zip",StringComparison.OrdinalIgnoreCase)) {
@@ -49,19 +76,23 @@ static class Imports {
                 using(var client=Packages.Client()) {
                     var release=new JavaScriptSerializer().Deserialize<Release>(client.DownloadString(api+"/releases/tags/"+tag));
                     var asset=release.assets.FirstOrDefault(a=>a.browser_download_url==uri.GetLeftPart(UriPartial.Path));
-                    if(asset==null) throw new IOException("github could not verify the release asset");
-                    expected=asset.digest; download=asset.browser_download_url;
+                    if(asset==null) throw new IOException("repository could not verify the release asset");
+                    release.fromCodeberg=codeberg;
+                    expected=Packages.Digest(release,asset);
+                    if(codeberg && String.IsNullOrEmpty(expected))throw new IOException("no SHA-256 published for this Codeberg release asset");
+                     download=asset.browser_download_url;
                 }
             } else {
-                int offset=p[2]=="tree" || p[2]=="commit"?3:p.Length>=4 && p[2]=="releases" && p[3]=="tag"?4:0;
+                int offset=codeberg && p.Length>=5 && p[2]=="src" && (p[3]=="branch" || p[3]=="tag" || p[3]=="commit")?4:p[2]=="tree" || p[2]=="commit"?3:p.Length>=4 && p[2]=="releases" && p[3]=="tag"?4:0;
                 if(offset==0 || offset>=p.Length) throw new IOException("use a repository, branch, commit, release tag or zip link");
-                download+="/"+String.Join("/",p.Skip(offset));
+                string revision=String.Join("/",p.Skip(offset));
+                download=codeberg?archive+revision+".zip":download+"/"+revision;
             }
         }
         string zip=Path.Combine(temp,"download.zip");
         using(var client=Packages.Client()) client.DownloadFile(download,zip);
         if(!String.IsNullOrEmpty(expected) && !String.Equals("sha256:"+Hash(zip),expected,StringComparison.OrdinalIgnoreCase))
-            throw new IOException("github package checksum mismatch");
+            throw new IOException("release package checksum mismatch");
         return zip;
     }
     static void Agility(string stage,string temp) {
@@ -86,6 +117,10 @@ static class Imports {
         if(!File.Exists(Path.Combine(stage,"D3D12","D3D12Core.dll")) || !Directory.EnumerateFiles(Path.Combine(stage,"shader-replace"),"*.dxil").Any())
             throw new IOException("incomplete graphics runtime");
     }
+    static string Cargo() {
+        var paths=new[]{Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),".cargo","bin")}.Concat((Environment.GetEnvironmentVariable("PATH")??"").Split(';'));
+        return paths.Where(Path.IsPathRooted).Select(p=>Path.Combine(p.Trim('"'),"cargo.exe")).FirstOrDefault(File.Exists);
+    }
     public static string Install(string root,string source,Func<bool> approveBuild) {
         string temp=Directory.CreateDirectory(Path.Combine(Path.GetTempPath(),"larp-import-"+Guid.NewGuid().ToString("N"))).FullName;
         string stage=Path.Combine(root,".install-"+Guid.NewGuid().ToString("N"));
@@ -103,13 +138,11 @@ static class Imports {
                     .Select(Path.GetDirectoryName).Where(d=>File.Exists(Path.Combine(d,"apps","larp","Cargo.toml")) && File.Exists(Path.Combine(d,"Cargo.lock"))).ToArray();
                 if(manifests.Length!=1) throw new IOException("expected a larp.exe runtime or one larp cargo workspace");
                 if(!approveBuild()) throw new OperationCanceledException("source build cancelled");
-                string cargo=BuildTools.Cargo(); if(cargo==null) throw new IOException("cargo is missing. open updates → build dependencies to install rustup");
+                string cargo=Cargo(); if(cargo==null) throw new IOException("source builds require rust, visual c++ build tools and windows sdk with dxc");
                 string src=manifests[0], target=Path.Combine(temp,"target");
                 var info=new ProcessStartInfo(cargo,"build --locked --release -p larp") {WorkingDirectory=src,UseShellExecute=false};
                 info.EnvironmentVariables["CARGO_TARGET_DIR"]=target;
-                string dxc=BuildTools.Dxc();if(dxc!=null)info.EnvironmentVariables["DXC"]=dxc;
-                info.EnvironmentVariables["PATH"]=Path.GetDirectoryName(cargo)+";"+info.EnvironmentVariables["PATH"];
-                using(var process=Process.Start(info)){process.WaitForExit(); if(process.ExitCode!=0) throw new IOException("cargo build failed (exit "+process.ExitCode+"). check updates → build dependencies");}
+                using(var process=Process.Start(info)){process.WaitForExit(); if(process.ExitCode!=0) throw new IOException("cargo build failed (exit "+process.ExitCode+")");}
                 Directory.CreateDirectory(stage);File.Copy(Path.Combine(target,"release","larp.exe"),Path.Combine(stage,"larp.exe"));
                 Packages.CopyTree(Path.Combine(src,"target","shader-replace"),Path.Combine(stage,"shader-replace"));
                 string license=Path.Combine(src,"LICENSE"); if(File.Exists(license)) File.Copy(license,Path.Combine(stage,"LICENSE"));
@@ -119,8 +152,9 @@ static class Imports {
                 if(File.Exists(agility) && Regex.IsMatch(File.ReadAllText(agility),@"D3D12SDKVersion\s*:\s*u32\s*=\s*620\s*;")) Agility(stage,temp);
             }
             Runtime(root,stage);
-            File.WriteAllText(Path.Combine(stage,"launcher-source.txt"),File.Exists(source)?Path.GetFileName(source):source);
+            string provenance=File.Exists(source)?Path.GetFileName(source):new Uri(source).GetLeftPart(UriPartial.Path);
+            File.WriteAllText(Path.Combine(stage,"launcher-source.txt"),provenance);
             Directory.Move(stage,Path.Combine(root,key)); return key;
-        } finally { if(Directory.Exists(stage)) Directory.Delete(stage,true); if(Directory.Exists(temp)) Directory.Delete(temp,true); }
+        } finally { CleanInstallDirectory(stage); CleanInstallDirectory(temp); }
     }
 }

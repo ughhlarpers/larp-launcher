@@ -2,71 +2,88 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
-using System.Linq;
-using System.Text;
-using System.Threading;
-using System.Web.Script.Serialization;
-using System.Windows.Forms;
+using System.Threading.Tasks;
 
-static class Warmup {
-    public sealed class Request {
-        public string Exe,Arguments,Folder;
-        public bool Warm;
-        public Dictionary<string,string> Environment;
+sealed class Warmup {
+    static readonly string appData=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"LarpLauncher");
+    static readonly Dictionary<int,Warmup> sessions=new Dictionary<int,Warmup>();
+    readonly Queue<string> recent=new Queue<string>();
+    readonly bool warm;
+    readonly string executable;
+    readonly PipelineProgress progress=new PipelineProgress("warming up · waiting for queue counts");
+    public static PipelineProgress Progress(){lock(sessions){foreach(var item in sessions.Values)if(item.warm)return new PipelineProgress(item.progress.Label){Percent=item.progress.Percent};return null;}}
+    bool ready, ending;
+    DateTime start;
+    int pid;
+
+    Warmup(bool warm,string executable){this.warm=warm;this.executable=executable;}
+    public static bool Active { get {lock(sessions)return sessions.Count!=0;} }
+    public static string State(GameSession session){
+        lock(sessions){
+            Warmup current;
+            if(sessions.TryGetValue(session.Id,out current) && current.start==session.Start)
+                return current.warm?(current.ready?"ready":"warming"):"playing";
+        }
+        return "";
     }
-    static readonly string stateDir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"LarpLauncher","warmups");
-    static string StatePath(int pid,DateTime start) {
-        return Path.Combine(stateDir,pid+"-"+start.ToUniversalTime().Ticks+".txt");
-    }
-    public static string State(GameSession session) {
-        string file=StatePath(session.Id,session.Start);
-        try {return File.Exists(file)?File.ReadAllText(file):"";}catch(IOException){return "";}
-    }
-    internal static bool Ready(string line) {
-        return line!=null && line.Contains("pipelines: every queued one is made, the title gets its input");
-    }
-    // A detached monitor owns the pipes, so closing the launcher cannot interrupt the game.
-    public static int Start(ProcessStartInfo game,bool warm=true) {
-        var request=new Request {Exe=game.FileName,Arguments=game.Arguments,Folder=game.WorkingDirectory,Warm=warm,Environment=new Dictionary<string,string>()};
-        foreach(string k in game.EnvironmentVariables.Keys)if(k.StartsWith("LARP_",StringComparison.OrdinalIgnoreCase))request.Environment[k]=game.EnvironmentVariables[k];
-        string monitor=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"LarpSessionMonitor.exe");
-        var helper=new ProcessStartInfo(File.Exists(monitor)?monitor:Application.ExecutablePath,"--warmup-monitor"){UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true};
-        using(var p=Process.Start(helper)) {
-            p.StandardInput.WriteLine(new JavaScriptSerializer().Serialize(request));p.StandardInput.Close();
-            string response=p.StandardOutput.ReadLine();int pid;
-            if(!Int32.TryParse(response,out pid))throw new IOException(response??"warm-up monitor did not start");
-            return pid;
+    public static void MarkEnding(GameSession session){
+        lock(sessions){
+            Warmup current;
+            if(sessions.TryGetValue(session.Id,out current) && current.start==session.Start)current.ending=true;
         }
     }
-    public static void Monitor() {
-        string state=null;
-        try {
-            var req=new JavaScriptSerializer().Deserialize<Request>(Console.ReadLine());
-            var info=new ProcessStartInfo(req.Exe,req.Arguments){WorkingDirectory=req.Folder,UseShellExecute=false,CreateNoWindow=true,RedirectStandardError=true,RedirectStandardOutput=true};
-            foreach(string key in info.EnvironmentVariables.Keys.Cast<string>().Where(k=>k.StartsWith("LARP_",StringComparison.OrdinalIgnoreCase)).ToArray())info.EnvironmentVariables.Remove(key);
-            foreach(var kv in req.Environment)info.EnvironmentVariables[kv.Key]=kv.Value;
-            string filter=info.EnvironmentVariables["LARP_LOG"]??info.EnvironmentVariables["RUST_LOG"]??"warn";
-            if(req.Warm)info.EnvironmentVariables["LARP_LOG"]=filter+",larp_gpu::pipeline::make=info";
-            Directory.CreateDirectory(stateDir);
-            using(var p=new Process {StartInfo=info}) {
-                bool ready=false;var recent=new Queue<string>();
-                p.ErrorDataReceived+=delegate(object sender,DataReceivedEventArgs e){
-                    if(e.Data==null)return;
-                    if(recent.Count>=18)recent.Dequeue();recent.Enqueue(e.Data.Length>1200?e.Data.Substring(0,1200):e.Data);
-                    if(req.Warm && !ready && Ready(e.Data)){try{File.WriteAllText(state,"ready");ready=true;}catch(IOException){}}
-                };
-                p.OutputDataReceived+=delegate {};
-                p.Start();state=StatePath(p.Id,p.StartTime);File.WriteAllText(state,req.Warm?"warming":"playing");
-                p.BeginErrorReadLine();p.BeginOutputReadLine();
-                Console.WriteLine(p.Id);Console.Out.Flush();p.WaitForExit();
-                if(p.ExitCode!=0 && !File.Exists(state+".ended")){
-                    string dir=Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(stateDir),"reports")).FullName;
-                    string log=Path.Combine(dir,Path.GetFileNameWithoutExtension(state)+".log");
-                    File.WriteAllText(log,"runtime: "+req.Exe+"\r\nexit code: 0x"+unchecked((uint)p.ExitCode).ToString("X8")+"\r\n"+String.Join("\r\n",recent));
-                }
-            }
-        } catch(Exception ex){Console.WriteLine(ex.Message);}
-        finally{if(state!=null)try{File.Delete(state);File.Delete(state+".ended");}catch(IOException){}}
+    internal static bool Ready(string line){
+        return line!=null && line.Contains("pipelines: every queued one is made, the title gets its input");
     }
-    public static void MarkEnding(GameSession s){string f=StatePath(s.Id,s.Start);if(File.Exists(f))File.WriteAllText(f+".ended","");}
+    void Capture(object sender,DataReceivedEventArgs e){
+        if(e.Data==null)return;
+        lock(sessions){
+            if(recent.Count==18)recent.Dequeue();
+            recent.Enqueue(e.Data.Length>1200?e.Data.Substring(0,1200):e.Data);
+            if(warm){progress.Read(e.Data);if(Ready(e.Data))ready=true;}
+        }
+    }
+    public static int Start(ProcessStartInfo info,bool warm,Action<int,DateTime,string> completed){
+        info.RedirectStandardError=true;info.RedirectStandardOutput=true;info.CreateNoWindow=true;
+        if(warm){
+            string filter=info.EnvironmentVariables["LARP_LOG"]??info.EnvironmentVariables["RUST_LOG"]??"warn";
+            info.EnvironmentVariables["LARP_LOG"]=filter+",larp_gpu::pipeline::make=info";
+        }
+        var session=new Warmup(warm,info.FileName);
+        var process=new Process{StartInfo=info};
+        process.ErrorDataReceived+=session.Capture;
+        process.OutputDataReceived+=delegate{};
+        try{
+            process.Start();
+            session.pid=process.Id;session.start=process.StartTime;
+            lock(sessions)sessions.Add(session.pid,session);
+            process.BeginErrorReadLine();process.BeginOutputReadLine();
+        }catch{
+            lock(sessions)sessions.Remove(session.pid);
+            process.Dispose();throw;
+        }
+        Task.Run(()=>session.Finish(process,completed));
+        return session.pid;
+    }
+    void Finish(Process process,Action<int,DateTime,string> completed){
+        string error=null;
+        try{
+            // Parameterless WaitForExit also drains both async readers before the report is saved.
+            if(!warm)PlayHistory.Track(process);
+            process.WaitForExit();
+            bool intentional;
+            lock(sessions)intentional=ending;
+            if(process.ExitCode!=0 && !intentional){
+                var dir=Directory.CreateDirectory(Path.Combine(appData,"reports"));
+                string name=pid+"-"+start.ToUniversalTime().Ticks+".log";
+                File.WriteAllText(Path.Combine(dir.FullName,name),"runtime: "+executable+"\r\nexit code: 0x"+
+                    unchecked((uint)process.ExitCode).ToString("X8")+"\r\n"+String.Join("\r\n",recent));
+            }
+        }catch(Exception ex){error=ex.Message;}
+        finally{
+            process.Dispose();
+            lock(sessions)sessions.Remove(pid);
+            completed(pid,start,error);
+        }
+    }
 }

@@ -58,12 +58,14 @@ static class Storage {
     static string Size(long n){return n<1024*1024?n.ToString("N0")+" bytes":n<1024L*1024*1024?(n/1048576.0).ToString("0.0")+" MiB":(n/1073741824.0).ToString("0.00")+" GiB";}
     public static bool Dialog(Form owner,string cache,string data,string game,string runtime,bool canStart){
         string gameDir=String.IsNullOrWhiteSpace(game)?null:Path.GetDirectoryName(Path.GetFullPath(game));
-        using(var form=new Form {Text="storage",ClientSize=new Size(750,350),StartPosition=FormStartPosition.CenterParent,BackColor=Color.Black,ForeColor=Color.White,Font=owner.Font}) {
-            var list=new ListView {View=View.Details,Dock=DockStyle.Fill,FullRowSelect=true,BackColor=Color.FromArgb(24,24,24),ForeColor=Color.White,BorderStyle=BorderStyle.None};
+        using(var form=new LauncherWindow {Text="storage",ClientSize=new Size(750,350),StartPosition=FormStartPosition.CenterParent,BackColor=Color.Black,ForeColor=Color.White,Font=owner.Font}) {
+            var list=new ListView {View=View.Details,Scrollable=false,ShowItemToolTips=true,Dock=DockStyle.Fill,FullRowSelect=true,BackColor=Color.FromArgb(24,24,24),ForeColor=Color.White,BorderStyle=BorderStyle.None};
             list.Columns.Add("location",125);list.Columns.Add("file size",105);list.Columns.Add("folder",490);
             foreach(string kind in new[]{"pipelines","shaders","images","dstorage"})list.Items.Add(new ListViewItem(new[]{kind,"…",Path.Combine(cache,kind)}));
             list.Items.Add(new ListViewItem(new[]{"saves / data","…",data}));
             if(runtime!=null)list.Items.Add(new ListViewItem(new[]{"selected runtime","…",runtime}));
+            list.SizeChanged+=delegate{list.Columns[2].Width=Math.Max(100,list.ClientSize.Width-list.Columns[0].Width-list.Columns[1].Width-4);};
+            foreach(ListViewItem item in list.Items)item.ToolTipText=item.SubItems[2].Text;
             var footer=new FlowLayoutPanel {Dock=DockStyle.Bottom,AutoSize=true};
             var reset=new Button{Text="clear + warm up",AutoSize=true,Enabled=false};
             var clear=new Button{Text="clear caches",AutoSize=true,Enabled=false};

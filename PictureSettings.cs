@@ -20,6 +20,26 @@ static class PictureSettings {
         }
         return result.ToArray();
     }
+    internal static void ResetResolution(string path) {
+        if(!File.Exists(path))return;
+        string original=File.ReadAllText(path);
+        // Older settings files can have unsectioned keys. Leave other sections alone.
+        string section="";
+        string updated=Regex.Replace(original,@"[^\r\n]+(?:\r\n|\r|\n|$)",delegate(Match line){
+            var header=Regex.Match(line.Value,@"^\s*\[([^\]]+)\]");
+            if(header.Success)section=header.Groups[1].Value.Trim();
+            if((section=="" || section.Equals("picture",StringComparison.OrdinalIgnoreCase)) &&
+               Regex.IsMatch(line.Value,@"^\s*resolution\s*=",RegexOptions.IgnoreCase))return "";
+            return line.Value;
+        });
+        if(updated==original)return;
+        string temp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
+        try{
+            File.WriteAllText(temp,updated,new UTF8Encoding(false));
+            if(File.ReadAllText(path)!=original)throw new IOException("game settings changed during reset. try again after closing the game.");
+            File.Replace(temp,path,null);
+        }finally{if(File.Exists(temp))File.Delete(temp);}
+    }
     internal static void Save(string path,string original,Dictionary<string,string> changes,Dictionary<string,string> pages) {
         if(changes.Count==0)return;
         string current=File.Exists(path)?File.ReadAllText(path):null;
@@ -52,7 +72,7 @@ static class PictureSettings {
         var initial=new Dictionary<string,string>();
         var pages=new Dictionary<string,string>();
         var cells=new Dictionary<string,DataGridViewCell>();
-        using(var form=new Form{Text="game settings",Font=owner.Font,BackColor=Color.Black,ForeColor=Color.White,ClientSize=new Size(720,520),StartPosition=FormStartPosition.CenterParent})
+        using(var form=new LauncherWindow{Text="game settings",Font=owner.Font,BackColor=Color.Black,ForeColor=Color.White,ClientSize=new Size(720,520),StartPosition=FormStartPosition.CenterParent})
         using(var catalog=new StreamReader(Assembly.GetExecutingAssembly().GetManifestResourceStream("Picture.tsv"))){
             var tabs=new TabControl{Dock=DockStyle.Fill};
             var grids=new Dictionary<string,DataGridView>();
@@ -87,6 +107,7 @@ static class PictureSettings {
                 Save(path,original,changes,pages);form.DialogResult=DialogResult.OK;
             }catch(Exception ex){MessageBox.Show(form,ex.Message,"game settings");}};
             bar.Controls.Add(save);bar.Controls.Add(cancel);form.Controls.Add(tabs);form.Controls.Add(hint);form.Controls.Add(bar);
+            foreach(var grid in grids.Values)LauncherStyle.PageGrid(grid);
             form.ShowDialog(owner);
         }
     }

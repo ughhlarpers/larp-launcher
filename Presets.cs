@@ -1,0 +1,124 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Windows.Forms;
+using System.Web.Script.Serialization;
+
+public sealed class LaunchPreset {
+    public string Name, Resolution, Display, Console, Input;
+}
+
+sealed class PresetTile : Button {
+    protected override void OnPaint(PaintEventArgs e){
+        Color bg=ClientRectangle.Contains(PointToClient(Cursor.Position))?Color.FromArgb(45,45,45):BackColor;
+        e.Graphics.Clear(bg);
+        using(var pen=new Pen(Color.FromArgb(54,56,59)))e.Graphics.DrawRectangle(pen,0,0,Width-1,Height-1);
+        string[] lines=Text.Split(new[]{Environment.NewLine},StringSplitOptions.None);
+        var fmt=TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis|TextFormatFlags.SingleLine|TextFormatFlags.NoPrefix;
+        int half=ClientSize.Height/2;
+        TextRenderer.DrawText(e.Graphics,lines[0],Font,new Rectangle(14,5,Width-28,half),ForeColor,fmt);
+        using(var small=LauncherStyle.Font(Font.Size*0.88f))TextRenderer.DrawText(e.Graphics,lines.Length>1?lines[1]:"",small,new Rectangle(14,half-2,Width-28,half-3),Color.Silver,fmt);
+        if(Focused && ShowFocusCues)ControlPaint.DrawFocusRectangle(e.Graphics,Rectangle.Inflate(ClientRectangle,-3,-3));
+    }
+}
+sealed partial class Launcher {
+    const string Recommended = "recommended";
+    readonly LaunchPreset[] slots = new LaunchPreset[3];
+    string PresetPath { get { return Path.Combine(Path.GetDirectoryName(profile),"presets.json"); } }
+    static string SlotLabel(int index, LaunchPreset preset) {
+        bool custom = new[]{preset.Resolution,preset.Display,preset.Console,preset.Input}.Any(v=>!String.IsNullOrEmpty(v));
+        string fallback=custom?"custom":"recommended - default";
+        return "preset "+(index+1)+Environment.NewLine+(String.IsNullOrWhiteSpace(preset.Name)?fallback:preset.Name);
+    }
+    void AddPresetButtons(FlowLayoutPanel parent) {
+        try {
+            if(File.Exists(PresetPath)){
+                var saved=new JavaScriptSerializer().Deserialize<LaunchPreset[]>(File.ReadAllText(PresetPath));
+                if(saved!=null)Array.Copy(saved,slots,Math.Min(saved.Length,slots.Length));
+            }
+        }catch(Exception ex){status.Text="could not read presets: "+ex.Message;}
+        for(int i=0;i<slots.Length;i++){
+            int slot=i;
+            slots[i]=slots[i]??new LaunchPreset();
+            var button=new PresetTile{Text=SlotLabel(i,slots[i]),FlatStyle=FlatStyle.Flat,BackColor=Color.FromArgb(23,24,26),ForeColor=Color.WhiteSmoke,Cursor=Cursors.Hand,Margin=new Padding(4)};
+            button.FlatAppearance.BorderSize=0;
+            button.UseMnemonic=false;button.AutoSize=false;button.Size=new Size(182,64);button.AutoEllipsis=true;
+            parent.Controls.Add(button);
+            button.Click+=delegate {
+                if(busy)return;
+                if(version.SelectedIndex<0 || !File.Exists(game.Text)){ShowGuidedSetup();return;}
+                Launch(false,slots[slot]);
+            };
+            button.MouseUp+=delegate(object sender,MouseEventArgs e){if(e.Button==MouseButtons.Right&&!busy)EditPreset(slot,button);};
+            button.KeyDown+=delegate(object sender,KeyEventArgs e){
+                if(e.KeyCode==Keys.Apps || (e.Shift && e.KeyCode==Keys.F10)){
+                    e.SuppressKeyPress=true;if(!busy)EditPreset(slot,button);
+                }
+            };
+        }
+    }
+
+    ProcessStartInfo PresetInfo(LaunchPreset preset) {
+        var info=Packages.LaunchInfo(root,version.Text,game.Text,"Game setting","windowed","auto","series-x");
+        // Keep the selected data and cache locations, including the preview's isolated profile.
+        foreach(var key in new[]{"LARP_DATA_DIR","LARP_CACHE_DIR","LARP_CONTROLS_INI"})
+            if(overrides.ContainsKey(key))info.EnvironmentVariables[key]=overrides[key];
+        info.Arguments="run \""+Path.GetFullPath(game.Text)+"\" --execute";
+        foreach(var key in new[]{"LARP_RESOLUTION","LARP_DISPLAY_MODE","LARP_CONTROLS"})
+            info.EnvironmentVariables.Remove(key);
+        if(resolution.Items.Contains(preset.Resolution??"") && preset.Resolution!="Game setting")info.EnvironmentVariables["LARP_RESOLUTION"]=preset.Resolution;
+        if(mode.Items.Contains(preset.Display??""))info.EnvironmentVariables["LARP_DISPLAY_MODE"]=preset.Display;
+        int controller=input.Items.IndexOf(preset.Input??"");
+        if(controller>=0)info.EnvironmentVariables["LARP_CONTROLS"]=new[]{"auto","mnk","pad"}[controller];
+        if(console.Items.Contains(preset.Console??""))info.Arguments+=" --console "+(preset.Console=="Series S"?"series-s":"series-x");
+        return info;
+    }
+
+    void StoreSlot(int slot, LaunchPreset value) {
+        var updated=(LaunchPreset[])slots.Clone();updated[slot]=value;
+        Directory.CreateDirectory(Path.GetDirectoryName(PresetPath));
+        string temp=PresetPath+"."+Guid.NewGuid().ToString("N")+".tmp";
+        try{
+            File.WriteAllText(temp,new JavaScriptSerializer().Serialize(updated));
+            if(File.Exists(PresetPath))File.Replace(temp,PresetPath,null);else File.Move(temp,PresetPath);
+            slots[slot]=value;
+        }finally{if(File.Exists(temp))File.Delete(temp);}
+    }
+
+    async void EditPreset(int slot, Button button) {
+        using(var dialog=new LauncherWindow{Text="edit preset "+(slot+1),Font=Font,BackColor=Color.Black,ForeColor=Color.WhiteSmoke,
+                ClientSize=new Size(475,315),StartPosition=FormStartPosition.CenterParent,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false}){
+            var grid=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,Padding=new Padding(14),AutoScroll=false};
+            grid.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));dialog.Controls.Add(grid);
+            Action<string,Control> row=(label,field)=>{int r=grid.RowCount++;grid.Controls.Add(new Label{Text=label,AutoSize=true,Anchor=AnchorStyles.Left},0,r);field.Dock=DockStyle.Fill;grid.Controls.Add(field,1,r);};
+            var initial=slots[slot];
+            var name=new TextBox{Text=initial.Name??"",MaxLength=32};row("name",name);
+            Func<string,ComboBox,string,ComboBox> choice=(label,source,value)=>{
+                var box=List();box.Items.Add(Recommended);
+                foreach(string item in source.Items)if(item!="Game setting")box.Items.Add(item);
+                box.SelectedIndex=0;SelectValue(box,value);row(label,box);return box;
+            };
+            var res=choice("resolution",resolution,initial.Resolution);var display=choice("display",mode,initial.Display);
+            var machine=choice("console",console,initial.Console);var controls=choice("controls",input,initial.Input);
+            var note=new Label{AutoSize=true,Text="recommended uses the runtime defaults and saved in-game settings."};
+            int line=grid.RowCount++;grid.Controls.Add(note,0,line);grid.SetColumnSpan(note,2);
+            var bar=new FlowLayoutPanel{AutoSize=true,WrapContents=false};
+            line=grid.RowCount++;grid.Controls.Add(bar,0,line);grid.SetColumnSpan(bar,2);
+            var reset=Btn("reset");var save=Btn("save");var start=Btn("save & launch");var cancel=Btn("cancel");
+            start.UseMnemonic=false;bar.Controls.AddRange(new Control[]{reset,save,start,cancel});cancel.DialogResult=DialogResult.Cancel;dialog.CancelButton=cancel;cancel.Click+=delegate{dialog.Close();};
+            reset.Click+=delegate{name.Clear();foreach(var box in new[]{res,display,machine,controls})box.SelectedIndex=0;};
+            Func<ComboBox,string> selected=box=>box.SelectedIndex==0?null:box.Text;
+            Action<bool> finish=launch=>{
+                try{
+                    StoreSlot(slot,new LaunchPreset{Name=name.Text.Trim(),Resolution=selected(res),Display=selected(display),Console=selected(machine),Input=selected(controls)});
+                    button.Text=SlotLabel(slot,slots[slot]);dialog.DialogResult=launch?DialogResult.Yes:DialogResult.OK;dialog.Close();
+                }catch(Exception ex){note.Text=ex.Message;}
+            };
+            save.Click+=delegate{finish(false);};start.Click+=delegate{finish(true);};
+            if(await Inline(dialog)==DialogResult.Yes)button.PerformClick();
+        }
+    }
+}

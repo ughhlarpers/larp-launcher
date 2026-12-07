@@ -24,7 +24,7 @@ static class InputBindings {
             names.Add("player "+(i+1)+(s.buttons!=0 || s.left>30 || s.right>30 || Math.Abs((int)s.lx)>8000 || Math.Abs((int)s.ly)>8000 || Math.Abs((int)s.rx)>8000 || Math.Abs((int)s.ry)>8000?" · input active":" · connected"));}}
         return names.Count==0?"xinput · no controller connected":"xinput · "+String.Join(" / ",names);
     }
-    sealed class Capture : Form {
+    sealed class Capture : LauncherWindow {
         public string Binding;
         public Capture(string action){Text="assign key";StartPosition=FormStartPosition.CenterParent;ClientSize=new Size(320,80);
             BackColor=Color.Black;ForeColor=Color.White;Controls.Add(new Label{Text="press a key for "+action+"\nclose this window to cancel",AutoSize=true,Location=new Point(15,15)});}
@@ -55,18 +55,18 @@ static class InputBindings {
     }
     public static string Edit(Form owner,string root,string version,string game,string configured){
         string gameDir=String.IsNullOrEmpty(game)?root:Path.GetDirectoryName(Path.GetFullPath(game));
-        string managed=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"LarpLauncher","controls.ini");
+        string managed=Path.Combine(root,"profile","controls.ini");
         string bin=Path.Combine(root,version);
         string explicitFile=String.IsNullOrWhiteSpace(configured)?Environment.GetEnvironmentVariable("LARP_CONTROLS_INI"):configured;
         if(!String.IsNullOrWhiteSpace(explicitFile))explicitFile=Storage.Resolve(explicitFile,gameDir);
         string source=new[]{explicitFile,Path.Combine(root,"controls.ini"),Path.Combine(root,"data","7952987A","controls.ini"),Path.Combine(bin,"controls.ini"),Path.Combine(gameDir,"controls.ini")}.FirstOrDefault(File.Exists);
         string[] original=source==null?new string[0]:File.ReadAllLines(source);
         var current=Read(original);bool supports=File.Exists(Path.Combine(bin,"larp-input-v1.txt"));
-        using(var f=new Form{Text="input bindings",BackColor=Color.Black,ForeColor=Color.White,Font=owner.Font,ClientSize=new Size(585,525),StartPosition=FormStartPosition.CenterParent})
+        using(var f=new LauncherWindow{Text="input bindings",BackColor=Color.Black,ForeColor=Color.White,Font=owner.Font,ClientSize=new Size(585,525),StartPosition=FormStartPosition.CenterParent})
         using(var timer=new Timer{Interval=250}){
             var controller=new Label{Dock=DockStyle.Top,Height=29,Text=Controller(),Padding=new Padding(6)};
             timer.Tick+=delegate{controller.Text=Controller();};timer.Start();
-            var hint=new Label{Dock=DockStyle.Top,Height=48,Text="double-click a keyboard binding to capture a key. changes apply on the next game launch.\n"+(supports?"mouse bindings use xbox button names (lt = aim, rt = shoot).":"this runtime fixes mouse buttons. select the mouse-bindings runtime to edit them.")};
+            var hint=new Label{Dock=DockStyle.Top,Height=76,Text="double-click a keyboard binding to capture a key. changes apply on the next game launch.\n"+(supports?"mouse bindings use xbox button names (lt = aim, rt = shoot).":"this runtime fixes mouse buttons. select the mouse-bindings runtime to edit them.")+"\nin-game prompts can still show the original key or controller button after rebinding."};
             var grid=new DataGridView{Dock=DockStyle.Fill,AllowUserToAddRows=false,AllowUserToDeleteRows=false,RowHeadersVisible=false,AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.Fill,BackgroundColor=Color.Black,SelectionMode=DataGridViewSelectionMode.CellSelect};
             grid.DefaultCellStyle.BackColor=Color.FromArgb(28,28,28);grid.DefaultCellStyle.ForeColor=Color.White;grid.Columns.Add("action","control");grid.Columns.Add("binding","binding");
             grid.Columns[0].ReadOnly=true;grid.Columns[0].SortMode=grid.Columns[1].SortMode=DataGridViewColumnSortMode.NotSortable;
@@ -102,7 +102,7 @@ static class InputBindings {
                 }f.DialogResult=DialogResult.OK;
             }catch(Exception ex){MessageBox.Show(f,ex.Message,"input bindings");}};
             f.Controls.Add(grid);f.Controls.Add(hint);f.Controls.Add(controller);f.Controls.Add(bar);
-            f.ShowDialog(owner);return saved;
+            LauncherStyle.PageGrid(grid);f.ShowDialog(owner);return saved;
         }
     }
 }
