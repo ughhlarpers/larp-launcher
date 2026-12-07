@@ -21,7 +21,7 @@ Keep one preset for your working build and use another to try a fork. Each tile 
 
 ## First launch on Windows
 
-1. Open the [v0.5.5 release](https://github.com/ughhlarpers/larp-launcher/releases/tag/v0.5.5). Under **Assets**, download **larp-launcher-windows.zip** for the graphical launcher. Use **Windows x64 with .NET Framework 4.8**.
+1. Open the [v0.5.6 release](https://github.com/ughhlarpers/larp-launcher/releases/tag/v0.5.6). Under **Assets**, download **larp-launcher-windows.zip** for the graphical launcher. Use **Windows x64 with .NET Framework 4.8**.
 2. Right-click the downloaded ZIP and choose **Extract All**. Pick a writable folder you intend to keep. Open that folder and double-click **LarpLauncher.exe**. Keep the files beside it.
 3. Click **set up game** (or **guided setup** on a configured installation), then **choose game folder**. Select the folder that directly contains your own `game_scarlett_master.exe` and its accompanying data.
 4. Check **graphics card**, select **nvidia** or **amd** for the GPU you play on, and click **check setup**. Read the runtime name and destination. If the launcher flags incomplete game data, check the folder before continuing.
@@ -118,13 +118,13 @@ Get-FileHash .\larp-launcher-windows.zip -Algorithm SHA256
 
 The GUI supports GitHub, Codeberg and compatible local ZIP imports. Review custom sources before importing. Building a runtime can execute third-party Cargo build scripts. The script-only download supports the official GitHub stable Windows packages. For the separate Linux preview see the [Linux preview release](https://github.com/ughhlarpers/larp-launcher/releases/tag/v0.5.0-linux-preview.1).
 
-The 0.5.1 Windows ZIP was withdrawn after Defender detected Trojan:Script/Wacatac.B!ml. The triggering component remains unknown. Each release has its own scan report. Read the [security review](SECURITY-REVIEW.txt) for scan scope, optional privileged actions, limitations and the earlier Defender report. For the launcher source that matches this release, use the [v0.5.5 tag](https://github.com/ughhlarpers/larp-launcher/tree/v0.5.5).
+The 0.5.1 Windows ZIP was withdrawn after Defender detected Trojan:Script/Wacatac.B!ml. The triggering component remains unknown. Each release has its own scan report. Read the [security review](SECURITY-REVIEW.txt) for scan scope, optional privileged actions, limitations and the earlier Defender report. For the launcher source that matches this release, use the [v0.5.6 tag](https://github.com/ughhlarpers/larp-launcher/tree/v0.5.6).
 
 ## Play with Menyoo DX12 on Windows
 
 Open **Settings → Launch**, choose an installed build, and click **install Menyoo**. After installation, tick **play with Menyoo** and launch normally. Press **F7** in game to open the menu. Clear the checkbox to use the original runtime on the next launch. Each build remembers its own choice, including when a preset selects it.
 
-**Check Menyoo update** checks the upstream stable Windows x64 release. Close the game before installing an update. The launcher verifies the ZIP size and SHA-256 and builds a separate runtime copy under `profile/menyoo`. Each installed mod version uses additional disk space. Updates carry forward custom Menyoo files. Warm-up and pipeline preparation use the ordinary runtime. The existing-package launch button follows the package’s own settings.
+**Check Menyoo update** checks the upstream stable Windows x64 release. Close the game before installing an update. The launcher verifies the ZIP size and SHA-256 and builds a separate runtime copy under `profile/menyoo`. Each installed mod version uses additional disk space. Updates carry forward custom Menyoo files. If Windows denies the final folder move, the launcher copies and verifies each file automatically. If the copy fails, close the game and retry the install or update. Warm-up and pipeline preparation use the ordinary runtime. The existing-package launch button follows the package’s own settings.
 
 ![Launch settings with Menyoo enabled for the selected build](docs/screenshots/24-menyoo-enabled.png)
 
