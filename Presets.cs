@@ -34,7 +34,7 @@ sealed partial class Launcher {
     internal static string BuildCaption(string id) {
         if(String.IsNullOrEmpty(id))return "follow launcher";
         if(id.EndsWith("-dilih",StringComparison.Ordinal))return "dilih "+id.Substring(0,id.Length-6);
-        if(!id.StartsWith("import-",StringComparison.Ordinal))return "larp "+id;
+        if(!id.StartsWith("import-",StringComparison.Ordinal))return "larpcity "+id;
         if(!Packages.IsVersion(id))return "unavailable build";
         string path=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,id,"launcher-source.txt");
         try{
@@ -51,7 +51,7 @@ sealed partial class Launcher {
     }
     string SlotLabel(int index, LaunchPreset preset) {
         var choices=new[]{preset.Resolution,preset.Console,preset.Display,preset.Input}.Where(v=>!String.IsNullOrWhiteSpace(v)).ToList();
-        string build=BuildCaption(String.IsNullOrEmpty(preset.Build)?version.Text:preset.Build);
+        string build=String.IsNullOrEmpty(preset.Build)?"auto · "+BuildCaption(version.Text):BuildCaption(preset.Build);
         string title=String.IsNullOrWhiteSpace(preset.Name)?"preset "+(index+1):preset.Name.Trim();
         return title+Environment.NewLine+build+Environment.NewLine+(choices.Count==0?"recommended - default":String.Join(" · ",choices));
     }
@@ -95,7 +95,7 @@ sealed partial class Launcher {
         info.Arguments="run \""+Path.GetFullPath(game.Text)+"\" --execute";
         foreach(var key in new[]{"LARP_RESOLUTION","LARP_DISPLAY_MODE","LARP_CONTROLS"})
             info.EnvironmentVariables.Remove(key);
-        if(resolution.Items.Contains(preset.Resolution??"") && preset.Resolution!="Game setting")info.EnvironmentVariables["LARP_RESOLUTION"]=preset.Resolution;
+        if(ValidSize(preset.Resolution))info.EnvironmentVariables["LARP_RESOLUTION"]=preset.Resolution;
         if(mode.Items.Contains(preset.Display??""))info.EnvironmentVariables["LARP_DISPLAY_MODE"]=preset.Display;
         int controller=input.Items.IndexOf(preset.Input??"");
         if(controller>=0)info.EnvironmentVariables["LARP_CONTROLS"]=new[]{"auto","mnk","pad"}[controller];
@@ -125,15 +125,15 @@ sealed partial class Launcher {
             var build=List();build.Items.Add("follow launcher");
             foreach(var item in version.Items)build.Items.Add(item);
             if(!String.IsNullOrEmpty(initial.Build) && !build.Items.Contains(initial.Build))build.Items.Add(initial.Build);
-            build.SelectedIndex=0;SelectValue(build,initial.Build);row("runtime build",build);
+            build.SelectedIndex=0;SelectValue(build,initial.Build??version.Text);row("build for this preset",build);
             Func<string,ComboBox,string,ComboBox> choice=(label,source,value)=>{
                 var box=List();box.Items.Add(Recommended);
                 foreach(string item in source.Items)if(item!="Game setting")box.Items.Add(item);
-                box.SelectedIndex=0;SelectValue(box,value);row(label,box);return box;
+                box.SelectedIndex=0;if(source==resolution)CustomSizes(box);SelectValue(box,value);row(label,box);return box;
             };
             var res=choice("resolution",resolution,initial.Resolution);var display=choice("display",mode,initial.Display);
             var machine=choice("console",console,initial.Console);var controls=choice("controls",input,initial.Input);
-            var note=new Label{AutoSize=true,Text="recommended uses the runtime defaults and saved in-game settings."};
+            var note=new Label{AutoSize=true,MaximumSize=new Size(435,0),Text="saving pins the chosen build to this preset. choose follow launcher to switch automatically."};
             int line=grid.RowCount++;grid.Controls.Add(note,0,line);grid.SetColumnSpan(note,2);
             var bar=new FlowLayoutPanel{AutoSize=true,WrapContents=false};
             line=grid.RowCount++;grid.Controls.Add(bar,0,line);grid.SetColumnSpan(bar,2);

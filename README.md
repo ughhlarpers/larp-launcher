@@ -20,7 +20,7 @@ Keep one preset for your working build and use another to try a fork. Each tile 
 
 ## First launch on Windows
 
-1. Open the [v0.5.2 release](https://github.com/ughhlarpers/larp-launcher/releases/tag/v0.5.2). Under **Assets**, download **larp-launcher-windows.zip** for the graphical launcher. Use **Windows x64 with .NET Framework 4.8**.
+1. Open the [v0.5.3 release](https://github.com/ughhlarpers/larp-launcher/releases/tag/v0.5.3). Under **Assets**, download **larp-launcher-windows.zip** for the graphical launcher. Use **Windows x64 with .NET Framework 4.8**.
 2. Right-click the downloaded ZIP and choose **Extract All**. Pick a writable folder you intend to keep. Open that folder and double-click **LarpLauncher.exe**. Keep the files beside it.
 3. Click **set up game** (or **guided setup** on a configured installation), then **choose game folder**. Select the folder that directly contains your own `game_scarlett_master.exe` and its accompanying data.
 4. Check **graphics card**, select **nvidia** or **amd** for the GPU you play on, and click **check setup**. Read the runtime name and destination. If the launcher flags incomplete game data, check the folder before continuing.
@@ -48,7 +48,7 @@ Open **builds → download a build → release source → GitHub · RicerBoy / D
 
 ## Script-only setup
 
-Download **larp-launcher-script.zip** from the same release and extract it. This is a readable PowerShell client for official stable Windows runtimes. It uses its own adjacent `runtimes` and `profile` folders. The GUI provides the preset editor, cache controls and crash review.
+Download **larp-launcher-script.zip** from the same release and extract it. This is a readable PowerShell client for official Windows runtimes. It uses its own adjacent `runtimes` and `profile` folders. The GUI provides the preset editor, cache controls and crash review.
 
 1. Open PowerShell in the extracted folder. You can read **Launch-Larp.ps1** in a text editor first.
 2. Replace the example path with the folder containing your game. Run the following to install or locate the runtime.
@@ -57,7 +57,15 @@ Download **larp-launcher-script.zip** from the same release and extract it. This
 .\Launch-Larp.ps1 -GameFolder 'X:\Games\MyTitle' -Gpu nvidia
 ```
 
-3. For Radeon use `-Gpu amd`. To launch when ready, repeat the same command with `-Play` at the end. To request a specific stable version, add a parameter such as `-Version 1.2.1`. The script checks GitHub even when reusing an installation. If your device policy blocks the script, use your administrator's approved installation process.
+3. For stable Radeon builds use `-Gpu amd`. To explicitly choose a Radeon test build, use `-AmdTest`. To launch when ready, repeat the same command with `-Play` at the end. To request a specific stable version, add a parameter such as `-Version 1.2.1`. The script checks GitHub even when reusing an installation. If your device policy blocks the script, use your administrator's approved installation process.
+
+## What changed in 0.5.3
+
+- For ultrawide, open **settings → launch → resolution**, choose **3440x1440**, and select **fullscreen** or **borderless**. Choose **custom size…** to enter another width and height. Each preset also has these choices. To use the saved game resolution, choose **Game setting** in Launch and set **3440x1440** in **game settings → picture**. Actual output depends on the runtime and title. [Upstream ultrawide support](https://github.com/larpcity/larp/pull/182)
+- Each preset can pin a different installed runtime. Right-click a tile, choose its build and save. An **auto** tile follows the launcher. FPS sampling now recognizes LarpCity versioned titles and DILIH titles.
+- In **builds**, choose **Windows test (AMD)** to see verified AMD preview ZIPs. Stable channels remain available. Before first launch of LarpCity 1.2.4, the launcher explains its shader rebuild and separate-cache option.
+- Italian is available in game settings. On supported LarpCity builds, select a movement row in **input bindings** and choose **add alternate key**. **Assign key** replaces the binding.
+- After you save and choose **close game**, the launcher checks that the process has exited before showing **game closed**, including after a confirmed force close.
 
 ## Presets, input and performance
 
@@ -65,7 +73,7 @@ Download **larp-launcher-script.zip** from the same release and extract it. This
 
 **Compare your builds.** Choose **show stats and warm-up** on the home screen to see the highest average sampled FPS and the longest completed session. The launcher counts regular Play and preset launches. It samples the runtime's window title once per second and requires at least 60 FPS readings for each of two builds before ranking them. Scenes, settings, loading screens and menus affect the results. Earlier sessions without a recorded build still contribute to lifetime playtime.
 
-- **Left-click a preset to launch. Right-click to edit and save it.** Keyboard users can focus a slot and press Shift+F10. Its name appears on the tile above a short settings summary. Hover for the full summary. Leave **runtime build** on **follow launcher**, or select an installed build for this slot. If that build is removed, edit the preset to choose another. Choose console, resolution, display mode and controls, then **save** or **save & launch**. For 1080p choose 1920×1080 in the slot. To return to recommended, reset the slot and save. A game's own previously saved options can still affect play.
+- **Left-click a preset to launch. Right-click to edit and save it.** Keyboard users can focus a slot and press Shift+F10. Its name appears on the tile above a short settings summary. Hover for the full summary. Leave **build for this preset** on **follow launcher**, or select an installed build for this slot. If that build is removed, edit the preset to choose another. Choose console, resolution, display mode and controls, then **save** or **save & launch**. For 1080p choose 1920×1080 in the slot. To return to recommended, reset the slot and save. A game's own previously saved options can still affect play.
 - **Settings** selects the game, installed runtime and launch options. The tools page contains the advanced overrides, picture editor, input bindings, save tools and crash reports. Use the picture editor for the next launch or F10 for supported live changes. For keyboard icons on larpcity 1.2.3, open **advanced settings**, set **LARP_PROMPTS** to **keys**, save, then restart. The runtime draws supported icons at startup. Animated prompts keep their original artwork, and some bindings have no displayable key label. Other forks can behave differently. [Runtime prompt implementation](https://github.com/larpcity/larp/blob/v1.2.3/crates/larp-game/src/prompts.rs)
 - **Warm up** starts the actual game. **Show** brings it forward. The progress display uses the runtime's queue counts and ready signal when available. **Prepare pipelines** uses recordings produced on your machine with a compatible runtime. New scenes can still introduce shaders, textures and stutter. Some runtimes support different sets of features.
 - **Storage** lists cache locations and sizes. **Clear + warm up** removes recognized cached work after confirmation and starts a fresh session. Several builds can share a cache. Session time includes loading and menus. FPS highs and lows are window-title samples, so short frame-time spikes can fall between readings.
@@ -99,7 +107,7 @@ Get-FileHash .\larp-launcher-windows.zip -Algorithm SHA256
 
 The GUI supports GitHub, Codeberg and compatible local ZIP imports. Review custom sources before importing. Building a runtime can execute third-party Cargo build scripts. The script-only download supports the official GitHub stable Windows packages. For the separate Linux preview see the [Linux preview release](https://github.com/ughhlarpers/larp-launcher/releases/tag/v0.5.0-linux-preview.1).
 
-The 0.5.1 Windows ZIP was withdrawn after Defender detected Trojan:Script/Wacatac.B!ml. The triggering component remains unknown. Each release has its own scan report. Read the [security review](SECURITY-REVIEW.txt) for scan scope, optional privileged actions, limitations and the earlier Defender report. For the launcher source that matches this release, use the [v0.5.2 tag](https://github.com/ughhlarpers/larp-launcher/tree/v0.5.2).
+The 0.5.1 Windows ZIP was withdrawn after Defender detected Trojan:Script/Wacatac.B!ml. The triggering component remains unknown. Each release has its own scan report. Read the [security review](SECURITY-REVIEW.txt) for scan scope, optional privileged actions, limitations and the earlier Defender report. For the launcher source that matches this release, use the [v0.5.3 tag](https://github.com/ughhlarpers/larp-launcher/tree/v0.5.3).
 
 ## Screen guide
 
@@ -115,6 +123,10 @@ Full-window captures below use an example installation and sample session data. 
 **edit preset**
 
 ![edit preset](docs/screenshots/02-edit-preset.png)
+
+**custom resolution**
+
+![Custom width and height](docs/screenshots/23-custom-resolution.png)
 
 </details>
 

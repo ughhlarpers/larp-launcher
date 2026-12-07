@@ -1,4 +1,4 @@
-LARP Launcher for Windows 0.5.2 | public security review | 2026-12-07
+LARP Launcher for Windows 0.5.3 | public security review | 2026-12-07
 
 Who prepared this
 OpenAI Codex, an AI coding assistant, worked on the launcher and prepared
@@ -9,19 +9,21 @@ What ships
 The Windows GUI is a C# WinForms executable. Its source, build.cmd,
 settings tables, fonts, icons, licenses, optional driver profile, example
 screenshots and community debugging saves are available at the tagged source:
-https://github.com/ughhlarpers/larp-launcher/tree/v0.5.2
+https://github.com/ughhlarpers/larp-launcher/tree/v0.5.3
 The separate script download contains readable Windows PowerShell. Users
 supply their own game files. The launcher fetches the runtime separately.
 
 Release verification
-Windows executable SHA-256: 5da2468c2fc45b821c12a947a63b38efd91083c83ed99aa61ffad5e1031f0e86
+Windows executable SHA-256: 74a54c8ec2dfd0e13c8a6803872142034c98bcef9856564ddc2157fd9b785d4b
 See the accompanying SCAN-RESULTS.txt for Microsoft Defender engine and
 definition versions, scan outcomes and the exact file inventory. SHA256SUMS.txt
 lists all four release ZIPs and both security reports. The executable and
 PowerShell script are unsigned. No independent multi-engine review or
 Microsoft submission was performed for this build.
 
-New in this release
+Changes reviewed for 0.5.3
+The AMD test channel is opt-in and checks the full ZIP against GitHub metadata. Custom output sizes are numeric width and height values passed to the selected runtime. Alternate movement keys are written to the launcher-managed controls file. FPS samples come from the tracked game window title. Force close waits for the selected process to exit.
+
 Saved community sources contact public GitHub repositories selected by the
 user. Presets can pin an installed build. Isolated caches, session statistics
 and the optional desktop shortcut are local. Debug checkpoints and ZIP imports
@@ -66,7 +68,7 @@ The 0.5.1 ZIP initially passed its release scans. Later the same day Defender
 reported Trojan:Script/Wacatac.B!ml on the ZIP during download and a local scan.
 The extracted executable scanned clean at that time. No triggering component
 was identified. The project withdrew the release. These observations do not
-establish a false positive or predict the outcome for 0.5.2.
+establish a false positive or predict the outcome for 0.5.3.
 
 Earlier Defender report and its limits
 Issue #1 reported Trojan:Script/Wacatac.H!ml against the 0.4.12 Windows

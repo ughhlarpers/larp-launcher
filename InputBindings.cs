@@ -32,6 +32,7 @@ static class InputBindings {
             var k=data & Keys.KeyCode;int n=(int)k;
             if(n<8 || n>254)return true;
             if(n>=65 && n<=90 || n>=48 && n<=57)Binding=((char)n).ToString();
+            else if(n>=96 && n<=105)Binding="NUM"+(n-96);
             else if(n>=112 && n<=123)Binding=k.ToString();
             else switch(k){case Keys.Return:Binding="ENTER";break;case Keys.ShiftKey:Binding="SHIFT";break;case Keys.ControlKey:Binding="CTRL";break;
                 case Keys.Menu:Binding="ALT";break;case Keys.Space:Binding="SPACE";break;case Keys.Back:Binding="BACKSPACE";break;case Keys.Escape:Binding="ESC";break;
@@ -53,13 +54,13 @@ static class InputBindings {
             string old=result[last];int comment=old.IndexOfAny(new[]{';','#'});result[last]=old.Substring(0,old.IndexOf('=')+1)+" "+kv.Value+(comment>=0?" "+old.Substring(comment):"");
         }return result.ToArray();
     }
-    public static string Edit(Form owner,string root,string version,string game,string configured){
+    public static string Edit(Form owner,string root,string version,string game,string configured,string data){
         string gameDir=String.IsNullOrEmpty(game)?root:Path.GetDirectoryName(Path.GetFullPath(game));
         string managed=Path.Combine(root,"profile","controls.ini");
         string bin=Path.Combine(root,version);
         string explicitFile=String.IsNullOrWhiteSpace(configured)?Environment.GetEnvironmentVariable("LARP_CONTROLS_INI"):configured;
         if(!String.IsNullOrWhiteSpace(explicitFile))explicitFile=Storage.Resolve(explicitFile,gameDir);
-        string source=new[]{explicitFile,Path.Combine(root,"controls.ini"),Path.Combine(root,"data","7952987A","controls.ini"),Path.Combine(bin,"controls.ini"),Path.Combine(gameDir,"controls.ini")}.FirstOrDefault(File.Exists);
+        string source=new[]{explicitFile,Path.Combine(root,"controls.ini"),Path.Combine(root,"data","7952987A","controls.ini"),Path.Combine(bin,"controls.ini"),Path.Combine(gameDir,"controls.ini"),Path.Combine(Storage.Resolve(String.IsNullOrWhiteSpace(data)?Environment.GetEnvironmentVariable("LARP_DATA_DIR")??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"larp","data"):data,gameDir),"7952987A","controls.ini")}.FirstOrDefault(File.Exists);
         string[] original=source==null?new string[0]:File.ReadAllLines(source);
         var current=Read(original);bool supports=File.Exists(Path.Combine(bin,"larp-input-v1.txt"));
         using(var f=new LauncherWindow{Text="input bindings",BackColor=Color.Black,ForeColor=Color.White,Font=owner.Font,ClientSize=new Size(585,525),StartPosition=FormStartPosition.CenterParent})
@@ -85,12 +86,20 @@ static class InputBindings {
                 }
                 iniKeys[i]=key;start[i]=val;
             }
-            Action<int> capture=i=>{if(i<0||i>=KeysList.Length)return;using(var c=new Capture(Convert.ToString(grid.Rows[i].Cells[0].Value))){if(c.ShowDialog(f)==DialogResult.OK)grid.Rows[i].Cells[1].Value=c.Binding;}};
-            grid.CellDoubleClick+=delegate(object s,DataGridViewCellEventArgs e){capture(e.RowIndex);};
+            Action<int,bool> capture=(i,append)=>{if(i<0||i>=KeysList.Length)return;using(var c=new Capture(Convert.ToString(grid.Rows[i].Cells[0].Value))){if(c.ShowDialog(f)==DialogResult.OK){
+                    var cell=grid.Rows[i].Cells[1];
+                    cell.Value=append?String.Join(", ",Convert.ToString(cell.Value).Split(',').Select(k=>k.Trim()).Concat(new[]{c.Binding}).Distinct(StringComparer.OrdinalIgnoreCase)):c.Binding;
+                }}};
+            grid.CellDoubleClick+=delegate(object s,DataGridViewCellEventArgs e){capture(e.RowIndex,false);};
             var bar=new FlowLayoutPanel{Dock=DockStyle.Bottom,AutoSize=true};
-            var change=new Button{Text="assign key",AutoSize=true,FlatStyle=FlatStyle.Flat};change.Click+=delegate{if(grid.CurrentCell!=null)capture(grid.CurrentCell.RowIndex);};
+            var change=new Button{Text="assign key",AutoSize=true,FlatStyle=FlatStyle.Flat};change.Click+=delegate{if(grid.CurrentCell!=null)capture(grid.CurrentCell.RowIndex,false);};
+            var alternate=new Button{Text="add alternate key",AutoSize=true,FlatStyle=FlatStyle.Flat};
+            Action enableAlternate=()=>{var row=grid.CurrentCell;Version v;
+                alternate.Enabled=row!=null && row.RowIndex>=0 && row.RowIndex<4 && Version.TryParse(version.Split('-')[0],out v) && v>=new Version(1,2,4) && !version.EndsWith("-dilih");};
+            grid.CurrentCellChanged+=delegate{enableAlternate();};enableAlternate();
+            alternate.Click+=delegate{if(alternate.Enabled)capture(grid.CurrentCell.RowIndex,true);};
             var save=new Button{Text="save bindings",AutoSize=true,FlatStyle=FlatStyle.Flat};
-            var cancel=new Button{Text="cancel",AutoSize=true,FlatStyle=FlatStyle.Flat,DialogResult=DialogResult.Cancel};bar.Controls.Add(change);bar.Controls.Add(save);bar.Controls.Add(cancel);
+            var cancel=new Button{Text="cancel",AutoSize=true,FlatStyle=FlatStyle.Flat,DialogResult=DialogResult.Cancel};bar.Controls.Add(change);bar.Controls.Add(alternate);bar.Controls.Add(save);bar.Controls.Add(cancel);
             string saved=null;
             save.Click+=delegate{try{grid.EndEdit();var changes=new Dictionary<string,string>();
                 foreach(var row in start){string v=Convert.ToString(grid.Rows[row.Key].Cells[1].Value);if(row.Value!=v)changes[iniKeys[row.Key]]=v;}

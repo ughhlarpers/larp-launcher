@@ -1,5 +1,5 @@
-picture	language	language	default, en, de, fr, pl, tr, zh-CN, zh-TW	LARP_LANGUAGE
-picture	resolution	Resolution	default, 3840x2160, 2560x1440, 1920x1080, 1664x936, 1280x720	LARP_RESOLUTION
+picture	language	language	default, en, de, fr, pl, it, tr, zh-CN, zh-TW	LARP_LANGUAGE
+picture	resolution	Resolution	default, 3840x2160, 3440x1440, 2560x1440, 1920x1080, 1664x936, 1280x720	LARP_RESOLUTION
 picture	frame_rate	Frame-rate cap	default, 30, 40, 60	LARP_FRAME_RATE
 picture	upscaler	Upscaler	default, off, dlss, fsr	LARP_UPSCALER
 picture	upscaler_mode	Upscaler mode	default, quality, balanced, performance, ultra performance	LARP_UPSCALER_SCALE

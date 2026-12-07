@@ -57,7 +57,7 @@ static class PlayHistory {
     static readonly object gate=new object();
     static readonly string path=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"profile","play-history.json");
     static readonly JavaScriptSerializer json=new JavaScriptSerializer();
-    static readonly Regex fps=new Regex(@"\blarp\s+(\d+)\s+fps\b",RegexOptions.IgnoreCase);
+    static readonly Regex fps=new Regex(@"(?<![\w.])(\d+)\s+fps\b",RegexOptions.IgnoreCase);
     static PlayRecord record=Load();
     static bool active;
     static string writeError;

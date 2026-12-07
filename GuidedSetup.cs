@@ -138,7 +138,7 @@ sealed partial class Launcher {
             dialog.Controls.Add(list);
             var path = new TextBox { Width=465, ReadOnly=true, Text=File.Exists(game.Text)?Path.GetDirectoryName(game.Text):"" };
             var browse = Btn("choose game folder");
-            var gpu = List(); gpu.Width=220; Choices(gpu,"nvidia","amd"); gpu.SelectedIndex=channel.SelectedIndex==1?1:0;
+            var gpu = List(); gpu.Width=220; Choices(gpu,"nvidia","amd"); gpu.SelectedIndex=channel.SelectedIndex>0?1:0;
             var message = new Label { AutoSize=true, MaximumSize=new Size(460,0), Text="choose the folder that contains game_scarlett_master.exe. we’ll find the matching build." };
             var next = Btn("check setup");
             var tools=Btn("optional tools and driver setup");tools.Click+=delegate {OptionalSetup(dialog,gpu.SelectedIndex==0);};

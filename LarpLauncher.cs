@@ -22,7 +22,7 @@ public class Release {
     internal Asset communityAsset;
     internal string communityRepo;
     internal string RepositoryUrl {get{return dilih?Packages.DilihRepository:Packages.Repository(fromCodeberg);}}
-    internal string Folder { get { return communityAsset!=null?"import-"+communityAsset.digest.Substring(7,16).ToLowerInvariant():tag_name.Substring(1) + (dilih?"-dilih":amdChannel && !tag_name.Contains("-amd") ? "-amd" : ""); } }
+    internal string Folder { get { return communityAsset!=null?"import-"+communityAsset.digest.Substring(7,16).ToLowerInvariant():tag_name.Substring(1) + (prerelease && amdChannel ? "-preview" : "") + (dilih?"-dilih":amdChannel && !tag_name.Contains("-amd") ? "-amd" : ""); } }
     internal string PageUrl { get { return communityAsset!=null?"https://github.com/"+communityRepo+"/releases/tag/"+Uri.EscapeDataString(tag_name):RepositoryUrl + "/releases/tag/" + tag_name; } }
     public bool draft, prerelease;
     public Asset[] assets;
@@ -83,7 +83,7 @@ static class Packages {
         return hashes.Count==1?"sha256:"+hashes[0].Groups[1].Value:null;
     }
     static readonly Regex Tag = new Regex(@"^v[0-9]+\.[0-9]+\.[0-9]+(?:-amd(?:-test\.[0-9]+)?)?$");
-    public static bool IsVersion(string folder) { return Tag.IsMatch("v" + folder) || Regex.IsMatch(folder ?? "", @"\A(?:import-[a-f0-9]{16}|[0-9]+\.[0-9]+\.[0-9]+-dilih)\z"); }
+    public static bool IsVersion(string folder) { return Tag.IsMatch("v" + folder) || Regex.IsMatch(folder ?? "", @"\A(?:[0-9]+\.[0-9]+\.[0-9]+-amd(?:-test\.[0-9]+)?-preview|import-[a-f0-9]{16}|[0-9]+\.[0-9]+\.[0-9]+-dilih)\z"); }
     public static string Display(string id) {
         if(id==null || !id.StartsWith("import-") || !IsVersion(id))return id;
         if(File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,id,"larp-prewarm-v1.txt")))return "1.0.10 · offline warm-up";
@@ -105,6 +105,7 @@ static class Packages {
         string gpu = amd ? "amd" : "nvidia";
         string prefix = "larp-" + version + "-windows-" + gpu;
         var names = new List<string> { prefix + "-FULL.zip", prefix + ".zip" };
+        if (amd && release.tag_name.Contains("-amd")) names.Insert(0,"larp-"+release.tag_name+"-windows-amd-FULL.zip");
         if (!amd) names.Add("larp-" + version + "-windows-FULL.zip");
         if (!amd || release.tag_name.Contains("-amd")) names.Add("larp.exe");
         if(release.dilih)names=new List<string>{"Larp-dilih-"+release.tag_name.Substring(1)+".zip"};
@@ -116,7 +117,7 @@ static class Packages {
         }
         return null;
     }
-    public static List<Release> Discover(bool amd, bool codeberg, bool dilih=false) {
+    public static List<Release> Discover(bool amd, bool codeberg, bool dilih=false, bool amdTest=false) {
         var found = new List<Release>();
         var json = new JavaScriptSerializer { MaxJsonLength = 16000000 };
         using (var client = Client()) {
@@ -131,7 +132,7 @@ static class Packages {
                     r.dilih=dilih;
                     if (r.draft || !Tag.IsMatch(r.tag_name) || r.assets == null) continue;
                     bool isAmd = r.tag_name.Contains("-amd");
-                    if (r.prerelease || (!amd && isAmd)) continue;
+                    if (r.prerelease != (amdTest && amd && !dilih) || (r.prerelease && !isAmd) || (!amd && isAmd)) continue;
                     r.amdChannel = amd;
                     if (WindowsAsset(r) != null) found.Add(r);
                 }
@@ -213,7 +214,7 @@ sealed partial class Launcher : LauncherWindow {
     readonly Button check = Btn("check releases"), install = Btn("Install"), play = Btn("Play game"), notes = Btn("Release notes");
     bool busy;
     const string LauncherReleasePage="https://github.com/ughhlarpers/larp-launcher/releases/latest";
-    static readonly Version LauncherVersion=new Version(0,5,2);
+    static readonly Version LauncherVersion=new Version(0,5,3);
     readonly Button updateNotice=Btn("launcher update available · view release");
     Version availableLauncher;
     DateTime checkLauncherAfter=DateTime.MinValue;
@@ -350,7 +351,10 @@ sealed partial class Launcher : LauncherWindow {
                         status.Text="asking the game to close…";
                         if(await Task.Run(()=>s.RequestClose(8000)))status.Text="game closed";
                         else if(MessageBox.Show(this,"The game is still open. Force it to close? Unsaved progress can be lost. Choose No to leave it running.","force close game",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)==DialogResult.Yes){
-                            Warmup.MarkEnding(s);s.Act(true);status.Text="closing game…";
+                            Warmup.MarkEnding(s);
+                            status.Text="closing game…";
+                            await Task.Run(()=>s.Act(true));
+                            if(status.Text=="closing game…")status.Text="game closed";
                         }else status.Text="game is still open";
                         await RefreshSessions();
                     }catch(Exception ex){status.Text=ex.Message;}
@@ -413,7 +417,36 @@ sealed partial class Launcher : LauncherWindow {
         actions.Controls.AddRange(buttons);Row(label,actions);
     }
     static void Choices(ComboBox box, params string[] names) { box.Items.AddRange(names); box.SelectedIndex = 0; }
-    static void SelectValue(ComboBox box, string value) { if (value != null && box.Items.Contains(value)) box.SelectedItem = value; }
+    const string CustomSize = "custom size…";
+    internal static bool ValidSize(string size) {
+        var match=Regex.Match(size??"",@"\A([1-9][0-9]{0,4})x([1-9][0-9]{0,4})\z");
+        return match.Success && int.Parse(match.Groups[1].Value)<=16384 && int.Parse(match.Groups[2].Value)<=16384;
+    }
+    static void SelectValue(ComboBox box, string value) {
+        if(box.Items.Contains(CustomSize) && ValidSize(value) && !box.Items.Contains(value))
+            box.Items.Insert(box.Items.IndexOf(CustomSize),value);
+        if(value!=null && box.Items.Contains(value))box.SelectedItem=value;
+    }
+    static void CustomSizes(ComboBox box) {
+        if(!box.Items.Contains(CustomSize))box.Items.Add(CustomSize);
+        string previous=box.Text;
+        box.DropDown+=delegate{previous=box.Text;};
+        box.SelectionChangeCommitted+=delegate{
+            if(!Equals(box.SelectedItem,CustomSize)){previous=Convert.ToString(box.SelectedItem);return;}
+            using(var dialog=new LauncherWindow{Text="custom resolution",AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,
+                StartPosition=FormStartPosition.CenterParent,FormBorderStyle=FormBorderStyle.FixedDialog,MinimizeBox=false,MaximizeBox=false}){
+                var panel=new FlowLayoutPanel{AutoSize=true,Padding=new Padding(12)};
+                string[] parts=(ValidSize(previous)?previous:"3440x1440").Split('x');
+                var width=new NumericUpDown{AccessibleName="width",Minimum=1,Maximum=16384,Value=int.Parse(parts[0]),Width=80};
+                var height=new NumericUpDown{AccessibleName="height",Minimum=1,Maximum=16384,Value=int.Parse(parts[1]),Width=80};
+                var ok=Btn("use size");ok.DialogResult=DialogResult.OK;
+                panel.Controls.AddRange(new Control[]{width,new Label{Text="×",AutoSize=true},height,ok});
+                dialog.Controls.Add(panel);dialog.AcceptButton=ok;
+                string selected=dialog.ShowDialog(box.FindForm())==DialogResult.OK?width.Value+"x"+height.Value:previous;
+                box.BeginInvoke(new Action(delegate{SelectValue(box,selected);box.Text=selected;}));
+            }
+        };
+    }
     void Row(string label, Control field, Control extra = null) {
         int r = grid.RowCount++;
         grid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -438,28 +471,30 @@ sealed partial class Launcher : LauncherWindow {
         return File.Exists(Path.Combine(root,id,"larp-prewarm-v1.txt"));
     }
     void SelectLatestInstalled() {
-        if(!latestInstalled.Checked || provider.SelectedIndex>=3)return;
-        bool amd=channel.SelectedIndex==1;
+        if(!latestInstalled.Checked || provider.SelectedIndex>=3 || version.Text.StartsWith("import-"))return;
+        bool amd=channel.SelectedIndex>0;
         bool fork=version.Text.EndsWith("-dilih",StringComparison.Ordinal);
-        var candidates=version.Items.Cast<string>().Where(id=>!id.StartsWith("import-") && id.EndsWith("-dilih",StringComparison.Ordinal)==fork && (fork || id.Contains("-amd")==amd));
+        var candidates=version.Items.Cast<string>().Where(id=>!id.StartsWith("import-") && id.EndsWith("-dilih",StringComparison.Ordinal)==fork && (fork || (id.Contains("-amd")==amd && id.EndsWith("-preview")== (channel.SelectedIndex==2))));
         var latest=candidates.OrderByDescending(id=>new Version(id.Split('-')[0]))
-            .ThenByDescending(id=>id.Contains("-test.")?int.Parse(id.Split('.').Last()):int.MaxValue).FirstOrDefault();
+            .ThenByDescending(id=>id.Contains("-test.")?int.Parse(id.Replace("-preview","").Split('.').Last()):int.MaxValue).FirstOrDefault();
         if(latest!=null)SelectValue(version,latest);
         else if(version.SelectedIndex>=0 && !version.Text.StartsWith("import-") && version.Text.Contains("-amd")!=amd)
             version.SelectedIndex=-1;
     }
     async Task CheckRuntimeUpdate() {
         if(!latestInstalled.Checked || busy || version.SelectedIndex<0 || provider.SelectedIndex>=3 || Warmup.Active)return;
-        bool amd=channel.SelectedIndex==1, codeberg=provider.SelectedIndex==1;
+        bool test=channel.SelectedIndex==2;
+        bool amd=channel.SelectedIndex>0 && provider.SelectedIndex!=2, codeberg=provider.SelectedIndex==1;
         string selected=version.Text;
+        if(selected.StartsWith("import-"))return;
         bool fork=provider.SelectedIndex==2;
         if(fork!=selected.EndsWith("-dilih",StringComparison.Ordinal))return;
         bool installing=false;
         try {
             if(GameSession.Find(game.Text,HasPackage()?PackageExe:null).Count!=0)return;
-            var rows=await Task.Run(()=>Packages.Discover(amd,codeberg,fork));
+            var rows=await Task.Run(()=>Packages.Discover(amd,codeberg,fork,test));
             if(IsDisposed || Disposing || !latestInstalled.Checked || busy || selected!=version.Text ||
-               provider.SelectedIndex>=3 || amd!=(channel.SelectedIndex==1) || codeberg!=(provider.SelectedIndex==1) || fork!=(provider.SelectedIndex==2) || rows.Count==0)return;
+               provider.SelectedIndex>=3 || test!=(channel.SelectedIndex==2) || amd!=(channel.SelectedIndex>0 && provider.SelectedIndex!=2) || codeberg!=(provider.SelectedIndex==1) || fork!=(provider.SelectedIndex==2) || rows.Count==0)return;
             var release=rows[0];
             string target=release.Folder;
             if(Directory.Exists(Path.Combine(root,target)) || Warmup.Active || GameSession.Find(game.Text,HasPackage()?PackageExe:null).Count!=0)return;
@@ -527,7 +562,7 @@ sealed partial class Launcher : LauncherWindow {
         mast.Controls.Add(launchButtons,1,0);mast.Controls.Add(setup,1,1);hero.Controls.Add(mast,0,0);home.Controls.Add(hero);
         var presets=new FlowLayoutPanel {AutoSize=true,WrapContents=false,Anchor=AnchorStyles.None,Margin=new Padding(0,0,0,0)};
         AddPresetButtons(presets);
-        hero.RowCount=6;hero.Controls.Add(presets,0,1);hero.Controls.Add(new Label {Text="click a preset to play · right-click to change it",Font=LauncherStyle.Font(9),Margin=new Padding(0,6,0,12),AutoSize=true,Anchor=AnchorStyles.None,ForeColor=Color.Silver},0,2);
+        hero.RowCount=6;hero.Controls.Add(presets,0,1);hero.Controls.Add(new Label {Text="click to play · right-click a preset to choose its build",Font=LauncherStyle.Font(9),Margin=new Padding(0,6,0,12),AutoSize=true,Anchor=AnchorStyles.None,ForeColor=Color.Silver},0,2);
         hero.RowCount=8;warm.Anchor=AnchorStyles.None;var warmButtons=new FlowLayoutPanel{AutoSize=true,Anchor=AnchorStyles.None,WrapContents=false};var prepare=Btn("prepare pipelines");warmButtons.Controls.Add(warm);warmButtons.Controls.Add(prepare);hero.Controls.Add(warmButtons,0,3);
         prepare.Click+=async delegate{if(busy)return;
             string prepareVersion=IsPrewarm(version.Text)?version.Text:version.Items.Cast<string>().FirstOrDefault(IsPrewarm);
@@ -605,14 +640,15 @@ sealed partial class Launcher : LauncherWindow {
             try{SaveProfile();nextScan=DateTime.MinValue;RefreshStats();status.Text="cache preference saved for "+BuildCaption(id)+" · applies next launch";}
             catch(Exception ex){if(wasSeparate)separateCaches.Add(id);else separateCaches.Remove(id);privateCache.Checked=wasSeparate;status.Text=ex.Message;}
         };
-        Choices(resolution,"1920x1080","Game setting","1280x720","1664x936","2560x1440","3840x2160"); Row("Resolution",resolution);
+        Choices(resolution,"1920x1080","Game setting","1280x720","1664x936","2560x1440","3440x1440","3840x2160"); CustomSizes(resolution);Row("Resolution",resolution);
         Choices(mode,"windowed","borderless","fullscreen"); Row("Display mode",mode);
         var binds=Btn("input bindings");
         Choices(input,"Automatic","Mouse and keyboard","Controller"); Row("Controls",input,binds);
         binds.Click+=delegate {try{
             if(version.SelectedIndex<0)throw new IOException("select a runtime first");
             string file;overrides.TryGetValue("LARP_CONTROLS_INI",out file);
-            string saved=InputBindings.Edit(this,root,version.Text,game.Text,file);
+            string data;overrides.TryGetValue("LARP_DATA_DIR",out data);
+            string saved=InputBindings.Edit(this,root,version.Text,game.Text,file,data);
             if(saved!=null){overrides["LARP_CONTROLS_INI"]=saved;SaveProfile();status.Text="bindings saved · applies on next launch";}
         }catch(Exception ex){status.Text=ex.Message;}};
         Choices(console,"Series X","Series S"); Row("Console",console);
@@ -690,7 +726,7 @@ sealed partial class Launcher : LauncherWindow {
         }else Actions("utilities",shortcut);
         grid=updates;
         Row("gpu",new Label { Text = string.Join(" / ", real.Length > 0 ? real : gpus.ToArray()).ToLowerInvariant(), AutoSize = true });
-        Choices(channel,"Windows stable (NVIDIA)","Windows stable (AMD)");
+        Choices(channel,"Windows stable (NVIDIA)","Windows stable (AMD)","Windows test (AMD)");
         if(real.Any(g=>Regex.IsMatch(g,"Radeon|AMD",RegexOptions.IgnoreCase)) && !real.Any(g=>g.Contains("NVIDIA"))) channel.SelectedIndex=1;
         Choices(provider,"GitHub","Codeberg","GitHub · RicerBoy / DropItLikeItsHot"); Row("release source",provider,removeSource);
         Describe(provider,"GitHub uses larpcity/larp. Choose a community repository here or add one under import & sources.");
@@ -749,7 +785,7 @@ sealed partial class Launcher : LauncherWindow {
         provider.SelectedIndexChanged += delegate { releases.Items.Clear(); EnabledState(); SaveProfile(); };
         channel.SelectedIndexChanged += delegate { releases.Items.Clear(); SelectLatestInstalled(); EnabledState(); };
         provider.SelectionChangeCommitted+=async delegate{await Task.Yield();if(!busy)await CheckReleases("");};
-        channel.SelectionChangeCommitted+=async delegate{await Task.Yield();if(!busy)await CheckReleases("");};
+        channel.SelectionChangeCommitted+=async delegate{SaveProfile();await Task.Yield();if(!busy)await CheckReleases("");};
         releases.SelectedIndexChanged += delegate { EnabledState(); };
         check.Click += async delegate {await CheckReleases("");};
         notes.Click += delegate { var r=(Release)releases.SelectedItem;
@@ -805,9 +841,14 @@ sealed partial class Launcher : LauncherWindow {
                 ApplyCache(info,Path.GetFileName(Path.GetDirectoryName(info.FileName)));
                 var active=GameSession.Find(game.Text);
                 if(active.Count!=0){status.Text="already running: "+active[0].VersionName(root)+" (pid "+active[0].Id+"). see session controls.";return;}
+                string build=Path.GetFileName(Path.GetDirectoryName(info.FileName));
+                string notice=Path.Combine(root,"profile","cache-notice-"+build+".txt");
+                bool firstRebuild=(build=="1.2.4" || build=="1.2.4-amd-preview" || build=="1.2.4-amd") && !File.Exists(notice);
+                if(firstRebuild && MessageBox.Show(this,"LarpCity 1.2.4 rebuilds shaders on first use. This can take several minutes. To keep the older build’s cache separate, choose Cancel and enable ‘separate cache for this build’ in settings. Choose OK to continue.","first launch · shader cache",MessageBoxButtons.OKCancel,MessageBoxIcon.Information)!=DialogResult.OK)return;
                 SaveProfile();
                 DateTime launch=DateTime.UtcNow.AddSeconds(-2);
                 int pid=Warmup.Start(info,warming,SessionFinished);observed[pid]=launch;details.Visible=false;
+                if(firstRebuild){try{File.WriteAllText(notice,"shown");}catch(IOException){}catch(UnauthorizedAccessException){}}
                 NoticeDuringGame();
                 if(warming){monitoredPid=pid;menuWasReady=false;status.Text="warm-up started · pid "+pid;}
                 else status.Text="started larp "+Path.GetFileName(Path.GetDirectoryName(info.FileName))+" · pid "+pid;
@@ -827,12 +868,13 @@ sealed partial class Launcher : LauncherWindow {
     async Task CheckReleases(string tag) {
         busy=true; EnabledState(); releases.Items.Clear(); status.Text="Checking "+provider.Text+"…";
         try {
-            bool amd=channel.SelectedIndex==1, codeberg=provider.SelectedIndex==1, fork=provider.SelectedIndex==2;
+            bool test=channel.SelectedIndex==2;
+            bool amd=channel.SelectedIndex>0 && provider.SelectedIndex!=2, codeberg=provider.SelectedIndex==1, fork=provider.SelectedIndex==2;
             string custom=provider.SelectedIndex>=3?provider.Text:null;
-            var rows=await Task.Run(()=>custom==null?Packages.Discover(amd,codeberg,fork):Packages.CommunityReleases(custom));
+            var rows=await Task.Run(()=>custom==null?Packages.Discover(amd,codeberg,fork,test):Packages.CommunityReleases(custom));
             foreach(var row in rows)if(String.IsNullOrEmpty(tag) || String.Equals(row.tag_name,tag,StringComparison.OrdinalIgnoreCase))releases.Items.Add(row);
             if(releases.Items.Count>0)releases.SelectedIndex=0;
-            status.Text=releases.Items.Count==0?"No stable release with a matching SHA-256 asset found.":custom!=null?"Choose the Windows runtime ZIP. Compatibility is checked during import.":fork?"Community Windows runtime from RicerBoy. Review release notes before installing.":"Newest release shown first. Choose Install to download it.";
+            status.Text=releases.Items.Count==0?"No matching release with a verified Windows download was found.":custom!=null?"Choose the Windows runtime ZIP. Compatibility is checked during import.":fork?"Community Windows runtime from RicerBoy. Review release notes before installing.":"Newest release shown first. Choose Install to download it.";
         } catch(Exception ex){status.Text=ex.Message;} finally{busy=false;EnabledState();}
     }
     void SaveProfile() {

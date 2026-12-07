@@ -64,7 +64,11 @@ sealed class GameSession {
             IntPtr handle=p.Handle;
             if(p.HasExited || p.StartTime!=Start || !String.Equals(p.MainModule.FileName,Executable,StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("this session has already ended");
-            if(end){p.Kill();return;}
+            if(end){
+                p.Kill();
+                if(!p.WaitForExit(8000))throw new TimeoutException("the game has not finished closing yet");
+                return;
+            }
             var window=p.MainWindowHandle;
             if(window==IntPtr.Zero)throw new InvalidOperationException("this session has no game window");
             if(IsIconic(window))ShowWindowAsync(window,9);
