@@ -20,7 +20,7 @@ Keep one preset for your working build and use another to try a fork. Each tile 
 
 ## First launch on Windows
 
-1. Open the [v0.5.3 release](https://github.com/ughhlarpers/larp-launcher/releases/tag/v0.5.3). Under **Assets**, download **larp-launcher-windows.zip** for the graphical launcher. Use **Windows x64 with .NET Framework 4.8**.
+1. Open the [v0.5.4 release](https://github.com/ughhlarpers/larp-launcher/releases/tag/v0.5.4). Under **Assets**, download **larp-launcher-windows.zip** for the graphical launcher. Use **Windows x64 with .NET Framework 4.8**.
 2. Right-click the downloaded ZIP and choose **Extract All**. Pick a writable folder you intend to keep. Open that folder and double-click **LarpLauncher.exe**. Keep the files beside it.
 3. Click **set up game** (or **guided setup** on a configured installation), then **choose game folder**. Select the folder that directly contains your own `game_scarlett_master.exe` and its accompanying data.
 4. Check **graphics card**, select **nvidia** or **amd** for the GPU you play on, and click **check setup**. Read the runtime name and destination. If the launcher flags incomplete game data, check the folder before continuing.
@@ -46,6 +46,16 @@ For quick access, open **settings → tools → create desktop shortcut**. The s
 
 Open **builds → download a build → release source → GitHub · RicerBoy / DropItLikeItsHot → check releases**. Choose a version, read **release notes**, then click **install build**. You can also paste the repository, releases page or a version link into **source url** and select **import url**. A version link selects that exact release for review. The fork publishes one Windows runtime ZIP. The launcher verifies its size and GitHub SHA-256 and installs it separately, for example as `1.2.3-dilih`. You can select that build in Settings or pin it to a preset. Guided setup and the standalone script continue to use official LARP releases. [Community release notes](https://github.com/RicerBoy/DropItLikeItsHot/releases/tag/v1.2.3)
 
+### Radeon community fork (iceboerg00)
+
+Choose **builds → download a build → iceboerg00/larp-amd**, then install a Windows package. The launcher verifies its size and GitHub SHA-256 and keeps the entire version in a separate folder. Use **settings → launch** to select it, or right-click a preset to pin that version. Automatic updates follow this fork only when its source and build are both selected. The official AMD test channel is a separate source.
+
+**AMD tools** beside the installed build opens its per-build option editor. Version 4.6 exposes 28 runtime options with validation, including shader wave width, heap workarounds, texture streaming budget, compile threads, pipeline waits, HUD-free frame generation, Anti-Lag 2, audio gain and key prompts. Read the package’s comments by selecting a row. Changes apply on the next managed Play or warm-up. Intel XeSS is optional: **install Intel XeSS** verifies Intel’s pinned SDK and installs its frame-generation libraries and license for this build.
+
+**Open full AMD control panel** runs the panel shipped by the fork. Its Start, Graphics, Controls and Problems pages provide hardware recommendations, dependent frame-generation choices, Darner key bindings, reset-to-default troubleshooting, settings ZIP import/export with backup, and diagnostic log export. The upstream **Start game** uses its package-local data, cache and logs; the main launcher’s **Play** uses the launcher’s shared saves, selected cache and session monitoring. Managed Play reads the fork’s `options.ini` and starts beside its `bindings.ini`. Settings written by the panel to its own `data` folder apply to package-local sessions. For routine play, use one launch method consistently.
+
+The package supplies its own Radeon shader and driver fixes. Availability and results depend on the installed version and hardware. [Fork and release notes](https://github.com/iceboerg00/larp-amd/releases)
+
 ## Script-only setup
 
 Download **larp-launcher-script.zip** from the same release and extract it. This is a readable PowerShell client for official Windows runtimes. It uses its own adjacent `runtimes` and `profile` folders. The GUI provides the preset editor, cache controls and crash review.
@@ -59,7 +69,7 @@ Download **larp-launcher-script.zip** from the same release and extract it. This
 
 3. For stable Radeon builds use `-Gpu amd`. To explicitly choose a Radeon test build, use `-AmdTest`. To launch when ready, repeat the same command with `-Play` at the end. To request a specific stable version, add a parameter such as `-Version 1.2.1`. The script checks GitHub even when reusing an installation. If your device policy blocks the script, use your administrator's approved installation process.
 
-## What changed in 0.5.3
+## Earlier changes in 0.5.3
 
 - For ultrawide, open **settings → launch → resolution**, choose **3440x1440**, and select **fullscreen** or **borderless**. Choose **custom size…** to enter another width and height. Each preset also has these choices. To use the saved game resolution, choose **Game setting** in Launch and set **3440x1440** in **game settings → picture**. Actual output depends on the runtime and title. [Upstream ultrawide support](https://github.com/larpcity/larp/pull/182)
 - Each preset can pin a different installed runtime. Right-click a tile, choose its build and save. An **auto** tile follows the launcher. FPS sampling now recognizes LarpCity versioned titles and DILIH titles.
@@ -107,7 +117,7 @@ Get-FileHash .\larp-launcher-windows.zip -Algorithm SHA256
 
 The GUI supports GitHub, Codeberg and compatible local ZIP imports. Review custom sources before importing. Building a runtime can execute third-party Cargo build scripts. The script-only download supports the official GitHub stable Windows packages. For the separate Linux preview see the [Linux preview release](https://github.com/ughhlarpers/larp-launcher/releases/tag/v0.5.0-linux-preview.1).
 
-The 0.5.1 Windows ZIP was withdrawn after Defender detected Trojan:Script/Wacatac.B!ml. The triggering component remains unknown. Each release has its own scan report. Read the [security review](SECURITY-REVIEW.txt) for scan scope, optional privileged actions, limitations and the earlier Defender report. For the launcher source that matches this release, use the [v0.5.3 tag](https://github.com/ughhlarpers/larp-launcher/tree/v0.5.3).
+The 0.5.1 Windows ZIP was withdrawn after Defender detected Trojan:Script/Wacatac.B!ml. The triggering component remains unknown. Each release has its own scan report. Read the [security review](SECURITY-REVIEW.txt) for scan scope, optional privileged actions, limitations and the earlier Defender report. For the launcher source that matches this release, use the [v0.5.4 tag](https://github.com/ughhlarpers/larp-launcher/tree/v0.5.4).
 
 ## Screen guide
 

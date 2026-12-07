@@ -73,7 +73,7 @@ sealed class Warmup {
         string error=null;
         try{
             // Parameterless WaitForExit also drains both async readers before the report is saved.
-            if(!warm)PlayHistory.Track(process,Path.GetFileName(Path.GetDirectoryName(executable)));
+            if(!warm)PlayHistory.Track(process,IceAmd.BuildId(executable));
             process.WaitForExit();
             bool intentional;
             lock(sessions)intentional=ending;

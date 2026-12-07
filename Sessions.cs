@@ -56,7 +56,7 @@ sealed class GameSession {
         if(String.IsNullOrEmpty(Executable))return "larp";
         string folder=Path.GetDirectoryName(Executable);
         if(String.Equals(folder,root.TrimEnd('\\','/'),StringComparison.OrdinalIgnoreCase))return "original build";
-        return Path.GetFileName(folder);
+        return IceAmd.BuildId(Executable);
     }
     public void Act(bool end) {
         using(var p=Process.GetProcessById(Id)) {

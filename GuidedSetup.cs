@@ -11,6 +11,7 @@ using System.Windows.Forms;
 sealed partial class Launcher {
     static bool HasRuntimeFiles(string folder) {
         string shaders=Path.Combine(folder,"shader-replace");
+        folder=IceAmd.Bin(folder);
         return File.Exists(Path.Combine(folder,"larp.exe")) && File.Exists(Path.Combine(folder,"D3D12","D3D12Core.dll")) &&
             Directory.Exists(shaders) && Directory.EnumerateFiles(shaders,"*.dxil").Any();
     }

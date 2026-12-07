@@ -57,7 +57,7 @@ static class InputBindings {
     public static string Edit(Form owner,string root,string version,string game,string configured,string data){
         string gameDir=String.IsNullOrEmpty(game)?root:Path.GetDirectoryName(Path.GetFullPath(game));
         string managed=Path.Combine(root,"profile","controls.ini");
-        string bin=Path.Combine(root,version);
+        string bin=IceAmd.Bin(Path.Combine(root,version));
         string explicitFile=String.IsNullOrWhiteSpace(configured)?Environment.GetEnvironmentVariable("LARP_CONTROLS_INI"):configured;
         if(!String.IsNullOrWhiteSpace(explicitFile))explicitFile=Storage.Resolve(explicitFile,gameDir);
         string source=new[]{explicitFile,Path.Combine(root,"controls.ini"),Path.Combine(root,"data","7952987A","controls.ini"),Path.Combine(bin,"controls.ini"),Path.Combine(gameDir,"controls.ini"),Path.Combine(Storage.Resolve(String.IsNullOrWhiteSpace(data)?Environment.GetEnvironmentVariable("LARP_DATA_DIR")??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"larp","data"):data,gameDir),"7952987A","controls.ini")}.FirstOrDefault(File.Exists);

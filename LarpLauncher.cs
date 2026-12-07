@@ -20,9 +20,9 @@ public class Release {
     public string tag_name, name, html_url, body;
     internal bool fromCodeberg, amdChannel, dilih;
     internal Asset communityAsset;
-    internal string communityRepo;
+    internal string communityRepo,iceBuild;
     internal string RepositoryUrl {get{return dilih?Packages.DilihRepository:Packages.Repository(fromCodeberg);}}
-    internal string Folder { get { return communityAsset!=null?"import-"+communityAsset.digest.Substring(7,16).ToLowerInvariant():tag_name.Substring(1) + (prerelease && amdChannel ? "-preview" : "") + (dilih?"-dilih":amdChannel && !tag_name.Contains("-amd") ? "-amd" : ""); } }
+    internal string Folder { get { return iceBuild!=null?iceBuild:communityAsset!=null?"import-"+communityAsset.digest.Substring(7,16).ToLowerInvariant():tag_name.Substring(1) + (prerelease && amdChannel ? "-preview" : "") + (dilih?"-dilih":amdChannel && !tag_name.Contains("-amd") ? "-amd" : ""); } }
     internal string PageUrl { get { return communityAsset!=null?"https://github.com/"+communityRepo+"/releases/tag/"+Uri.EscapeDataString(tag_name):RepositoryUrl + "/releases/tag/" + tag_name; } }
     public bool draft, prerelease;
     public Asset[] assets;
@@ -83,8 +83,9 @@ static class Packages {
         return hashes.Count==1?"sha256:"+hashes[0].Groups[1].Value:null;
     }
     static readonly Regex Tag = new Regex(@"^v[0-9]+\.[0-9]+\.[0-9]+(?:-amd(?:-test\.[0-9]+)?)?$");
-    public static bool IsVersion(string folder) { return Tag.IsMatch("v" + folder) || Regex.IsMatch(folder ?? "", @"\A(?:[0-9]+\.[0-9]+\.[0-9]+-amd(?:-test\.[0-9]+)?-preview|import-[a-f0-9]{16}|[0-9]+\.[0-9]+\.[0-9]+-dilih)\z"); }
+    public static bool IsVersion(string folder) { return IceAmd.IsBuild(folder) || Tag.IsMatch("v" + folder) || Regex.IsMatch(folder ?? "", @"\A(?:[0-9]+\.[0-9]+\.[0-9]+-amd(?:-test\.[0-9]+)?-preview|import-[a-f0-9]{16}|[0-9]+\.[0-9]+\.[0-9]+-dilih)\z"); }
     public static string Display(string id) {
+        if(IceAmd.IsBuild(id))return Launcher.BuildCaption(id);
         if(id==null || !id.StartsWith("import-") || !IsVersion(id))return id;
         if(File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,id,"larp-prewarm-v1.txt")))return "1.0.10 · offline warm-up";
         if(File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,id,"larp-input-v1.txt")))return "1.0.10 · mouse bindings";
@@ -178,7 +179,7 @@ static class Packages {
         if (!IsVersion(ver) || !File.Exists(file) || !String.Equals(Path.GetExtension(file), ".exe", StringComparison.OrdinalIgnoreCase))
             throw new IOException("Choose an installed release and an existing game executable.");
         file = Path.GetFullPath(file);
-        var info = new ProcessStartInfo(Path.Combine(root, ver, "larp.exe"),
+        var info = new ProcessStartInfo(Path.Combine(IceAmd.Bin(Path.Combine(root,ver)),"larp.exe"),
             "run \"" + file + "\" --console " + console + " --execute") {
             WorkingDirectory = Path.GetDirectoryName(file), UseShellExecute = false
         };
@@ -214,7 +215,7 @@ sealed partial class Launcher : LauncherWindow {
     readonly Button check = Btn("check releases"), install = Btn("Install"), play = Btn("Play game"), notes = Btn("Release notes");
     bool busy;
     const string LauncherReleasePage="https://github.com/ughhlarpers/larp-launcher/releases/latest";
-    static readonly Version LauncherVersion=new Version(0,5,3);
+    static readonly Version LauncherVersion=new Version(0,5,4);
     readonly Button updateNotice=Btn("launcher update available · view release");
     Version availableLauncher;
     DateTime checkLauncherAfter=DateTime.MinValue;
@@ -471,10 +472,16 @@ sealed partial class Launcher : LauncherWindow {
         return File.Exists(Path.Combine(root,id,"larp-prewarm-v1.txt"));
     }
     void SelectLatestInstalled() {
-        if(!latestInstalled.Checked || provider.SelectedIndex>=3 || version.Text.StartsWith("import-"))return;
+        if(!latestInstalled.Checked || provider.SelectedIndex>=4 || version.Text.StartsWith("import-"))return;
+        if(IceAmd.IsBuild(version.Text)){
+            if(provider.SelectedIndex==3)SelectValue(version,version.Items.Cast<string>().Where(IceAmd.IsBuild)
+                .OrderByDescending(id=>new Version(id.Substring(IceAmd.Prefix.Length))).FirstOrDefault());
+            return;
+        }
+        if(provider.SelectedIndex==3)return;
         bool amd=channel.SelectedIndex>0;
         bool fork=version.Text.EndsWith("-dilih",StringComparison.Ordinal);
-        var candidates=version.Items.Cast<string>().Where(id=>!id.StartsWith("import-") && id.EndsWith("-dilih",StringComparison.Ordinal)==fork && (fork || (id.Contains("-amd")==amd && id.EndsWith("-preview")== (channel.SelectedIndex==2))));
+        var candidates=version.Items.Cast<string>().Where(id=>!IceAmd.IsBuild(id) && !id.StartsWith("import-") && id.EndsWith("-dilih",StringComparison.Ordinal)==fork && (fork || (id.Contains("-amd")==amd && id.EndsWith("-preview")== (channel.SelectedIndex==2))));
         var latest=candidates.OrderByDescending(id=>new Version(id.Split('-')[0]))
             .ThenByDescending(id=>id.Contains("-test.")?int.Parse(id.Replace("-preview","").Split('.').Last()):int.MaxValue).FirstOrDefault();
         if(latest!=null)SelectValue(version,latest);
@@ -482,42 +489,45 @@ sealed partial class Launcher : LauncherWindow {
             version.SelectedIndex=-1;
     }
     async Task CheckRuntimeUpdate() {
-        if(!latestInstalled.Checked || busy || version.SelectedIndex<0 || provider.SelectedIndex>=3 || Warmup.Active)return;
+        if(!latestInstalled.Checked || busy || version.SelectedIndex<0 || provider.SelectedIndex>=4 || Warmup.Active)return;
         bool test=channel.SelectedIndex==2;
         bool amd=channel.SelectedIndex>0 && provider.SelectedIndex!=2, codeberg=provider.SelectedIndex==1;
         string selected=version.Text;
-        if(selected.StartsWith("import-"))return;
+        bool ice=provider.SelectedIndex==3;
+        if(selected.StartsWith("import-") || ice!=IceAmd.IsBuild(selected))return;
         bool fork=provider.SelectedIndex==2;
         if(fork!=selected.EndsWith("-dilih",StringComparison.Ordinal))return;
         bool installing=false;
         try {
             if(GameSession.Find(game.Text,HasPackage()?PackageExe:null).Count!=0)return;
-            var rows=await Task.Run(()=>Packages.Discover(amd,codeberg,fork,test));
+            var rows=await Task.Run(()=>ice?IceAmd.Releases():Packages.Discover(amd,codeberg,fork,test));
             if(IsDisposed || Disposing || !latestInstalled.Checked || busy || selected!=version.Text ||
-               provider.SelectedIndex>=3 || test!=(channel.SelectedIndex==2) || amd!=(channel.SelectedIndex>0 && provider.SelectedIndex!=2) || codeberg!=(provider.SelectedIndex==1) || fork!=(provider.SelectedIndex==2) || rows.Count==0)return;
+               provider.SelectedIndex>=4 || ice!=(provider.SelectedIndex==3) || test!=(channel.SelectedIndex==2) || amd!=(channel.SelectedIndex>0 && provider.SelectedIndex!=2) || codeberg!=(provider.SelectedIndex==1) || fork!=(provider.SelectedIndex==2) || rows.Count==0)return;
             var release=rows[0];
             string target=release.Folder;
             if(Directory.Exists(Path.Combine(root,target)) || Warmup.Active || GameSession.Find(game.Text,HasPackage()?PackageExe:null).Count!=0)return;
-            if(!selected.StartsWith("import-") && new Version(selected.Split('-')[0])>new Version(target.Split('-')[0]))return;
+            if(ice?new Version(selected.Substring(IceAmd.Prefix.Length))>=new Version(target.Substring(IceAmd.Prefix.Length)):
+                new Version(selected.Split('-')[0])>new Version(target.Split('-')[0]))return;
             // A legacy executable-only update needs an installed graphics base.
             installing=busy=true;EnabledState();status.Text="updating runtime to "+release.tag_name+"…";
-            await Task.Run(()=>Packages.Install(root,release));
-            Versions(selected);SelectLatestInstalled();SaveProfile();Page(home);status.Text="updated runtime · play uses "+version.Text;
+            await Task.Run(()=>InstallBuild(release));
+            Versions(target);SelectLatestInstalled();SaveProfile();Page(home);status.Text="updated runtime · play uses "+version.Text;
         } catch(Exception ex){if(!IsDisposed)status.Text="automatic update: "+ex.Message;}
         finally{if(installing && !IsDisposed){busy=false;EnabledState();}}
     }
+    void InstallBuild(Release r){if(r.iceBuild!=null)IceAmd.Install(root,r);else Packages.Install(root,r);}
     void Versions(string selected) {
         version.Items.Clear();
         foreach (var dir in Directory.GetDirectories(root).OrderByDescending(x => x)) {
             var v = Path.GetFileName(dir);
-            if (Packages.IsVersion(v) && File.Exists(Path.Combine(dir,"larp.exe"))) version.Items.Add(v);
+            if (Packages.IsVersion(v) && File.Exists(Path.Combine(IceAmd.Bin(dir),"larp.exe"))) version.Items.Add(v);
         }
         if (version.Items.Count > 0) version.SelectedIndex = 0;
         SelectValue(version, selected);
     }
     void EnabledState() {
         var r = releases.SelectedItem as Release;
-        bool installed=r!=null && File.Exists(Path.Combine(root,r.Folder,"larp.exe"));
+        bool installed=r!=null && File.Exists(Path.Combine(IceAmd.Bin(Path.Combine(root,r.Folder)),"larp.exe"));
         install.Text=installed?(version.Text==r.Folder?"in use":"use this build"):"install build";
         install.Enabled = !busy && r != null && !(installed && version.Text==r.Folder);
         notes.Enabled = !busy && r != null;
@@ -526,8 +536,8 @@ sealed partial class Launcher : LauncherWindow {
         play.Enabled=!busy;warm.Enabled=!busy && version.SelectedItem!=null && File.Exists(game.Text);
         gitImport.Enabled=zipImport.Enabled=provider.Enabled=releases.Enabled=check.Enabled=!busy;
         channel.Enabled=!busy && provider.SelectedIndex<2;
-        saveSource.Enabled=!busy;removeSource.Enabled=!busy && provider.SelectedIndex>=3;
-        removeSource.Visible=provider.SelectedIndex>=3;
+        saveSource.Enabled=!busy;removeSource.Enabled=!busy && provider.SelectedIndex>=4;
+        removeSource.Visible=provider.SelectedIndex>=4;
     }
     public Launcher() {
         Text="larp"; ShowIcon=false; Font=LauncherStyle.Font(10); BackColor=Color.Black; ForeColor=Color.WhiteSmoke;
@@ -629,7 +639,11 @@ sealed partial class Launcher : LauncherWindow {
                 if(dialog.ShowDialog(this) == DialogResult.OK) game.Text = dialog.FileName;
             }
         };
-        Row("Game executable",game,browse); Versions("1.0.8"); Row("Installed release",version);Row("",latestInstalled);
+        Row("Game executable",game,browse); Versions("1.0.8"); var amdTools=Btn("AMD tools");Row("Installed release",version,amdTools);
+        Action refreshAmdTools=()=>{amdTools.Visible=IceAmd.IsBuild(version.Text);};
+        version.SelectedIndexChanged+=delegate{refreshAmdTools();};refreshAmdTools();
+        Describe(amdTools,"Edit Radeon runtime options or open the complete upstream graphics, controls and troubleshooting panel.");
+        amdTools.Click+=delegate{try{IceAmd.Edit(this,root,version.Text,game.Text);}catch(Exception ex){status.Text=ex.Message;}};Row("",latestInstalled);
         Row("shader cache",privateCache);
         Describe(privateCache,"Applies to the selected build, including presets pinned to it. Starts an empty cache on first use. Uncheck to use the existing shared cache again. Saves use the same location.");
         version.SelectedIndexChanged+=delegate{privateCache.Enabled=version.SelectedIndex>=0;privateCache.Checked=separateCaches.Contains(version.Text);};
@@ -728,9 +742,9 @@ sealed partial class Launcher : LauncherWindow {
         Row("gpu",new Label { Text = string.Join(" / ", real.Length > 0 ? real : gpus.ToArray()).ToLowerInvariant(), AutoSize = true });
         Choices(channel,"Windows stable (NVIDIA)","Windows stable (AMD)","Windows test (AMD)");
         if(real.Any(g=>Regex.IsMatch(g,"Radeon|AMD",RegexOptions.IgnoreCase)) && !real.Any(g=>g.Contains("NVIDIA"))) channel.SelectedIndex=1;
-        Choices(provider,"GitHub","Codeberg","GitHub · RicerBoy / DropItLikeItsHot"); Row("release source",provider,removeSource);
+        Choices(provider,"GitHub","Codeberg","GitHub · RicerBoy / DropItLikeItsHot",IceAmd.Repo); Row("release source",provider,removeSource);
         Describe(provider,"GitHub uses larpcity/larp. Choose a community repository here or add one under import & sources.");
-        removeSource.Click+=delegate{int i=provider.SelectedIndex;if(i<3)return;provider.SelectedIndex=0;provider.Items.RemoveAt(i);SaveProfile();status.Text="source removed · installed builds kept";};
+        removeSource.Click+=delegate{int i=provider.SelectedIndex;if(i<4)return;provider.SelectedIndex=0;provider.Items.RemoveAt(i);SaveProfile();status.Text="source removed · installed builds kept";};
         Row("gpu channel",channel);Row("release",releases);Actions("",install,notes,check);
         grid=importPage;
         repo.Dock=DockStyle.Fill;repo.BackColor=game.BackColor;repo.ForeColor=game.ForeColor;repo.BorderStyle=BorderStyle.FixedSingle;
@@ -755,6 +769,8 @@ sealed partial class Launcher : LauncherWindow {
             Uri uri;
             if(Uri.TryCreate(url,UriKind.Absolute,out uri)){
                 string page=uri.GetLeftPart(UriPartial.Path).TrimEnd('/');
+                var icePage=Regex.Match(page,@"^https://github\.com/iceboerg00/larp-amd(?:/releases(?:/tag/([^/]+))?)?$",RegexOptions.IgnoreCase);
+                if(icePage.Success){provider.SelectedIndex=3;buildSection(false);await CheckReleases(icePage.Groups[1].Value);return;}
                 var forkPage=Regex.Match(page,"^"+Regex.Escape(Packages.DilihRepository)+@"(?:/releases(?:/tag/(v[0-9]+\.[0-9]+\.[0-9]+))?)?$",RegexOptions.IgnoreCase);
                 if(forkPage.Success){
                     provider.SelectedIndex=2;
@@ -792,13 +808,13 @@ sealed partial class Launcher : LauncherWindow {
             Process.Start(r.PageUrl); };
         install.Click += async delegate {
             var r=(Release)releases.SelectedItem;
-            if(File.Exists(Path.Combine(root,r.Folder,"larp.exe"))){latestInstalled.Checked=false;Versions(r.Folder);SaveProfile();Page(home);status.Text="selected "+Packages.Display(r.Folder);return;}
-            if(r.communityAsset!=null){await Import(r.communityAsset.browser_download_url,r.communityAsset);return;}
-            if(Packages.WindowsAsset(r).name=="larp.exe" && !Directory.Exists(Path.Combine(root,"shader-replace")) && version.Items.Count==0){
+            if(File.Exists(Path.Combine(IceAmd.Bin(Path.Combine(root,r.Folder)),"larp.exe"))){latestInstalled.Checked=false;Versions(r.Folder);SaveProfile();Page(home);status.Text="selected "+Packages.Display(r.Folder);return;}
+            if(r.communityAsset!=null && r.iceBuild==null){await Import(r.communityAsset.browser_download_url,r.communityAsset);return;}
+            if(r.iceBuild==null && Packages.WindowsAsset(r).name=="larp.exe" && !Directory.Exists(Path.Combine(root,"shader-replace")) && version.Items.Count==0){
                 await Import(r.PageUrl); return;
             }
             busy=true; EnabledState(); status.Text="Downloading and verifying "+r.tag_name+"…";
-            try { await Task.Run(()=>Packages.Install(root,r)); Versions(r.Folder); SelectLatestInstalled(); SaveProfile(); status.Text="Installed "+r.tag_name+". Ready to play."; }
+            try { await Task.Run(()=>InstallBuild(r)); Versions(r.Folder); SelectLatestInstalled(); SaveProfile(); status.Text="Installed "+r.tag_name+". Ready to play."; }
             catch(Exception ex) {status.Text=ex.Message;} finally {busy=false; EnabledState();}
         };
         warm.Click+=delegate {Launch(true);};
@@ -837,11 +853,12 @@ sealed partial class Launcher : LauncherWindow {
             try { if(!keepSelection && latestInstalled.Checked && (preset==null || String.IsNullOrEmpty(preset.Build))){Versions(version.Text);SelectLatestInstalled();}
                 var info=preset==null ? Packages.LaunchInfo(root,version.Text,game.Text,resolution.Text,mode.Text,
                 new[]{"auto","mnk","pad"}[input.SelectedIndex],console.SelectedIndex==0?"series-x":"series-s") : PresetInfo(preset);
+                if(IceAmd.IsBuild(IceAmd.BuildId(info.FileName)))IceAmd.ApplyOptions(info);
                 if(preset==null)foreach(var option in overrides)info.EnvironmentVariables[option.Key]=option.Value;
-                ApplyCache(info,Path.GetFileName(Path.GetDirectoryName(info.FileName)));
+                ApplyCache(info,IceAmd.BuildId(info.FileName));
                 var active=GameSession.Find(game.Text);
                 if(active.Count!=0){status.Text="already running: "+active[0].VersionName(root)+" (pid "+active[0].Id+"). see session controls.";return;}
-                string build=Path.GetFileName(Path.GetDirectoryName(info.FileName));
+                string build=IceAmd.BuildId(info.FileName);
                 string notice=Path.Combine(root,"profile","cache-notice-"+build+".txt");
                 bool firstRebuild=(build=="1.2.4" || build=="1.2.4-amd-preview" || build=="1.2.4-amd") && !File.Exists(notice);
                 if(firstRebuild && MessageBox.Show(this,"LarpCity 1.2.4 rebuilds shaders on first use. This can take several minutes. To keep the older build’s cache separate, choose Cancel and enable ‘separate cache for this build’ in settings. Choose OK to continue.","first launch · shader cache",MessageBoxButtons.OKCancel,MessageBoxIcon.Information)!=DialogResult.OK)return;
@@ -851,7 +868,7 @@ sealed partial class Launcher : LauncherWindow {
                 if(firstRebuild){try{File.WriteAllText(notice,"shown");}catch(IOException){}catch(UnauthorizedAccessException){}}
                 NoticeDuringGame();
                 if(warming){monitoredPid=pid;menuWasReady=false;status.Text="warm-up started · pid "+pid;}
-                else status.Text="started larp "+Path.GetFileName(Path.GetDirectoryName(info.FileName))+" · pid "+pid;
+                else status.Text="started larp "+IceAmd.BuildId(info.FileName)+" · pid "+pid;
             } catch(Exception ex) {status.Text=ex.Message;}
     }
     readonly Button saveSource=Btn("save source"),removeSource=Btn("remove source");
@@ -871,14 +888,14 @@ sealed partial class Launcher : LauncherWindow {
             bool test=channel.SelectedIndex==2;
             bool amd=channel.SelectedIndex>0 && provider.SelectedIndex!=2, codeberg=provider.SelectedIndex==1, fork=provider.SelectedIndex==2;
             string custom=provider.SelectedIndex>=3?provider.Text:null;
-            var rows=await Task.Run(()=>custom==null?Packages.Discover(amd,codeberg,fork,test):Packages.CommunityReleases(custom));
+            var rows=await Task.Run(()=>custom==IceAmd.Repo?IceAmd.Releases():custom==null?Packages.Discover(amd,codeberg,fork,test):Packages.CommunityReleases(custom));
             foreach(var row in rows)if(String.IsNullOrEmpty(tag) || String.Equals(row.tag_name,tag,StringComparison.OrdinalIgnoreCase))releases.Items.Add(row);
             if(releases.Items.Count>0)releases.SelectedIndex=0;
             status.Text=releases.Items.Count==0?"No matching release with a verified Windows download was found.":custom!=null?"Choose the Windows runtime ZIP. Compatibility is checked during import.":fork?"Community Windows runtime from RicerBoy. Review release notes before installing.":"Newest release shown first. Choose Install to download it.";
         } catch(Exception ex){status.Text=ex.Message;} finally{busy=false;EnabledState();}
     }
     void SaveProfile() {
-        var values=new[]{game.Text,version.Text,resolution.Text,mode.Text,input.Text,console.Text,channel.Text,repo.Text,new JavaScriptSerializer().Serialize(overrides),provider.Text,latestInstalled.Checked.ToString(),new JavaScriptSerializer().Serialize(provider.Items.Cast<string>().Skip(3).ToArray()),new JavaScriptSerializer().Serialize(separateCaches.OrderBy(s=>s).ToArray())};
+        var values=new[]{game.Text,version.Text,resolution.Text,mode.Text,input.Text,console.Text,channel.Text,repo.Text,new JavaScriptSerializer().Serialize(overrides),provider.Text,latestInstalled.Checked.ToString(),new JavaScriptSerializer().Serialize(provider.Items.Cast<string>().Skip(4).ToArray()),new JavaScriptSerializer().Serialize(separateCaches.OrderBy(s=>s).ToArray())};
         Directory.CreateDirectory(Path.GetDirectoryName(profile));
         string temp=profile+"."+Guid.NewGuid().ToString("N")+".tmp";
         File.WriteAllText(temp,new JavaScriptSerializer().Serialize(values));

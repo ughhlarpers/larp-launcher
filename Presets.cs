@@ -33,6 +33,7 @@ sealed partial class Launcher {
     string PresetPath { get { return Path.Combine(Path.GetDirectoryName(profile),"presets.json"); } }
     internal static string BuildCaption(string id) {
         if(String.IsNullOrEmpty(id))return "follow launcher";
+        if(IceAmd.IsBuild(id))return "iceboerg AMD "+id.Substring(IceAmd.Prefix.Length);
         if(id.EndsWith("-dilih",StringComparison.Ordinal))return "dilih "+id.Substring(0,id.Length-6);
         if(!id.StartsWith("import-",StringComparison.Ordinal))return "larpcity "+id;
         if(!Packages.IsVersion(id))return "unavailable build";
@@ -86,7 +87,7 @@ sealed partial class Launcher {
 
     ProcessStartInfo PresetInfo(LaunchPreset preset) {
         string build=String.IsNullOrEmpty(preset.Build)?version.Text:preset.Build;
-        if(!String.IsNullOrEmpty(preset.Build) && (!Packages.IsVersion(build) || !File.Exists(Path.Combine(root,build,"larp.exe"))))
+        if(!String.IsNullOrEmpty(preset.Build) && (!Packages.IsVersion(build) || !File.Exists(Path.Combine(IceAmd.Bin(Path.Combine(root,build)),"larp.exe"))))
             throw new IOException("preset build is unavailable. right-click the preset to choose an installed build or follow launcher.");
         var info=Packages.LaunchInfo(root,build,game.Text,"Game setting","windowed","auto","series-x");
         // Keep the selected data and cache locations, including the preview's isolated profile.

@@ -121,7 +121,7 @@ static class Imports {
         var paths=new[]{Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),".cargo","bin")}.Concat((Environment.GetEnvironmentVariable("PATH")??"").Split(';'));
         return paths.Where(Path.IsPathRooted).Select(p=>Path.Combine(p.Trim('"'),"cargo.exe")).FirstOrDefault(File.Exists);
     }
-    static void CheckWindowsBinary(string path) {
+    internal static void CheckWindowsBinary(string path) {
         using(var reader=new BinaryReader(File.OpenRead(path))){
             var stream=reader.BaseStream;
             if(stream.Length>=64 && reader.ReadUInt16()==0x5a4d){
