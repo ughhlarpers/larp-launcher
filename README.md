@@ -17,7 +17,6 @@ Keep one preset for your working build and use another to try a fork. Each tile 
 | Give a build its own home-screen button | Right-click a preset, name it, select the build and save |
 | Back up progress or return from a debug checkpoint | **settings → tools** |
 | See warm-up progress or compare builds | **show stats and warm-up** |
-
 | Enable or update the optional Menyoo menu | [Settings → Launch](#play-with-menyoo-dx12-on-windows) |
 
 ## First launch on Windows

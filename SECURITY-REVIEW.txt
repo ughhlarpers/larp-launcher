@@ -74,7 +74,7 @@ The 0.5.1 ZIP initially passed its release scans. Later the same day Defender
 reported Trojan:Script/Wacatac.B!ml on the ZIP during download and a local scan.
 The extracted executable scanned clean at that time. No triggering component
 was identified. The project withdrew the release. These observations do not
-establish a false positive or predict the outcome for 0.5.4.
+establish a false positive or predict the outcome for 0.5.5.
 
 Earlier Defender report and its limits
 Issue #1 reported Trojan:Script/Wacatac.H!ml against the 0.4.12 Windows
