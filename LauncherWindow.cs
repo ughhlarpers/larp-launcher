@@ -14,7 +14,13 @@ class LauncherWindow : Form {
             DwmSetWindowAttribute(Handle,35,ref black,4);
         }
     }
-    protected override void OnLoad(EventArgs e){base.OnLoad(e);Watch(this);}
+    protected override void OnLoad(EventArgs e){
+        base.OnLoad(e);Watch(this);
+        if(TopLevel && MinimumSize.IsEmpty){
+            var area=Screen.FromControl(this).WorkingArea;
+            MinimumSize=new System.Drawing.Size(Math.Min(Width,area.Width),Math.Min(Height,area.Height));
+        }
+    }
     protected override void Dispose(bool disposing){if(disposing&&help!=null)help.Dispose();base.Dispose(disposing);}
     static readonly Dictionary<string,string> Tips=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase){
         {"play","Start the selected runtime using your launcher settings."},
@@ -43,6 +49,9 @@ class LauncherWindow : Form {
         {"check setup","Look up the matching runtime and show the download details for review."},
         {"finish setup","Use the displayed runtime, downloading and verifying it if needed, and save the launcher configuration."},
         {"optional tools and driver setup","Review optional system installs and NVIDIA driver changes."},
+        {"create desktop shortcut","Add LARP Launcher to your Windows desktop. The shortcut opens this copy of the launcher."},
+        {"save source","Save the public GitHub repository from the URL field in your release-source list and check its releases."},
+        {"remove source","Remove this saved repository from the list. Its installed runtimes remain available."},
         {"nvidia profile inspector","Install NVIDIA Profile Inspector using Windows Package Manager after confirmation."},
         {"open cnf profile in inspector","Import the cnf driver setting for both executable names. It affects matching copies across installations."},
         {"profile instructions and undo","Read how to back up an existing profile and undo a driver change."},
@@ -77,10 +86,25 @@ class LauncherWindow : Form {
     }
     protected void Describe(Control c,string tip){if(help.GetToolTip(c)!=tip){help.SetToolTip(c,tip);c.AccessibleDescription=tip;}}
     static void StyleControl(Control c){
+        var label=c as Label;
+        if(label!=null && (label.Dock==DockStyle.Top || label.Dock==DockStyle.Bottom) && !label.AutoSize){
+            Action fit=()=>{
+                if(label.Width<=label.Padding.Horizontal)return;
+                int height=TextRenderer.MeasureText(label.Text,label.Font,
+                    new System.Drawing.Size(label.Width-label.Padding.Horizontal,int.MaxValue),
+                    TextFormatFlags.WordBreak|TextFormatFlags.TextBoxControl|TextFormatFlags.NoPrefix).Height+label.Padding.Vertical+4;
+                if(label.Height!=height)label.Height=height;
+            };
+            label.SizeChanged+=delegate{fit();};label.TextChanged+=delegate{fit();};fit();
+        }
         var surface=System.Drawing.Color.FromArgb(23,24,26);
         var edge=System.Drawing.Color.FromArgb(55,56,59);
         var button=c as Button;
         if(button!=null && !(button is PresetTile)){
+            if(button.Parent is FlowLayoutPanel && button.Image==null){
+                button.AutoSize=true;button.AutoSizeMode=AutoSizeMode.GrowAndShrink;
+                button.MinimumSize=new System.Drawing.Size(0,button.PreferredSize.Height);
+            }
             button.FlatStyle=FlatStyle.Flat;
             if(button.Text!="play"){
                 if(button.BackColor!=System.Drawing.Color.Black)button.BackColor=surface;
@@ -103,6 +127,9 @@ class LauncherWindow : Form {
         }
         var grid=c as DataGridView;
         if(grid!=null){
+            grid.DefaultCellStyle.WrapMode=DataGridViewTriState.True;
+            grid.AutoSizeRowsMode=DataGridViewAutoSizeRowsMode.AllCellsExceptHeaders;
+            grid.ColumnHeadersHeightSizeMode=DataGridViewColumnHeadersHeightSizeMode.AutoSize;
             grid.EnableHeadersVisualStyles=false;grid.BorderStyle=BorderStyle.None;grid.BackgroundColor=System.Drawing.Color.Black;grid.GridColor=edge;
             grid.ColumnHeadersDefaultCellStyle.BackColor=surface;grid.ColumnHeadersDefaultCellStyle.ForeColor=System.Drawing.Color.Gainsboro;
             grid.ColumnHeadersBorderStyle=DataGridViewHeaderBorderStyle.Single;
@@ -113,7 +140,7 @@ class LauncherWindow : Form {
         string key=c.Text??"",tip=null;
         if(c is ButtonBase){
             if(key=="guided setup" && Object.Equals(c.Tag,true))tip="Ready to launch: the selected game executable, runtime, Direct3D library and shaders were found. Click to review setup.";
-            else if(key.StartsWith("preset ",StringComparison.OrdinalIgnoreCase))tip="Left-click to launch this slot. Right-click to edit it. Recommended uses the game’s saved settings and runtime defaults.";
+            else if(c is PresetTile)tip=key+Environment.NewLine+"Left-click to launch. Right-click to rename, edit settings or choose a build.";
             else if(key.StartsWith("launcher v")||key.StartsWith("launcher update"))tip="Open the latest launcher release in your browser.";
             else if(key=="save")tip=Text.StartsWith("edit preset")?"Save only this preset. The game stays closed.":"Write these edits for future launches.";
             else if(key.StartsWith("use "))tip="Apply the suggested resolution for the next launch.";
@@ -123,7 +150,8 @@ class LauncherWindow : Form {
             if(table!=null){var label=table.GetControlFromPosition(0,table.GetRow(c)) as Label;if(label!=null)key=label.Text;}
             else if(Text=="guided setup")key=c is ComboBox?"graphics card":"game folder";
             Tips.TryGetValue(key,out tip);
-            if(c is ComboBox && Text.StartsWith("edit preset"))tip="Choose "+key+" for this slot only. Recommended leaves it to the game and runtime.";
+            if(c is ComboBox && key=="runtime build")tip="Follow the launcher’s selected build, or pin this preset to an installed runtime.";
+            else if(c is ComboBox && Text.StartsWith("edit preset"))tip="Choose "+key+" for this slot only. Recommended leaves it to the game and runtime.";
         }else if(c is DataGridView){
             tip=Text=="input bindings"?"Select a binding to edit it. Save bindings applies it on the next launch.":
                 Text=="advanced settings"?"Enter an override value, or leave it blank for the runtime default.":"Choose a saved value and click Save to apply it on the next launch.";

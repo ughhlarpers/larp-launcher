@@ -28,7 +28,7 @@ static class LauncherStyle {
     public static void PageGrid(DataGridView grid){
         grid.ScrollBars=ScrollBars.None;
         var container=grid.Parent;
-        var bar=new FlowLayoutPanel{Dock=DockStyle.Bottom,Height=34,WrapContents=false};
+        var bar=new FlowLayoutPanel{Dock=DockStyle.Bottom,AutoSize=true,WrapContents=true};
         var prev=new Button{Text="previous",FlatStyle=FlatStyle.Flat};
         var next=new Button{Text="next",FlatStyle=FlatStyle.Flat};
         var range=new Label{AutoSize=true,Anchor=AnchorStyles.Left,ForeColor=Color.Silver};
@@ -58,10 +58,14 @@ sealed partial class Launcher {
         var done=new TaskCompletionSource<DialogResult>();
         var oldAccept=AcceptButton;var oldCancel=CancelButton;AcceptButton=null;CancelButton=null;
         sheet.TopLevel=false;sheet.FormBorderStyle=FormBorderStyle.None;sheet.Dock=DockStyle.Fill;
-        var header=new FlowLayoutPanel{Dock=DockStyle.Top,Height=44,WrapContents=false};
+        var header=new FlowLayoutPanel{Dock=DockStyle.Fill,AutoSize=true,WrapContents=true};
         var back=Btn("← back");back.Click+=delegate{sheet.Close();};
         header.Controls.Add(back);header.Controls.Add(new Label{Text=sheet.Text,AutoSize=true,Anchor=AnchorStyles.Left,Margin=new Padding(12,0,0,0)});
-        sheet.Controls.Add(header);sheet.Controls.SetChildIndex(header,sheet.Controls.Count-1);
+        var body=sheet.Controls[0];
+        var frame=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=2,Margin=Padding.Empty};
+        frame.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+        frame.RowStyles.Add(new RowStyle(SizeType.AutoSize));frame.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+        sheet.Controls.Add(frame);frame.Controls.Add(header,0,0);frame.Controls.Add(body,0,1);
         sheet.Padding=new Padding(18,10,18,12);
         sheet.FormClosed+=delegate{var result=sheet.DialogResult;if(!IsDisposed && IsHandleCreated)BeginInvoke(new Action(()=>done.TrySetResult(result)));else done.TrySetResult(result);};
         previous.Visible=false;Controls.Add(sheet);sheet.BringToFront();sheet.Show();back.Focus();

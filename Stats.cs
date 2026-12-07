@@ -128,8 +128,7 @@ sealed partial class Launcher {
     async void RefreshStats(){
         playStats.Text=PlayHistory.Summary();Describe(playStats,PlayHistory.Recent());
         RenderProgress(preparing?prepStats:Warmup.Progress()??prepStats);
-        string cache;if(!overrides.TryGetValue("LARP_CACHE_DIR",out cache))cache=Environment.GetEnvironmentVariable("LARP_CACHE_DIR");
-        if(String.IsNullOrWhiteSpace(cache))cache=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"larp","cache");
+        string cache=Warmup.SessionCache()??CacheFor(version.Text);
         if(readingCache || (cache==previousCache && DateTime.UtcNow<nextScan))return;
         readingCache=true;
         try{string full=Storage.Resolve(cache,File.Exists(game.Text)?Path.GetDirectoryName(Path.GetFullPath(game.Text)):root);

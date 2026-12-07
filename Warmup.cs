@@ -10,6 +10,8 @@ sealed class Warmup {
     readonly Queue<string> recent=new Queue<string>();
     readonly bool warm;
     readonly string executable;
+    string cachePath;
+    public static string SessionCache(){lock(sessions){foreach(var session in sessions.Values)return session.cachePath;return null;}}
     readonly PipelineProgress progress=new PipelineProgress("warming up · waiting for queue counts");
     public static PipelineProgress Progress(){lock(sessions){foreach(var item in sessions.Values)if(item.warm)return new PipelineProgress(item.progress.Label){Percent=item.progress.Percent};return null;}}
     bool ready, ending;
@@ -50,6 +52,8 @@ sealed class Warmup {
             info.EnvironmentVariables["LARP_LOG"]=filter+",larp_gpu::pipeline::make=info";
         }
         var session=new Warmup(warm,info.FileName);
+        string cache=info.EnvironmentVariables["LARP_CACHE_DIR"];
+        if(!String.IsNullOrWhiteSpace(cache))session.cachePath=Storage.Resolve(cache,info.WorkingDirectory);
         var process=new Process{StartInfo=info};
         process.ErrorDataReceived+=session.Capture;
         process.OutputDataReceived+=delegate{};
