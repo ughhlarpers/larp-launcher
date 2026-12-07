@@ -8,6 +8,7 @@ using System.Web.Script.Serialization;
 
 internal static class Menyoo {
     const string Repo = "joeplenty/menyoo-dx12";
+    const string Manifest = ".menyoo-files.json";
     static readonly Regex Tag = new Regex(@"\Av([0-9]+\.[0-9]+\.[0-9]+)\z");
     static string Home(string root, string build) {
         if (!Packages.IsVersion(build)) throw new IOException("choose an installed build first");
@@ -18,7 +19,7 @@ internal static class Menyoo {
         string home = Home(root, build);
         if (!Directory.Exists(home)) return null;
         return Directory.GetDirectories(home).Select(Path.GetFileName)
-            .Where(s => Tag.IsMatch(s) && File.Exists(Path.Combine(home,s,build,".menyoo-files.json")))
+            .Where(s => Tag.IsMatch(s) && File.Exists(Path.Combine(home,s,build,Manifest)))
             .OrderByDescending(s => new Version(s.Substring(1))).FirstOrDefault();
     }
     internal static bool Enabled(string root, string build) {
@@ -65,6 +66,53 @@ internal static class Menyoo {
             else copy(item,target);
         }
     }
+    static void CopyVerified(string source,string dest) {
+        File.Copy(source,dest);
+        if(Imports.Hash(source)!=Imports.Hash(dest))
+            throw new IOException("Menyoo file verification failed: "+Path.GetFileName(source));
+    }
+    static void Commit(string stage,string home,string tag,string build) {
+        string dest=Path.Combine(home,tag);
+        string marker=Path.Combine(build,Manifest);
+        string journal=Path.Combine(home,".copying-"+tag);
+        // Serialize publication across launcher instances. Closing the handle also releases the lock after a crash.
+        using(new FileStream(Path.Combine(home,".install.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None)) {
+            if(File.Exists(Path.Combine(dest,marker))) return;
+            if(File.Exists(journal)) {
+                // Only discard a partial directory created by this installer.
+                if(Directory.Exists(dest)) Directory.Delete(dest,true);
+                File.Delete(journal);
+            }
+            if(Directory.Exists(dest) || File.Exists(dest))
+                throw new IOException("the Menyoo destination already exists and could not be identified");
+            try {
+                Directory.Move(stage,dest);
+                return;
+            } catch(UnauthorizedAccessException) {
+                // Some Windows installations allow creating files but deny a directory rename.
+            } catch(IOException ex) {
+                if(ex.HResult!=unchecked((int)0x80070005)) throw;
+            }
+            string sourceManifest=Path.Combine(stage,marker);
+            string pending=Path.Combine(dest,build,Manifest+"."+Guid.NewGuid().ToString("N"));
+            using(File.Create(journal)) {}
+            try {
+                CopyFolder(stage,dest,(source,target)=>{
+                    if(!String.Equals(source,sourceManifest,StringComparison.OrdinalIgnoreCase))
+                        CopyVerified(source,target);
+                });
+                CopyVerified(sourceManifest,pending);
+                // Installed() can see the new version only once every file passes verification.
+                File.Move(pending,Path.Combine(dest,marker));
+            } catch {
+                Imports.CleanInstallDirectory(dest);
+                throw;
+            }
+            try { File.Delete(journal); }
+            catch(IOException ex) { Trace.WriteLine(ex.Message); }
+            catch(UnauthorizedAccessException ex) { Trace.WriteLine(ex.Message); }
+        }
+    }
     internal static void Install(string root,string build,Release release) {
         string home=Home(root,build), prior=Installed(root,build), tag=release.tag_name;
         if(prior!=null && new Version(prior.Substring(1))>=new Version(tag.Substring(1))) return;
@@ -93,18 +141,17 @@ internal static class Menyoo {
                 File.Copy(a,b); hashes[b.Substring(data.Length+1)]=Imports.Hash(a);
             });
             var json=new JavaScriptSerializer();
-            const string manifest=".menyoo-files.json";
             if(prior!=null) {
                 string old=Path.Combine(home,prior,build), oldData=Path.Combine(IceAmd.Bin(old),"menyooStuff");
-                var defaults=json.Deserialize<Dictionary<string,string>>(File.ReadAllText(Path.Combine(old,manifest)));
+                var defaults=json.Deserialize<Dictionary<string,string>>(File.ReadAllText(Path.Combine(old,Manifest)));
                 if(Directory.Exists(oldData))CopyFolder(oldData,data,(a,b)=>{
                     string hash;
                     if(!defaults.TryGetValue(a.Substring(oldData.Length+1),out hash) || Imports.Hash(a)!=hash) File.Copy(a,b,true);
                 });
             }
-            File.WriteAllText(Path.Combine(clone,manifest),json.Serialize(hashes));
+            File.WriteAllText(Path.Combine(clone,Manifest),json.Serialize(hashes));
             if(Storage.AnyRuntime())throw new IOException("close the game before finishing the update");
-            Directory.Move(stage,Path.Combine(home,tag));
+            Commit(stage,home,tag,build);
         } finally { Imports.CleanInstallDirectory(temp); }
     }
 }
