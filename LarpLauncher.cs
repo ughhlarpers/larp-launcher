@@ -215,7 +215,7 @@ sealed partial class Launcher : LauncherWindow {
     readonly Button check = Btn("check releases"), install = Btn("Install"), play = Btn("Play game"), notes = Btn("Release notes");
     bool busy;
     const string LauncherReleasePage="https://github.com/ughhlarpers/larp-launcher/releases/latest";
-    static readonly Version LauncherVersion=new Version(0,5,4);
+    static readonly Version LauncherVersion=new Version(0,5,5);
     readonly Button updateNotice=Btn("launcher update available · view release");
     Version availableLauncher;
     DateTime checkLauncherAfter=DateTime.MinValue;
@@ -644,6 +644,42 @@ sealed partial class Launcher : LauncherWindow {
         version.SelectedIndexChanged+=delegate{refreshAmdTools();};refreshAmdTools();
         Describe(amdTools,"Edit Radeon runtime options or open the complete upstream graphics, controls and troubleshooting panel.");
         amdTools.Click+=delegate{try{IceAmd.Edit(this,root,version.Text,game.Text);}catch(Exception ex){status.Text=ex.Message;}};Row("",latestInstalled);
+        var modSwitch=new CheckBox{Text="play with Menyoo",AutoSize=true};
+        var modUpdate=Btn("install Menyoo");
+        Row("optional mod",modSwitch,modUpdate);
+        Action refreshMod=()=>{
+            string installed=Menyoo.Installed(root,version.Text);
+            modSwitch.Enabled=installed!=null || Menyoo.Enabled(root,version.Text);
+            modSwitch.Checked=Menyoo.Enabled(root,version.Text);
+            modUpdate.Enabled=!busy && version.SelectedIndex>=0;
+            modUpdate.Text=installed==null?"install Menyoo":"check Menyoo update";
+            Describe(modSwitch,(installed??"not installed")+" · applies to play and presets using this build. uncheck for ordinary play.");
+        };
+        version.SelectedIndexChanged+=delegate{refreshMod();};
+        modSwitch.Click+=delegate{
+            try{Menyoo.Enable(root,version.Text,modSwitch.Checked);}
+            catch(Exception ex){status.Text=ex.Message;}
+            refreshMod();
+        };
+        modUpdate.Click+=async delegate{
+            if(busy)return;
+            string build=version.Text;
+            try {
+                busy=true;EnabledState();modUpdate.Enabled=false;
+                status.Text="checking Menyoo releases…";
+                var release=await Task.Run(()=>Menyoo.Latest());
+                string installed=Menyoo.Installed(root,build);
+                if(installed!=null && new Version(installed.Substring(1))>=new Version(release.tag_name.Substring(1))){
+                    status.Text="Menyoo "+installed+" is up to date for "+BuildCaption(build);return;
+                }
+                if(MessageBox.Show(this,"Install Menyoo "+release.tag_name+" from joeplenty/menyoo-dx12 for "+BuildCaption(build)+"? This creates a separate copy of the runtime. Menyoo runs third-party code when you play with it enabled.","optional Menyoo download",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes){status.Text="download cancelled";return;}
+                status.Text="downloading and verifying Menyoo…";
+                await Task.Run(()=>Menyoo.Install(root,build,release));
+                status.Text="Menyoo "+release.tag_name+" ready · use the checkbox to choose how to play";
+            }catch(Exception ex){status.Text=ex.Message;}
+            finally{busy=false;EnabledState();refreshMod();}
+        };
+        refreshMod();
         Row("shader cache",privateCache);
         Describe(privateCache,"Applies to the selected build, including presets pinned to it. Starts an empty cache on first use. Uncheck to use the existing shared cache again. Saves use the same location.");
         version.SelectedIndexChanged+=delegate{privateCache.Enabled=version.SelectedIndex>=0;privateCache.Checked=separateCaches.Contains(version.Text);};
@@ -864,6 +900,7 @@ sealed partial class Launcher : LauncherWindow {
                 if(firstRebuild && MessageBox.Show(this,"LarpCity 1.2.4 rebuilds shaders on first use. This can take several minutes. To keep the older build’s cache separate, choose Cancel and enable ‘separate cache for this build’ in settings. Choose OK to continue.","first launch · shader cache",MessageBoxButtons.OKCancel,MessageBoxIcon.Information)!=DialogResult.OK)return;
                 SaveProfile();
                 DateTime launch=DateTime.UtcNow.AddSeconds(-2);
+                if(!warming)Menyoo.Apply(root,build,info);
                 int pid=Warmup.Start(info,warming,SessionFinished);observed[pid]=launch;details.Visible=false;
                 if(firstRebuild){try{File.WriteAllText(notice,"shown");}catch(IOException){}catch(UnauthorizedAccessException){}}
                 NoticeDuringGame();
