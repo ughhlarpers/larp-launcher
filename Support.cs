@@ -9,6 +9,28 @@ using System.Text.RegularExpressions;
 using System.Windows.Forms;
 
 static class Support {
+    public static bool CreateLauncherShortcut(string desktop,string executable) {
+        if(!Directory.Exists(desktop) || !File.Exists(executable))throw new IOException("desktop folder or launcher unavailable");
+        string destination=Path.Combine(desktop,"LARP Launcher.lnk");
+        if(File.Exists(destination))return false;
+        string temp=Path.Combine(desktop,"LARP-"+Guid.NewGuid().ToString("N")+".lnk");
+        dynamic shell=null,link=null;
+        try {
+            shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell",true));
+            link=shell.CreateShortcut(temp);
+            link.TargetPath=Path.GetFullPath(executable);
+            link.WorkingDirectory=Path.GetDirectoryName(Path.GetFullPath(executable));
+            link.Description="Open LARP Launcher";
+            link.Save();
+            try {File.Move(temp,destination);}
+            catch(IOException){if(File.Exists(destination))return false;throw;}
+            return true;
+        } finally {
+            if((object)link!=null)System.Runtime.InteropServices.Marshal.FinalReleaseComObject((object)link);
+            if((object)shell!=null)System.Runtime.InteropServices.Marshal.FinalReleaseComObject((object)shell);
+            if(File.Exists(temp))File.Delete(temp);
+        }
+    }
     public static string DataRoot(IDictionary<string,string> overrides) {
         string data;
         if(!overrides.TryGetValue("LARP_DATA_DIR",out data)) data=Environment.GetEnvironmentVariable("LARP_DATA_DIR");

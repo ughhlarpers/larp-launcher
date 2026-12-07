@@ -121,18 +121,41 @@ static class Imports {
         var paths=new[]{Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),".cargo","bin")}.Concat((Environment.GetEnvironmentVariable("PATH")??"").Split(';'));
         return paths.Where(Path.IsPathRooted).Select(p=>Path.Combine(p.Trim('"'),"cargo.exe")).FirstOrDefault(File.Exists);
     }
-    public static string Install(string root,string source,Func<bool> approveBuild) {
+    static void CheckWindowsBinary(string path) {
+        using(var reader=new BinaryReader(File.OpenRead(path))){
+            var stream=reader.BaseStream;
+            if(stream.Length>=64 && reader.ReadUInt16()==0x5a4d){
+                stream.Position=60;
+                int header=reader.ReadInt32();
+                if(header>=64 && header<=stream.Length-24){
+                    stream.Position=header;
+                    if(reader.ReadUInt32()==0x4550 && reader.ReadUInt16()==0x8664)return;
+                }
+            }
+            throw new IOException("larp.exe is not a Windows x64 runtime. Choose the Windows x64 package.");
+        }
+    }
+    public static string Install(string root,string source,Func<bool> approveBuild,Asset reviewed=null) {
         string temp=Directory.CreateDirectory(Path.Combine(Path.GetTempPath(),"larp-import-"+Guid.NewGuid().ToString("N"))).FullName;
         string stage=Path.Combine(root,".install-"+Guid.NewGuid().ToString("N"));
         try {
-            string zip=File.Exists(source)?source:Fetch(source,temp);
-            string key="import-"+Hash(zip).Substring(0,16);
+            string zip;
+            if(reviewed==null)zip=File.Exists(source)?source:Fetch(source,temp);
+            else{
+                zip=Path.Combine(temp,"download.zip");
+                using(var client=Packages.Client())client.DownloadFile(reviewed.browser_download_url,zip);
+                if(new FileInfo(zip).Length!=reviewed.size)throw new IOException("download size differs from the reviewed release");
+            }
+            string digest=Hash(zip);
+            if(reviewed!=null && !String.Equals("sha256:"+digest,reviewed.digest,StringComparison.OrdinalIgnoreCase))
+                throw new IOException("download checksum differs from the reviewed release");
+            string key="import-"+digest.Substring(0,16);
             if(File.Exists(Path.Combine(root,key,"larp.exe"))) return key;
             string unpack=Directory.CreateDirectory(Path.Combine(temp,"package")).FullName;
             Extract(zip,unpack);
             var bins=Directory.GetFiles(unpack,"larp.exe",SearchOption.AllDirectories);
             if(bins.Length>1) throw new IOException("zip contains multiple runtimes; import the desired runtime separately");
-            if(bins.Length==1) Packages.CopyTree(Path.GetDirectoryName(bins[0]),stage);
+            if(bins.Length==1) {CheckWindowsBinary(bins[0]);Packages.CopyTree(Path.GetDirectoryName(bins[0]),stage);}
             else {
                 var manifests=Directory.GetFiles(unpack,"Cargo.toml",SearchOption.AllDirectories)
                     .Select(Path.GetDirectoryName).Where(d=>File.Exists(Path.Combine(d,"apps","larp","Cargo.toml")) && File.Exists(Path.Combine(d,"Cargo.lock"))).ToArray();

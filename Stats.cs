@@ -45,6 +45,12 @@ public sealed class PlayRecord {
     public int? Low,High;
     public string Started;
     public List<string> Recent = new List<string>();
+    public Dictionary<string,BuildRecord> Builds=new Dictionary<string,BuildRecord>();
+}
+public sealed class BuildRecord {
+    public long Samples,FpsSum;
+    public int Sessions;
+    public double LongestSeconds;
 }
 
 static class PlayHistory {
@@ -65,9 +71,10 @@ static class PlayHistory {
             if(File.Exists(path))File.Replace(tmp,path,null);else File.Move(tmp,path);writeError=null;}
         catch(Exception ex){writeError=ex.Message;}
     }
-    public static void Track(Process proc){
+    public static void Track(Process proc,string build){
         lock(gate){if(active)return;active=true;record.Started=proc.StartTime.ToUniversalTime().ToString("o");record.SessionSeconds=0;record.High=record.Low=null;}
         var clock=Stopwatch.StartNew();
+        long readings=0,sum=0;
         try{
             int samples=0;
             while(!proc.WaitForExit(1000)){
@@ -77,12 +84,19 @@ static class PlayHistory {
                     UpdateTime(clock.Elapsed.TotalSeconds);
                     if(match.Success && int.TryParse(match.Groups[1].Value,out value)){
                         record.High=Math.Max(record.High??value,value);record.Low=Math.Min(record.Low??value,value);
+                        readings++;sum+=value;
                     }
                     if(++samples%15==0)Save();
                 }
             }
         }catch(InvalidOperationException){}catch(System.ComponentModel.Win32Exception){}
         finally{lock(gate){UpdateTime(clock.Elapsed.TotalSeconds);active=false;
+            if(Packages.IsVersion(build)){
+                if(record.Builds==null)record.Builds=new Dictionary<string,BuildRecord>();
+                BuildRecord stats;if(!record.Builds.TryGetValue(build,out stats))record.Builds[build]=stats=new BuildRecord();
+                stats.Sessions++;stats.LongestSeconds=Math.Max(stats.LongestSeconds,record.SessionSeconds);
+                stats.Samples+=readings;stats.FpsSum+=sum;
+            }
             if(record.Recent==null)record.Recent=new List<string>();
             record.Recent.Insert(0,DateTime.Parse(record.Started,null,DateTimeStyles.RoundtripKind).ToLocalTime().ToString("g")+" · "+Time(record.SessionSeconds)+" · sampled fps low / high "+(record.Low.HasValue?record.Low+" / "+record.High:"—"));
             if(record.Recent.Count>5)record.Recent.RemoveRange(5,record.Recent.Count-5);
@@ -90,6 +104,19 @@ static class PlayHistory {
     }
     static void UpdateTime(double seconds){record.LifetimeSeconds+=Math.Max(0,seconds-record.SessionSeconds);record.SessionSeconds=seconds;}
     static string Time(double seconds){var t=TimeSpan.FromSeconds(seconds);return t.TotalHours>=1?(int)t.TotalHours+"h "+t.Minutes+"m":t.Minutes+"m "+t.Seconds+"s";}
+    public static string BuildSummary(){lock(gate){
+        var builds=record.Builds??new Dictionary<string,BuildRecord>();
+        var ranked=builds.Where(k=>k.Value!=null && k.Value.Samples>=60).OrderByDescending(k=>(double)k.Value.FpsSum/k.Value.Samples).ThenBy(k=>k.Key).ToList();
+        string best="best average fps  ·  awaiting two builds";
+        if(ranked.Count>=2){
+            var first=ranked[0];
+            double avg=(double)first.Value.FpsSum/first.Value.Samples;
+            bool tied=ranked.Count(k=>Math.Round((double)k.Value.FpsSum/k.Value.Samples,1)==Math.Round(avg,1))>1;
+            best="best average fps  ·  "+(tied?"tied builds":Launcher.BuildCaption(first.Key))+"  ·  "+avg.ToString("0.0")+" fps";
+        }
+        var longest=builds.Where(k=>k.Value!=null && k.Value.Sessions>0).OrderByDescending(k=>k.Value.LongestSeconds).FirstOrDefault();
+        return best+Environment.NewLine+"longest session  ·  "+(longest.Value==null?"awaiting a completed session":Launcher.BuildCaption(longest.Key)+"  ·  "+Time(longest.Value.LongestSeconds));
+    }}
     public static string Recent(){lock(gate){return "Regular Play sessions from this preview, including loading and menus. FPS is sampled once per second from the runtime window title."+((record.Recent==null || record.Recent.Count==0)?"":"\n\nrecent sessions\n"+String.Join("\n",record.Recent));}}
     public static string Summary(){lock(gate){
         return "tracked total  "+Time(record.LifetimeSeconds)+"    ·    "+(active?"session":"last session")+"  "+(record.Started==null?"—":Time(record.SessionSeconds))+
@@ -98,7 +125,7 @@ static class PlayHistory {
 }
 
 sealed partial class Launcher {
-    readonly Label cacheStats=StatLabel(),playStats=StatLabel(),jobStats=StatLabel();
+    readonly Label cacheStats=StatLabel(),playStats=StatLabel(),jobStats=StatLabel(),buildStats=StatLabel();
     readonly ProgressBar jobBar=new ProgressBar{Width=500,Height=7,Minimum=0,Maximum=100,Visible=false};
     PipelineProgress prepStats;
     bool preparing,readingCache;
@@ -107,7 +134,9 @@ sealed partial class Launcher {
     static Label StatLabel(){return new Label{AutoSize=true,Anchor=AnchorStyles.Left,ForeColor=Color.Silver,Font=LauncherStyle.Font(9),Margin=new Padding(4,2,4,2)};}
     Control StatsBox(){
         var box=new TableLayoutPanel{ColumnCount=1,AutoSize=true,BackColor=Color.FromArgb(17,18,20),Padding=new Padding(14,10,14,10),Dock=DockStyle.Fill,Margin=new Padding(4,10,4,2)};
-        box.Controls.Add(cacheStats);box.Controls.Add(playStats);box.Controls.Add(jobStats);box.Controls.Add(jobBar);
+        buildStats.MaximumSize=new Size(510,0);
+        box.Controls.Add(cacheStats);box.Controls.Add(playStats);box.Controls.Add(buildStats);box.Controls.Add(jobStats);box.Controls.Add(jobBar);
+        buildStats.Text=PlayHistory.BuildSummary();Describe(buildStats,"Highest average of once-per-second FPS readings across completed Play sessions. Two builds need 60 readings each. Loading, menus, scenes and settings affect the result. Longest session includes loading and menus.");
         cacheStats.Text="checking shader and pipeline caches…";playStats.Text=PlayHistory.Summary();Describe(playStats,PlayHistory.Recent());
         Describe(cacheStats,"Counts of files on disk across shader and pipeline cache variants. A newer runtime or driver can require recompilation. Refreshes about once a minute.");jobStats.Visible=false;return box;
     }
@@ -127,9 +156,9 @@ sealed partial class Launcher {
     }
     async void RefreshStats(){
         playStats.Text=PlayHistory.Summary();Describe(playStats,PlayHistory.Recent());
+        buildStats.Text=PlayHistory.BuildSummary();
         RenderProgress(preparing?prepStats:Warmup.Progress()??prepStats);
-        string cache;if(!overrides.TryGetValue("LARP_CACHE_DIR",out cache))cache=Environment.GetEnvironmentVariable("LARP_CACHE_DIR");
-        if(String.IsNullOrWhiteSpace(cache))cache=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"larp","cache");
+        string cache=Warmup.SessionCache()??CacheFor(version.Text);
         if(readingCache || (cache==previousCache && DateTime.UtcNow<nextScan))return;
         readingCache=true;
         try{string full=Storage.Resolve(cache,File.Exists(game.Text)?Path.GetDirectoryName(Path.GetFullPath(game.Text)):root);
