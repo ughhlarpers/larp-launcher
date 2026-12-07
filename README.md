@@ -73,6 +73,11 @@ Download **larp-launcher-script.zip** from the same release and extract it. This
 ## Earlier changes in 0.5.3
 
 - For ultrawide, open **settings → launch → resolution**, choose **3440x1440**, and select **fullscreen** or **borderless**. Choose **custom size…** to enter another width and height. Each preset also has these choices. To use the saved game resolution, choose **Game setting** in Launch and set **3440x1440** in **game settings → picture**. Actual output depends on the runtime and title. [Upstream ultrawide support](https://github.com/larpcity/larp/pull/182)
+
+  ![3440×1440 gameplay showing a player at the docks, with the minimap at the lower left and wanted stars at the upper right](https://github.com/user-attachments/assets/fc9f9f0d-67e2-4749-8acd-5cc76cc49c98)
+
+  Screenshot by **rojoross**, playing in fullscreen with Launcher 0.5.3 and LarpCity 1.2.4. [See all six screenshots and their test notes in issue #2](https://github.com/ughhlarpers/larp-launcher/issues/2#issuecomment-7496241435).
+
 - Each preset can pin a different installed runtime. Right-click a tile, choose its build and save. An **auto** tile follows the launcher. FPS sampling now recognizes LarpCity versioned titles and DILIH titles.
 - In **builds**, choose **Windows test (AMD)** to see verified AMD preview ZIPs. Stable channels remain available. Before first launch of LarpCity 1.2.4, the launcher explains its shader rebuild and separate-cache option.
 - Italian is available in game settings. On supported LarpCity builds, select a movement row in **input bindings** and choose **add alternate key**. **Assign key** replaces the binding.
