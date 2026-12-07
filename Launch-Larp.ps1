@@ -1,4 +1,4 @@
-# LARP Launcher 0.5.1 | Windows PowerShell 5.1 or PowerShell 7
+# LARP Launcher 0.5.2 | Windows PowerShell 5.1 or PowerShell 7
 [CmdletBinding()]
 param(
     [string]$GameFolder,
@@ -18,7 +18,7 @@ if (!$Gpu) {
 }
 if ($Version -and $Version -notmatch '^v?\d+\.\d+\.\d+$') { throw 'Use a numeric stable runtime version.' }
 [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12
-$rows=Invoke-RestMethod 'https://api.github.com/repos/larpcity/larp/releases?per_page=100' -Headers @{'User-Agent'='LarpLauncherScript/0.5.1'}
+$rows=Invoke-RestMethod 'https://api.github.com/repos/larpcity/larp/releases?per_page=100' -Headers @{'User-Agent'='LarpLauncherScript/0.5.2'}
 foreach ($release in $rows) {
     if ($release.draft -or $release.prerelease -or $release.tag_name -notmatch '^v\d+\.\d+\.\d+$') { continue }
     $tag=$release.tag_name

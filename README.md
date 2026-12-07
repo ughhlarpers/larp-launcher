@@ -20,9 +20,9 @@ Keep one preset for your working build and use another to try a fork. Each tile 
 
 ## First launch on Windows
 
-1. Open the [v0.5.1 release](https://github.com/ughhlarpers/larp-launcher/releases/tag/v0.5.1). Under **Assets**, download **larp-launcher-windows.zip** for the graphical launcher. Use **Windows x64 with .NET Framework 4.8**.
+1. Open the [v0.5.2 release](https://github.com/ughhlarpers/larp-launcher/releases/tag/v0.5.2). Under **Assets**, download **larp-launcher-windows.zip** for the graphical launcher. Use **Windows x64 with .NET Framework 4.8**.
 2. Right-click the downloaded ZIP and choose **Extract All**. Pick a writable folder you intend to keep. Open that folder and double-click **LarpLauncher.exe**. Keep the files beside it.
-3. Click **guided setup**, then **choose game folder**. Select the folder that directly contains your own `game_scarlett_master.exe` and its accompanying data.
+3. Click **set up game** (or **guided setup** on a configured installation), then **choose game folder**. Select the folder that directly contains your own `game_scarlett_master.exe` and its accompanying data.
 4. Check **graphics card**, select **nvidia** or **amd** for the GPU you play on, and click **check setup**. Read the runtime name and destination. If the launcher flags incomplete game data, check the folder before continuing.
 5. Click **finish setup** and wait for installation to finish. For a standard packaged runtime you can skip the optional tools. Use **← back** if needed to return home.
 6. Click **preset 1** for a first run with recommended defaults. The three preset slots initially leave console, resolution and input choices to the runtime. **Play** uses the selections in Settings. The running-session row lets you bring the game back with **return to game**.
@@ -85,7 +85,7 @@ Save and close the game, then open **settings → tools**. Choose **export saves
 | A session closes | Open **crash details** or **last crash**. The report shows the runtime's evidence and offers a targeted action for recognized signatures. Use **share crash logs** to create a local ZIP. Review its contents before posting it. |
 | Stable versions differ on NVIDIA and AMD | The launcher looks for a matching stable Windows package for the chosen GPU. Prereleases and Linux packages can have higher version numbers. |
 | Defender quarantines a file | Leave it quarantined. Look under **Windows Security → Virus & threat protection → Protection history** for the file, detection name and action. Compare your download's SHA-256 with the release manifest. Share the release version, file basename, hash and detection name through the issue tracker, omitting personal paths. |
-| You need the previous launcher | [v0.4.15](https://github.com/ughhlarpers/larp-launcher/releases/tag/v0.4.15) is an older Windows option. Its historical Windows ZIP scan is documented in the previous security review. Security products and definitions change over time. |
+| You need the previous stable launcher | [v0.5.0 downloads and scan records](https://github.com/ughhlarpers/larp-launcher/releases/tag/v0.5.0). |
 
 [Upstream troubleshooting](https://github.com/larpcity/larp/blob/v1.2.3/docs/troubleshooting-and-crashes.md) · [Runtime releases](https://github.com/larpcity/larp/releases) · [Launcher issues](https://github.com/ughhlarpers/larp-launcher/issues)
 
@@ -99,7 +99,7 @@ Get-FileHash .\larp-launcher-windows.zip -Algorithm SHA256
 
 The GUI supports GitHub, Codeberg and compatible local ZIP imports. Review custom sources before importing. Building a runtime can execute third-party Cargo build scripts. The script-only download supports the official GitHub stable Windows packages. For the separate Linux preview see the [Linux preview release](https://github.com/ughhlarpers/larp-launcher/releases/tag/v0.5.0-linux-preview.1).
 
-Read the [security review](SECURITY-REVIEW.txt) for scan scope, optional privileged actions, limitations and the earlier Defender report. For the launcher source that matches this release, use the [v0.5.1 tag](https://github.com/ughhlarpers/larp-launcher/tree/v0.5.1).
+The 0.5.1 Windows ZIP was withdrawn after Defender detected Trojan:Script/Wacatac.B!ml. The triggering component remains unknown. Each release has its own scan report. Read the [security review](SECURITY-REVIEW.txt) for scan scope, optional privileged actions, limitations and the earlier Defender report. For the launcher source that matches this release, use the [v0.5.2 tag](https://github.com/ughhlarpers/larp-launcher/tree/v0.5.2).
 
 ## Screen guide
 

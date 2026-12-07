@@ -80,7 +80,8 @@ sealed class GameSession {
                 if(target.HasExited || target.StartTime!=Start)return true;
                 if(!String.Equals(target.MainModule.FileName,Executable,StringComparison.OrdinalIgnoreCase))
                     throw new InvalidOperationException("the game session has changed");
-                return target.CloseMainWindow() ? target.WaitForExit(timeoutMs) : target.HasExited;
+                target.CloseMainWindow();
+                return target.WaitForExit(timeoutMs);
             }catch(InvalidOperationException){if(target.HasExited)return true;throw;}
         }
     }

@@ -24,7 +24,7 @@ sealed partial class Launcher {
                 version.SelectedIndex>=0 && HasRuntimeFiles(Path.Combine(root,version.Text));
         }catch(IOException){}catch(UnauthorizedAccessException){}
         setup.Tag=ready;setup.Image=ready?readyCheck:null;
-        bool configured=version.SelectedIndex>=0 && File.Exists(game.Text);
+        bool configured=ready;
         play.Text=configured?"play":"set up game";setup.Visible=configured;
         if(homeOptions!=null)homeOptions(configured);
         setup.AccessibleName=ready?"guided setup, ready to launch":"guided setup";

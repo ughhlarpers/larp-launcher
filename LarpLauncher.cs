@@ -213,7 +213,7 @@ sealed partial class Launcher : LauncherWindow {
     readonly Button check = Btn("check releases"), install = Btn("Install"), play = Btn("Play game"), notes = Btn("Release notes");
     bool busy;
     const string LauncherReleasePage="https://github.com/ughhlarpers/larp-launcher/releases/latest";
-    static readonly Version LauncherVersion=new Version(0,5,1);
+    static readonly Version LauncherVersion=new Version(0,5,2);
     readonly Button updateNotice=Btn("launcher update available · view release");
     Version availableLauncher;
     DateTime checkLauncherAfter=DateTime.MinValue;
@@ -560,10 +560,11 @@ sealed partial class Launcher : LauncherWindow {
             mast.Visible=!expanded;
             presets.Visible=presetHint.Visible=exitHint.Visible=configured && !expanded;
             more.Visible=configured;
-            warmButtons.Visible=statsBox.Visible=configured && expanded;
+            warmButtons.Visible=warmth.Visible=statsBox.Visible=configured && expanded;
             more.Text=expanded?"← back to play":"show stats and warm-up";
         };
-        more.Click+=delegate{expanded=!expanded;homeOptions(true);};
+        more.Click+=delegate{expanded=!expanded;RefreshSetupStatus();};
+        RefreshSetupStatus();
         EventHandler center=delegate {hero.Location=new Point(Math.Max(0,(home.ClientSize.Width-hero.Width)/2),Math.Max(0,(home.ClientSize.Height-hero.Height)/2));};
         hero.SizeChanged+=center; home.Resize+=center;
         var nav=new FlowLayoutPanel {AutoSize=true,Anchor=AnchorStyles.None,WrapContents=false,Padding=new Padding(6,4,6,4),BackColor=Color.FromArgb(17,18,20)};
@@ -765,7 +766,7 @@ sealed partial class Launcher : LauncherWindow {
             catch(Exception ex) {status.Text=ex.Message;} finally {busy=false; EnabledState();}
         };
         warm.Click+=delegate {Launch(true);};
-        play.Click+=delegate {if(version.SelectedIndex<0 || !File.Exists(game.Text))ShowGuidedSetup();else Launch(false);};
+        play.Click+=delegate {RefreshSetupStatus();if(Object.Equals(setup.Tag,true))Launch(false);else ShowGuidedSetup();};
         storage.Click+=delegate {try{
             string cwd=File.Exists(game.Text)?Path.GetDirectoryName(Path.GetFullPath(game.Text)):root;
             string cache=CacheFor(version.Text);
