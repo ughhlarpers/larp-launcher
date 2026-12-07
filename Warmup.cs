@@ -10,6 +10,8 @@ sealed class Warmup {
     readonly Queue<string> recent=new Queue<string>();
     readonly bool warm;
     readonly string executable;
+    readonly PipelineProgress progress=new PipelineProgress("warming up · waiting for queue counts");
+    public static PipelineProgress Progress(){lock(sessions){foreach(var item in sessions.Values)if(item.warm)return new PipelineProgress(item.progress.Label){Percent=item.progress.Percent};return null;}}
     bool ready, ending;
     DateTime start;
     int pid;
@@ -38,7 +40,7 @@ sealed class Warmup {
         lock(sessions){
             if(recent.Count==18)recent.Dequeue();
             recent.Enqueue(e.Data.Length>1200?e.Data.Substring(0,1200):e.Data);
-            if(warm && Ready(e.Data))ready=true;
+            if(warm){progress.Read(e.Data);if(Ready(e.Data))ready=true;}
         }
     }
     public static int Start(ProcessStartInfo info,bool warm,Action<int,DateTime,string> completed){
@@ -67,6 +69,7 @@ sealed class Warmup {
         string error=null;
         try{
             // Parameterless WaitForExit also drains both async readers before the report is saved.
+            if(!warm)PlayHistory.Track(process);
             process.WaitForExit();
             bool intentional;
             lock(sessions)intentional=ending;

@@ -72,7 +72,7 @@ static class PictureSettings {
         var initial=new Dictionary<string,string>();
         var pages=new Dictionary<string,string>();
         var cells=new Dictionary<string,DataGridViewCell>();
-        using(var form=new Form{Text="game settings",Font=owner.Font,BackColor=Color.Black,ForeColor=Color.White,ClientSize=new Size(720,520),StartPosition=FormStartPosition.CenterParent})
+        using(var form=new LauncherWindow{Text="game settings",Font=owner.Font,BackColor=Color.Black,ForeColor=Color.White,ClientSize=new Size(720,520),StartPosition=FormStartPosition.CenterParent})
         using(var catalog=new StreamReader(Assembly.GetExecutingAssembly().GetManifestResourceStream("Picture.tsv"))){
             var tabs=new TabControl{Dock=DockStyle.Fill};
             var grids=new Dictionary<string,DataGridView>();
@@ -107,6 +107,7 @@ static class PictureSettings {
                 Save(path,original,changes,pages);form.DialogResult=DialogResult.OK;
             }catch(Exception ex){MessageBox.Show(form,ex.Message,"game settings");}};
             bar.Controls.Add(save);bar.Controls.Add(cancel);form.Controls.Add(tabs);form.Controls.Add(hint);form.Controls.Add(bar);
+            foreach(var grid in grids.Values)LauncherStyle.PageGrid(grid);
             form.ShowDialog(owner);
         }
     }
