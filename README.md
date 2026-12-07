@@ -6,23 +6,45 @@ A Windows launcher for LARP. Use it to install a compatible runtime, launch your
 
 ![Launcher home with three editable presets and pipeline status](docs/screenshots/01-home.png)
 
+## Why use this launcher?
+
+Keep one preset for your working build and use another to try a fork. Each tile shows the build it will launch. Give the test build its own shader cache, then compare playtime and sampled FPS on your own PC. All three presets can share your progress. If you try a bundled checkpoint, one button returns you to the saves you had before testing.
+
+| I want to… | Open |
+| --- | --- |
+| Get playing for the first time | **guided setup** |
+| Try a fork without rebuilding my working cache | **builds**, then **settings → launch → separate cache for this build** |
+| Give a build its own home-screen button | Right-click a preset, name it, select the build and save |
+| Back up progress or return from a debug checkpoint | **settings → tools** |
+| See warm-up progress or compare builds | **show stats and warm-up** |
+
 ## First launch on Windows
 
-1. Open the [v0.5.0 release](https://github.com/ughhlarpers/larp-launcher/releases/tag/v0.5.0). Under **Assets**, download **larp-launcher-windows.zip** for the graphical launcher. Use **Windows x64 with .NET Framework 4.8**.
+1. Open the [v0.5.1 release](https://github.com/ughhlarpers/larp-launcher/releases/tag/v0.5.1). Under **Assets**, download **larp-launcher-windows.zip** for the graphical launcher. Use **Windows x64 with .NET Framework 4.8**.
 2. Right-click the downloaded ZIP and choose **Extract All**. Pick a writable folder you intend to keep. Open that folder and double-click **LarpLauncher.exe**. Keep the files beside it.
-3. Click **guided setup** underneath **play**, then **choose game folder**. Select the folder that directly contains your own `game_scarlett_master.exe` and its accompanying data.
+3. Click **guided setup**, then **choose game folder**. Select the folder that directly contains your own `game_scarlett_master.exe` and its accompanying data.
 4. Check **graphics card**, select **nvidia** or **amd** for the GPU you play on, and click **check setup**. Read the runtime name and destination. If the launcher flags incomplete game data, check the folder before continuing.
 5. Click **finish setup** and wait for installation to finish. For a standard packaged runtime you can skip the optional tools. Use **← back** if needed to return home.
-6. Click **preset 1** for a first run with recommended defaults. The three preset slots initially leave console, resolution and input choices to the runtime. **Play** uses the selections in Settings. The running-session row lets you bring the game back with **show**.
-7. Save your progress and exit through the game. Use **end session** only if you need to force it closed. That can discard unsaved progress.
+6. Click **preset 1** for a first run with recommended defaults. The three preset slots initially leave console, resolution and input choices to the runtime. **Play** uses the selections in Settings. The running-session row lets you bring the game back with **return to game**.
+7. Save in the game and wait for saving to finish. Return to the launcher (Alt+Tab on Windows) and click **close game**. Confirm once to ask the game to exit normally. If it stays open, choose **No** to keep waiting or **Yes** to force it closed. Forcing it can discard unsaved progress.
 
 ## Upgrading an existing installation
+
+For quick access, open **settings → tools → create desktop shortcut**. The shortcut points to the extracted launcher. If you move the launcher later, remove the old shortcut and create one from its new location.
 
 1. Save and exit the game. Wait for session logging to finish and close the launcher.
 2. Back up your launcher folder and saves. In the old launcher, **storage** shows the active data and cache locations. Record any custom paths before moving anything.
 3. Extract the new ZIP into a separate writable folder for an independent setup, or extract it over a backed-up launcher folder to retain its adjacent runtimes and portable profile. Extract the entire ZIP.
 4. Open the new launcher and repeat **guided setup**. Check the selected runtime, game folder and storage locations before pressing **play**. Older versions can use a different default data location. If the expected save is missing, close the game and use **settings → tools → import saves** to select your backed-up LARP save folder.
-5. For later runtime updates, open **updates**, choose a source and GPU channel, then **check releases → install**. Review the selected version in Settings. Launcher updates have a separate notice after play with a button to open the release page.
+5. For later runtime updates, open **builds**, choose a source and GPU channel, then **check releases → install**. Review the selected version in Settings. Launcher updates have a separate notice after play with a button to open the release page.
+
+## Community Windows builds in the GUI
+
+**Save your own GitHub source.** Open **builds → import & sources**, paste a public GitHub repository or release-page URL into **source url**, and click **save source**. The launcher saves the repository in your local profile and lists ZIP assets from its stable releases with published SHA-256 digests. Choose the Windows runtime ZIP by filename, review **release notes**, then click **install build**. For future updates select that repository in **release source** and click **check releases**. Choosing an asset is manual because a fork may publish separate Windows, Linux, debug and source ZIPs under the same tag. **Remove source** removes the dropdown entry and keeps installed builds.
+
+**Already have a ZIP?** Choose **builds → import & sources → import zip**. A binary package can have a nested folder such as `d/bin/`. The importer looks for one `larp.exe`, checks its Windows x64 executable header, and validates the Direct3D core and replacement shaders. For a first install use a complete package. A compatible LARP Cargo workspace follows the separate source-build flow with confirmation. Ambiguous packages with several files named `larp.exe` should be split before import. Imported binary builds start directly through the launcher. Wrapper-specific scripts, environment presets, cache migrations and optional driver tools require their own setup if needed. Package checks verify layout and integrity; gameplay compatibility depends on the fork.
+
+Open **builds → download a build → release source → GitHub · RicerBoy / DropItLikeItsHot → check releases**. Choose a version, read **release notes**, then click **install build**. You can also paste the repository, releases page or a version link into **source url** and select **import url**. A version link selects that exact release for review. The fork publishes one Windows runtime ZIP. The launcher verifies its size and GitHub SHA-256 and installs it separately, for example as `1.2.3-dilih`. You can select that build in Settings or pin it to a preset. Guided setup and the standalone script continue to use official LARP releases. [Community release notes](https://github.com/RicerBoy/DropItLikeItsHot/releases/tag/v1.2.3)
 
 ## Script-only setup
 
@@ -39,12 +61,20 @@ Download **larp-launcher-script.zip** from the same release and extract it. This
 
 ## Presets, input and performance
 
-- **Left-click a preset to launch. Right-click to edit and save it.** Keyboard users can focus a slot and press Shift+F10. Give it a name, choose console, resolution, display mode and controls, then **save** or **save & launch**. For 1080p choose 1920×1080 in the slot. To return to recommended, reset the slot and save. A game's own previously saved options can still affect play.
-- **Settings** selects the game, installed runtime and launch options. The tools page contains the advanced overrides, picture editor, input bindings, save tools and crash reports. Use the picture editor for the next launch or F10 for supported live changes. Remapped actions can still show controller glyphs when the title supplies those prompts.
+**Try a fork with its own cache.** In **settings → launch**, select the installed build and check **separate cache for this build**. The next play or warm-up uses `profile/build-caches/<build>`. A preset pinned to that build uses the same preference. Pipeline preparation and storage actions use the selected build's cache. Existing installations default to the shared cache. Switching modes keeps both caches on disk, and a new separate cache starts cold. Save data continues to use the configured game-data folder. External package launch scripts can choose their own paths.
+
+**Compare your builds.** Choose **show stats and warm-up** on the home screen to see the highest average sampled FPS and the longest completed session. The launcher counts regular Play and preset launches. It samples the runtime's window title once per second and requires at least 60 FPS readings for each of two builds before ranking them. Scenes, settings, loading screens and menus affect the results. Earlier sessions without a recorded build still contribute to lifetime playtime.
+
+- **Left-click a preset to launch. Right-click to edit and save it.** Keyboard users can focus a slot and press Shift+F10. Its name appears on the tile above a short settings summary. Hover for the full summary. Leave **runtime build** on **follow launcher**, or select an installed build for this slot. If that build is removed, edit the preset to choose another. Choose console, resolution, display mode and controls, then **save** or **save & launch**. For 1080p choose 1920×1080 in the slot. To return to recommended, reset the slot and save. A game's own previously saved options can still affect play.
+- **Settings** selects the game, installed runtime and launch options. The tools page contains the advanced overrides, picture editor, input bindings, save tools and crash reports. Use the picture editor for the next launch or F10 for supported live changes. For keyboard icons on larpcity 1.2.3, open **advanced settings**, set **LARP_PROMPTS** to **keys**, save, then restart. The runtime draws supported icons at startup. Animated prompts keep their original artwork, and some bindings have no displayable key label. Other forks can behave differently. [Runtime prompt implementation](https://github.com/larpcity/larp/blob/v1.2.3/crates/larp-game/src/prompts.rs)
 - **Warm up** starts the actual game. **Show** brings it forward. The progress display uses the runtime's queue counts and ready signal when available. **Prepare pipelines** uses recordings produced on your machine with a compatible runtime. New scenes can still introduce shaders, textures and stutter. Some runtimes support different sets of features.
 - **Storage** lists cache locations and sizes. **Clear + warm up** removes recognized cached work after confirmation and starts a fresh session. Several builds can share a cache. Session time includes loading and menus. FPS highs and lows are window-title samples, so short frame-time spikes can fall between readings.
 - **Import saves** accepts compatible LARP saves while the game is closed and keeps a backup when replacing them. **Debug saves** are optional community checkpoints for testing. See [save credits and license](saves/CREDITS.md).
 - **Optional tools and driver setup** offers Windows Package Manager actions for building from source and optional NVIDIA setup. Rustup, the Visual Studio C++ tools and the Windows SDK shader compiler are for source builds. Open the [build tools guide](docs/source-build-tools.html) for installation and checks. Applying the optional NVIDIA profile changes driver settings for matching executable names across installations. See the [profile and removal instructions](optional/nvidia/README.md).
+
+## Back up, restore, or try a checkpoint
+
+Save and close the game, then open **settings → tools**. Choose **export saves** to save a ZIP backup of your current progress. To restore it, select **import saves → choose backup zip**. For a bundled checkpoint, open **debug saves**, click its name, and confirm. To return to your own progress, choose **restore previous saves** and confirm. You can try several checkpoints and reopen the launcher. It remembers the progress you had before the first checkpoint and backs up the current checkpoint when restoring. For backups made before this feature, use **import saves**. When replacing existing saves, the launcher keeps the previous folder beside the active saves. All presets sharing this game-data location see the imported progress.
 
 ## When something goes wrong
 
@@ -55,7 +85,7 @@ Download **larp-launcher-script.zip** from the same release and extract it. This
 | A session closes | Open **crash details** or **last crash**. The report shows the runtime's evidence and offers a targeted action for recognized signatures. Use **share crash logs** to create a local ZIP. Review its contents before posting it. |
 | Stable versions differ on NVIDIA and AMD | The launcher looks for a matching stable Windows package for the chosen GPU. Prereleases and Linux packages can have higher version numbers. |
 | Defender quarantines a file | Leave it quarantined. Look under **Windows Security → Virus & threat protection → Protection history** for the file, detection name and action. Compare your download's SHA-256 with the release manifest. Share the release version, file basename, hash and detection name through the issue tracker, omitting personal paths. |
-| You need the previous launcher | [v0.4.15](https://github.com/ughhlarpers/larp-launcher/releases/tag/v0.4.15) is the previous stable Windows option. Its Windows ZIP returned no threats in the scan documented for this release. Security products and definitions change over time. |
+| You need the previous launcher | [v0.4.15](https://github.com/ughhlarpers/larp-launcher/releases/tag/v0.4.15) is an older Windows option. Its historical Windows ZIP scan is documented in the previous security review. Security products and definitions change over time. |
 
 [Upstream troubleshooting](https://github.com/larpcity/larp/blob/v1.2.3/docs/troubleshooting-and-crashes.md) · [Runtime releases](https://github.com/larpcity/larp/releases) · [Launcher issues](https://github.com/ughhlarpers/larp-launcher/issues)
 
@@ -69,7 +99,7 @@ Get-FileHash .\larp-launcher-windows.zip -Algorithm SHA256
 
 The GUI supports GitHub, Codeberg and compatible local ZIP imports. Review custom sources before importing. Building a runtime can execute third-party Cargo build scripts. The script-only download supports the official GitHub stable Windows packages. For the separate Linux preview see the [Linux preview release](https://github.com/ughhlarpers/larp-launcher/releases/tag/v0.5.0-linux-preview.1).
 
-Read the [security review](SECURITY-REVIEW.txt) for scan scope, optional privileged actions, limitations and the earlier Defender report. For the launcher source that matches this release, use the [v0.5.0 tag](https://github.com/ughhlarpers/larp-launcher/tree/v0.5.0).
+Read the [security review](SECURITY-REVIEW.txt) for scan scope, optional privileged actions, limitations and the earlier Defender report. For the launcher source that matches this release, use the [v0.5.1 tag](https://github.com/ughhlarpers/larp-launcher/tree/v0.5.1).
 
 ## Screen guide
 
@@ -142,6 +172,8 @@ Full-window captures below use an example installation and sample session data. 
 
 ![runtime updates](docs/screenshots/13-runtime-updates.png)
 
+![import builds and save a source](docs/screenshots/imports.png)
+
 **storage**
 
 ![storage](docs/screenshots/14-storage.png)
@@ -180,3 +212,7 @@ Full-window captures below use an example installation and sample session data. 
 
 </details>
 
+
+![Bundled checkpoints](docs/screenshots/21-debug-saves.png)
+
+![Save import options](docs/screenshots/22-import-saves.png)

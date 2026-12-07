@@ -71,4 +71,17 @@ sealed class GameSession {
             if(!SetForegroundWindow(window))throw new InvalidOperationException("select the game window on the taskbar");
         }
     }
+    public bool RequestClose(int timeoutMs) {
+        Process target;
+        try{target=Process.GetProcessById(Id);}catch(ArgumentException){return true;}
+        using(target){
+            try {
+                IntPtr handle=target.Handle;
+                if(target.HasExited || target.StartTime!=Start)return true;
+                if(!String.Equals(target.MainModule.FileName,Executable,StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("the game session has changed");
+                return target.CloseMainWindow() ? target.WaitForExit(timeoutMs) : target.HasExited;
+            }catch(InvalidOperationException){if(target.HasExited)return true;throw;}
+        }
+    }
 }

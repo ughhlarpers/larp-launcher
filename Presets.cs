@@ -8,7 +8,7 @@ using System.Windows.Forms;
 using System.Web.Script.Serialization;
 
 public sealed class LaunchPreset {
-    public string Name, Resolution, Display, Console, Input;
+    public string Name, Resolution, Display, Console, Input, Build;
 }
 
 sealed class PresetTile : Button {
@@ -18,9 +18,12 @@ sealed class PresetTile : Button {
         using(var pen=new Pen(Color.FromArgb(54,56,59)))e.Graphics.DrawRectangle(pen,0,0,Width-1,Height-1);
         string[] lines=Text.Split(new[]{Environment.NewLine},StringSplitOptions.None);
         var fmt=TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis|TextFormatFlags.SingleLine|TextFormatFlags.NoPrefix;
-        int half=ClientSize.Height/2;
-        TextRenderer.DrawText(e.Graphics,lines[0],Font,new Rectangle(14,5,Width-28,half),ForeColor,fmt);
-        using(var small=LauncherStyle.Font(Font.Size*0.88f))TextRenderer.DrawText(e.Graphics,lines.Length>1?lines[1]:"",small,new Rectangle(14,half-2,Width-28,half-3),Color.Silver,fmt);
+        int row=(ClientSize.Height-8)/3;
+        TextRenderer.DrawText(e.Graphics,lines[0],Font,new Rectangle(10,4,Width-20,row),ForeColor,fmt);
+        using(var small=LauncherStyle.Font(Font.Size*0.86f)){
+            for(int i=1;i<lines.Length && i<3;i++)
+                TextRenderer.DrawText(e.Graphics,lines[i],small,new Rectangle(10,4+i*row,Width-20,row),i==1?Color.Gainsboro:Color.Silver,fmt);
+        }
         if(Focused && ShowFocusCues)ControlPaint.DrawFocusRectangle(e.Graphics,Rectangle.Inflate(ClientRectangle,-3,-3));
     }
 }
@@ -28,10 +31,29 @@ sealed partial class Launcher {
     const string Recommended = "recommended";
     readonly LaunchPreset[] slots = new LaunchPreset[3];
     string PresetPath { get { return Path.Combine(Path.GetDirectoryName(profile),"presets.json"); } }
-    static string SlotLabel(int index, LaunchPreset preset) {
-        bool custom = new[]{preset.Resolution,preset.Display,preset.Console,preset.Input}.Any(v=>!String.IsNullOrEmpty(v));
-        string fallback=custom?"custom":"recommended - default";
-        return "preset "+(index+1)+Environment.NewLine+(String.IsNullOrWhiteSpace(preset.Name)?fallback:preset.Name);
+    internal static string BuildCaption(string id) {
+        if(String.IsNullOrEmpty(id))return "follow launcher";
+        if(id.EndsWith("-dilih",StringComparison.Ordinal))return "dilih "+id.Substring(0,id.Length-6);
+        if(!id.StartsWith("import-",StringComparison.Ordinal))return "larp "+id;
+        if(!Packages.IsVersion(id))return "unavailable build";
+        string path=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,id,"launcher-source.txt");
+        try{
+            if(File.Exists(path)){
+                string source=File.ReadAllText(path).Trim();
+                Uri uri;
+                if(Uri.TryCreate(source,UriKind.Absolute,out uri) && uri.Scheme=="https")source=Uri.UnescapeDataString(uri.AbsolutePath);
+                string name=Path.GetFileName(source.TrimEnd('/'));
+                if(name.EndsWith(".zip",StringComparison.OrdinalIgnoreCase))name=Path.GetFileNameWithoutExtension(name);
+                if(!String.IsNullOrWhiteSpace(name))return name.Replace('\r',' ').Replace('\n',' ');
+            }
+        }catch(IOException){}catch(UnauthorizedAccessException){}
+        return id;
+    }
+    string SlotLabel(int index, LaunchPreset preset) {
+        var choices=new[]{preset.Resolution,preset.Console,preset.Display,preset.Input}.Where(v=>!String.IsNullOrWhiteSpace(v)).ToList();
+        string build=BuildCaption(String.IsNullOrEmpty(preset.Build)?version.Text:preset.Build);
+        string title=String.IsNullOrWhiteSpace(preset.Name)?"preset "+(index+1):preset.Name.Trim();
+        return title+Environment.NewLine+build+Environment.NewLine+(choices.Count==0?"recommended - default":String.Join(" · ",choices));
     }
     void AddPresetButtons(FlowLayoutPanel parent) {
         try {
@@ -45,11 +67,12 @@ sealed partial class Launcher {
             slots[i]=slots[i]??new LaunchPreset();
             var button=new PresetTile{Text=SlotLabel(i,slots[i]),FlatStyle=FlatStyle.Flat,BackColor=Color.FromArgb(23,24,26),ForeColor=Color.WhiteSmoke,Cursor=Cursors.Hand,Margin=new Padding(4)};
             button.FlatAppearance.BorderSize=0;
-            button.UseMnemonic=false;button.AutoSize=false;button.Size=new Size(182,64);button.AutoEllipsis=true;
+            button.UseMnemonic=false;button.AutoSize=false;button.Size=new Size(182,72);button.AutoEllipsis=true;
             parent.Controls.Add(button);
+            version.SelectedIndexChanged+=delegate{if(String.IsNullOrEmpty(slots[slot].Build))button.Text=SlotLabel(slot,slots[slot]);};
             button.Click+=delegate {
                 if(busy)return;
-                if(version.SelectedIndex<0 || !File.Exists(game.Text)){ShowGuidedSetup();return;}
+                if((version.SelectedIndex<0 && String.IsNullOrEmpty(slots[slot].Build)) || !File.Exists(game.Text)){ShowGuidedSetup();return;}
                 Launch(false,slots[slot]);
             };
             button.MouseUp+=delegate(object sender,MouseEventArgs e){if(e.Button==MouseButtons.Right&&!busy)EditPreset(slot,button);};
@@ -62,7 +85,10 @@ sealed partial class Launcher {
     }
 
     ProcessStartInfo PresetInfo(LaunchPreset preset) {
-        var info=Packages.LaunchInfo(root,version.Text,game.Text,"Game setting","windowed","auto","series-x");
+        string build=String.IsNullOrEmpty(preset.Build)?version.Text:preset.Build;
+        if(!String.IsNullOrEmpty(preset.Build) && (!Packages.IsVersion(build) || !File.Exists(Path.Combine(root,build,"larp.exe"))))
+            throw new IOException("preset build is unavailable. right-click the preset to choose an installed build or follow launcher.");
+        var info=Packages.LaunchInfo(root,build,game.Text,"Game setting","windowed","auto","series-x");
         // Keep the selected data and cache locations, including the preview's isolated profile.
         foreach(var key in new[]{"LARP_DATA_DIR","LARP_CACHE_DIR","LARP_CONTROLS_INI"})
             if(overrides.ContainsKey(key))info.EnvironmentVariables[key]=overrides[key];
@@ -90,12 +116,16 @@ sealed partial class Launcher {
 
     async void EditPreset(int slot, Button button) {
         using(var dialog=new LauncherWindow{Text="edit preset "+(slot+1),Font=Font,BackColor=Color.Black,ForeColor=Color.WhiteSmoke,
-                ClientSize=new Size(475,315),StartPosition=FormStartPosition.CenterParent,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false}){
+                ClientSize=new Size(475,355),StartPosition=FormStartPosition.CenterParent,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false}){
             var grid=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,Padding=new Padding(14),AutoScroll=false};
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));dialog.Controls.Add(grid);
             Action<string,Control> row=(label,field)=>{int r=grid.RowCount++;grid.Controls.Add(new Label{Text=label,AutoSize=true,Anchor=AnchorStyles.Left},0,r);field.Dock=DockStyle.Fill;grid.Controls.Add(field,1,r);};
             var initial=slots[slot];
             var name=new TextBox{Text=initial.Name??"",MaxLength=32};row("name",name);
+            var build=List();build.Items.Add("follow launcher");
+            foreach(var item in version.Items)build.Items.Add(item);
+            if(!String.IsNullOrEmpty(initial.Build) && !build.Items.Contains(initial.Build))build.Items.Add(initial.Build);
+            build.SelectedIndex=0;SelectValue(build,initial.Build);row("runtime build",build);
             Func<string,ComboBox,string,ComboBox> choice=(label,source,value)=>{
                 var box=List();box.Items.Add(Recommended);
                 foreach(string item in source.Items)if(item!="Game setting")box.Items.Add(item);
@@ -109,11 +139,11 @@ sealed partial class Launcher {
             line=grid.RowCount++;grid.Controls.Add(bar,0,line);grid.SetColumnSpan(bar,2);
             var reset=Btn("reset");var save=Btn("save");var start=Btn("save & launch");var cancel=Btn("cancel");
             start.UseMnemonic=false;bar.Controls.AddRange(new Control[]{reset,save,start,cancel});cancel.DialogResult=DialogResult.Cancel;dialog.CancelButton=cancel;cancel.Click+=delegate{dialog.Close();};
-            reset.Click+=delegate{name.Clear();foreach(var box in new[]{res,display,machine,controls})box.SelectedIndex=0;};
+            reset.Click+=delegate{name.Clear();foreach(var box in new[]{build,res,display,machine,controls})box.SelectedIndex=0;};
             Func<ComboBox,string> selected=box=>box.SelectedIndex==0?null:box.Text;
             Action<bool> finish=launch=>{
                 try{
-                    StoreSlot(slot,new LaunchPreset{Name=name.Text.Trim(),Resolution=selected(res),Display=selected(display),Console=selected(machine),Input=selected(controls)});
+                    StoreSlot(slot,new LaunchPreset{Name=name.Text.Trim(),Build=selected(build),Resolution=selected(res),Display=selected(display),Console=selected(machine),Input=selected(controls)});
                     button.Text=SlotLabel(slot,slots[slot]);dialog.DialogResult=launch?DialogResult.Yes:DialogResult.OK;dialog.Close();
                 }catch(Exception ex){note.Text=ex.Message;}
             };

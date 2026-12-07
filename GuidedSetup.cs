@@ -16,6 +16,7 @@ sealed partial class Launcher {
     }
     readonly Button setup=Btn("guided setup");
     Image readyCheck;
+    Action<bool> homeOptions;
     void RefreshSetupStatus(){
         bool ready=false;
         try{
@@ -23,6 +24,9 @@ sealed partial class Launcher {
                 version.SelectedIndex>=0 && HasRuntimeFiles(Path.Combine(root,version.Text));
         }catch(IOException){}catch(UnauthorizedAccessException){}
         setup.Tag=ready;setup.Image=ready?readyCheck:null;
+        bool configured=version.SelectedIndex>=0 && File.Exists(game.Text);
+        play.Text=configured?"play":"set up game";setup.Visible=configured;
+        if(homeOptions!=null)homeOptions(configured);
         setup.AccessibleName=ready?"guided setup, ready to launch":"guided setup";
         ApplyHelp(setup);
     }
@@ -135,7 +139,7 @@ sealed partial class Launcher {
             var path = new TextBox { Width=465, ReadOnly=true, Text=File.Exists(game.Text)?Path.GetDirectoryName(game.Text):"" };
             var browse = Btn("choose game folder");
             var gpu = List(); gpu.Width=220; Choices(gpu,"nvidia","amd"); gpu.SelectedIndex=channel.SelectedIndex==1?1:0;
-            var message = new Label { AutoSize=true, MaximumSize=new Size(460,0), Text="uses your own game files and the official Windows runtime from GitHub." };
+            var message = new Label { AutoSize=true, MaximumSize=new Size(460,0), Text="choose the folder that contains game_scarlett_master.exe. we’ll find the matching build." };
             var next = Btn("check setup");
             var tools=Btn("optional tools and driver setup");tools.Click+=delegate {OptionalSetup(dialog,gpu.SelectedIndex==0);};
             foreach (var item in new Control[]{new Label{Text="game folder",AutoSize=true},path,browse,
