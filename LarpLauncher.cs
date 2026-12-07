@@ -18,7 +18,8 @@ public class Asset {
 }
 public class Release {
     public string tag_name, name, html_url, body;
-    internal bool fromCodeberg;
+    internal bool fromCodeberg, amdChannel;
+    internal string Folder { get { return tag_name.Substring(1) + (amdChannel && !tag_name.Contains("-amd") ? "-amd" : ""); } }
     internal string PageUrl { get { return Packages.Repository(fromCodeberg) + "/releases/tag/" + tag_name; } }
     public bool draft, prerelease;
     public Asset[] assets;
@@ -27,7 +28,7 @@ public class Release {
 
 static class Packages {
     internal static string Repository(bool codeberg) {
-        return (codeberg ? "https://codeberg.org" : "https://github.com") + "/gamingwithhomie/larp";
+        return codeberg ? "https://codeberg.org/gamingwithhomie/larp" : "https://github.com/larpcity/larp";
     }
     internal static string Digest(Release release, Asset asset) {
         if (!String.IsNullOrEmpty(asset.digest) || !release.fromCodeberg) return asset.digest;
@@ -37,7 +38,7 @@ static class Packages {
         if(match.Success)return "sha256:" + match.Groups[1].Value;
         // Some Codeberg releases identify the full archive by platform in their notes.
         string version=release.tag_name.Split('-')[0];
-        bool amd=release.tag_name.EndsWith("-amd",StringComparison.Ordinal);
+        bool amd=release.amdChannel || release.tag_name.Contains("-amd");
         string gpu=amd?"amd":"nvidia";
         if(asset.name!="larp-"+version+"-windows-"+gpu+"-FULL.zip")return null;
         string label=amd?"AMD FULL":"NVIDIA FULL";
@@ -69,9 +70,13 @@ static class Packages {
     }
     internal static Asset WindowsAsset(Release release) {
         string version = release.tag_name.Split('-')[0];
-        string gpu = release.tag_name.Contains("-amd") ? "amd" : "nvidia";
+        bool amd = release.amdChannel || release.tag_name.Contains("-amd");
+        string gpu = amd ? "amd" : "nvidia";
         string prefix = "larp-" + version + "-windows-" + gpu;
-        foreach (string name in new[]{prefix + "-FULL.zip", prefix + ".zip", "larp.exe"}) {
+        var names = new List<string> { prefix + "-FULL.zip", prefix + ".zip" };
+        if (!amd) names.Add("larp-" + version + "-windows-FULL.zip");
+        if (!amd || release.tag_name.Contains("-amd")) names.Add("larp.exe");
+        foreach (string name in names) {
             var asset = release.assets.FirstOrDefault(a => a.name == name &&
                 a.browser_download_url == Repository(release.fromCodeberg) + "/releases/download/" + release.tag_name + "/" + name &&
                 Regex.IsMatch(Digest(release,a) ?? "", "^sha256:[a-fA-F0-9]{64}$") && a.size > 0);
@@ -84,7 +89,7 @@ static class Packages {
         var json = new JavaScriptSerializer { MaxJsonLength = 16000000 };
         using (var client = Client()) {
             int pageSize = codeberg ? 20 : 100;
-            string endpoint = codeberg ? "https://codeberg.org/api/v1/repos/gamingwithhomie/larp/releases?limit=" : "https://api.github.com/repos/gamingwithhomie/larp/releases?per_page=";
+            string endpoint = codeberg ? "https://codeberg.org/api/v1/repos/gamingwithhomie/larp/releases?limit=" : "https://api.github.com/repos/larpcity/larp/releases?per_page=";
             for (int page = 1; ; page++) {
                 var rows = json.Deserialize<Release[]>(client.DownloadString(
                     endpoint + pageSize + "&page=" + page));
@@ -92,7 +97,8 @@ static class Packages {
                     r.fromCodeberg = codeberg;
                     if (r.draft || !Tag.IsMatch(r.tag_name) || r.assets == null) continue;
                     bool isAmd = r.tag_name.Contains("-amd");
-                    if (amd != isAmd || (!amd && r.prerelease)) continue;
+                    if (!amd && (isAmd || r.prerelease)) continue;
+                    r.amdChannel = amd;
                     if (WindowsAsset(r) != null) found.Add(r);
                 }
                 if (rows.Length < pageSize) break;
@@ -108,7 +114,7 @@ static class Packages {
     }
     public static void Install(string root, Release release) {
         if (!Tag.IsMatch(release.tag_name)) throw new IOException("Unsupported release tag.");
-        string dest = Path.Combine(root, release.tag_name.Substring(1));
+        string dest = Path.Combine(root, release.Folder);
         if (Directory.Exists(dest)) throw new IOException("This version is already installed.");
         Asset asset = WindowsAsset(release);
         if (asset == null) throw new IOException("No verified Windows package for this release.");
@@ -166,7 +172,7 @@ sealed class Launcher : Form {
     readonly Button check = Btn("check releases"), install = Btn("Install"), play = Btn("Play game"), notes = Btn("Release notes");
     bool busy;
     const string LauncherReleasePage="https://github.com/ughhlarpers/larp-launcher/releases/latest";
-    static readonly Version LauncherVersion=new Version(0,4,14);
+    static readonly Version LauncherVersion=new Version(0,4,15);
     readonly Button updateNotice=Btn("launcher update available · view release");
     Version availableLauncher;
     DateTime checkLauncherAfter=DateTime.MinValue;
@@ -371,7 +377,7 @@ sealed class Launcher : Form {
             if(IsDisposed || Disposing || !latestInstalled.Checked || busy || selected!=version.Text ||
                amd!=(channel.SelectedIndex==1) || codeberg!=(provider.SelectedIndex==1) || rows.Count==0)return;
             var release=rows[0];
-            string target=release.tag_name.Substring(1);
+            string target=release.Folder;
             if(Directory.Exists(Path.Combine(root,target)) || Warmup.Active || GameSession.Find(game.Text,HasPackage()?PackageExe:null).Count!=0)return;
             if(!selected.StartsWith("import-") && new Version(selected.Split('-')[0])>new Version(target.Split('-')[0]))return;
             // A legacy executable-only update needs an installed graphics base.
@@ -392,7 +398,7 @@ sealed class Launcher : Form {
     }
     void EnabledState() {
         var r = releases.SelectedItem as Release;
-        install.Enabled = !busy && r != null && !Directory.Exists(Path.Combine(root, r.tag_name.Substring(1)));
+        install.Enabled = !busy && r != null && !Directory.Exists(Path.Combine(root, r.Folder));
         notes.Enabled = !busy && r != null;
         version.Enabled=latestInstalled.Enabled=!busy;
         packagePlay.Enabled=!busy;
@@ -554,7 +560,7 @@ sealed class Launcher : Form {
                     "the included guide covers backup, verification, windows graphics preferences and removal.\n\nopen the profile download in your browser?",
                     "nvidia setup guide",MessageBoxButtons.YesNo,MessageBoxIcon.Information,MessageBoxDefaultButton.Button2);
                 if(choice==DialogResult.Yes){
-                    try{Process.Start("https://github.com/ughhlarpers/larp-launcher/releases/download/v0.4.14/nvidia-profile.zip");}
+                    try{Process.Start("https://github.com/ughhlarpers/larp-launcher/releases/download/v0.4.15/nvidia-profile.zip");}
                     catch(System.ComponentModel.Win32Exception){status.Text="open the optional profile link in the readme";}
                 }
             };
@@ -575,7 +581,8 @@ sealed class Launcher : Form {
             if(Uri.TryCreate(url,UriKind.Absolute,out uri)){
                 string page=uri.GetLeftPart(UriPartial.Path).TrimEnd('/');
                 foreach(bool codeberg in new[]{false,true}){
-                    if(!String.Equals(page,Packages.Repository(codeberg)+"/releases",StringComparison.OrdinalIgnoreCase))continue;
+                    if(!String.Equals(page,Packages.Repository(codeberg)+"/releases",StringComparison.OrdinalIgnoreCase) &&
+                       (codeberg || !String.Equals(page,"https://github.com/gamingwithhomie/larp/releases",StringComparison.OrdinalIgnoreCase)))continue;
                     provider.SelectedIndex=codeberg?1:0;
                     check.PerformClick();
                     return;
@@ -608,7 +615,7 @@ sealed class Launcher : Form {
                 await Import(r.PageUrl); return;
             }
             busy=true; EnabledState(); status.Text="Downloading and verifying "+r.tag_name+"…";
-            try { await Task.Run(()=>Packages.Install(root,r)); Versions(r.tag_name.Substring(1)); SelectLatestInstalled(); SaveProfile(); status.Text="Installed "+r.tag_name+". Ready to play."; }
+            try { await Task.Run(()=>Packages.Install(root,r)); Versions(r.Folder); SelectLatestInstalled(); SaveProfile(); status.Text="Installed "+r.tag_name+". Ready to play."; }
             catch(Exception ex) {status.Text=ex.Message;} finally {busy=false; EnabledState();}
         };
         warm.Click+=delegate {Launch(true);};
