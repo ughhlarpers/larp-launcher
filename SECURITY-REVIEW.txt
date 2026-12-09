@@ -1,8 +1,10 @@
-LARP Launcher 0.7.0 | Security review | December 8, 2026
+LARP Launcher 0.7.1 | Security review | December 9, 2026
 
-Local Microsoft Defender found no threats in the release files. See docs/SCAN-RESULTS-0.7.0.txt for the exact files and scan scope. The launcher and script are unsigned. No multi-engine result was obtained for this executable. The previous 0.6.1 executable received unresolved detections, documented in docs/SCAN-RESULTS-0.6.1.txt.
+Local Microsoft Defender found no threats in the release files. See docs/SCAN-RESULTS-0.7.1.txt for the exact files and scan scope. The launcher and script are unsigned. No multi-engine result was obtained for this executable. The previous 0.6.1 executable received unresolved detections, documented in docs/SCAN-RESULTS-0.6.1.txt.
 
-New in this version: optional focused-game cursor confinement and registered shortcuts, local player profiles, additional third-party mod downloads, and preset routing to the four listed runtimes. Mods execute third-party code inside the game. Player profiles select separate save and settings locations.
+0.7.1 can combine installed mods in a separate local runtime copy. The launcher checks for conflicting file contents and reuses completed combinations. Compatibility and third-party mod behavior require separate testing.
+
+Introduced in 0.7.0: optional focused-game cursor confinement and registered shortcuts, local player profiles, additional third-party mod downloads, and preset routing to the four listed runtimes. Mods execute third-party code inside the game. Player profiles select separate save and settings locations.
 
 Launcher features
 The launcher embeds its interface artwork, icons, fonts, checkpoint manifest

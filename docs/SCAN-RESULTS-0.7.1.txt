@@ -1,0 +1,15 @@
+LARP Launcher 0.7.1 | Windows release | December 9, 2026
+
+Microsoft Defender Antivirus custom directory scan: found no threats.
+Engine 1.1.26110.6, definitions 1.465.8.0, real-time protection enabled.
+
+Scanned files (SHA-256):
+58679c3372d20306e0423d0be53bef6a8c5e8f85f8ba93e03d2a16355a059703  larp-launcher-script.zip
+3be84b17b67423867b7be664fbe976ce3a3c0fdd3691467356ffeb00c7ba8eda  LarpLauncher.exe
+a6668e7bca5a0de1df1ccbef0080dca45eb6befc6260ee601d71ec321d37b441  nvidia-profile.zip
+
+The script and NVIDIA profile ZIPs are unchanged from 0.7.0.
+No multi-engine verdict was obtained for this exact unsigned executable.
+These results cover the listed downloads. Third-party mods and future downloads are outside this scan.
+
+Release checks: Menyoo, x3GPS and Meritline installed for an isolated LarpCity 1.3.0 runtime. The release EXE saved and reopened the preset with both add-ons, assembled the combined runtime, reused the copy and rejected a conflicting DLL in a separate test. In-game compatibility was not tested.

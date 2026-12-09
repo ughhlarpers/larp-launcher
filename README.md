@@ -1,6 +1,6 @@
 # LARP Launcher
 
-**Windows 0.7.0** · [Downloads](https://github.com/ughhlarpers/larp-launcher/releases/tag/v0.7.0) · [Release scan record](docs/SCAN-RESULTS-0.7.0.txt)
+**Windows 0.7.1** · [Downloads](https://github.com/ughhlarpers/larp-launcher/releases/tag/v0.7.1) · [Release scan record](docs/SCAN-RESULTS-0.7.1.txt)
 
 A Windows launcher for LARP. Use it to install a compatible runtime, launch your own game files, manage saves, prepare pipelines and inspect crashes. **You must supply the complete game folder yourself.** The launcher and runtime are separate downloads.
 
@@ -8,10 +8,10 @@ A Windows launcher for LARP. Use it to install a compatible runtime, launch your
 
 ![Home with three editable presets and the last-used play configuration](docs/release-gallery/02-play.png)
 
-## New in 0.7.0 · players, mods and mouse controls
+## Players, mods and mouse controls
 
 - **Settings → Players.** The original player uses your existing save location. Add a named player to start with a separate save and game-settings folder. Choose a picture, switch back to your original player, or archive and restore a player. **Settings → Saves** shows whose progress you are editing. Shader caches and installed builds remain shared according to your build preferences. The external Series X package script manages its own data and is available with the original player.
-- **Builds → Installed → More mods.** Choose the build first, then a mod and **Install**. Right-click a home preset to play with that mod. Menyoo, Kerosene, x3Vice, x3GPS, Meritline, Modmee Character Editor, Account Name, Window Title and Protagonist Swap are available. Each installation uses a separate runtime copy and disk space. The menu supports one managed mod per preset. LarpCity 1.3.0 and newer can load supported native mods directly; other packages may require VISE. The launcher verifies the release assets and pins the fallback DLL bridge by revision and hash. [Ignition and its MIT-licensed bridge](https://github.com/zro-zro-zro-zro/Ignition) · [VISE](https://github.com/letilav0/VISE)
+- **Preset mods.** Pair one trainer menu with optional add-ons. Download them from the preset editor or browse them individually under **Builds → Installed → Mod library**. [Step-by-step guide](#mix-a-trainer-menu-and-add-ons)
 - **Settings → Mouse.** Optionally keep the pointer inside a focused game window after clicking. Choose shortcuts for cursor visibility and the normal close-game confirmation. The launcher releases the pointer and shortcuts when the game loses focus. These controls start off. The play session must be started by this launcher.
 - New player and mouse control labels follow the Windows display language for English, German, Spanish, French, Italian, Polish, Portuguese, Russian and Turkish. The rest of the launcher retains its existing language.
 
@@ -28,11 +28,11 @@ Keep one preset for your working build and use another to try a fork. Each tile 
 | Give a build its own home-screen button | Right-click a preset, name it, select the build and save |
 | Back up progress or return from a debug checkpoint | **settings → saves** |
 | See warm-up progress or compare builds | **show stats and warm-up** |
-| Install or update Menyoo or Kerosene | [Builds → Installed](#choose-menyoo-kerosene-or-no-mod) |
+| Install or update Menyoo or Kerosene | [Builds → Installed](#mix-a-trainer-menu-and-add-ons) |
 
 ## First launch on Windows
 
-1. Open the [0.7.0 release](https://github.com/ughhlarpers/larp-launcher/releases/tag/v0.7.0), review the scan details and download **LarpLauncher.exe**. Place it in a writable folder you intend to keep. Use Windows x64 with .NET Framework 4.8.
+1. Open the [0.7.1 release](https://github.com/ughhlarpers/larp-launcher/releases/tag/v0.7.1), review the scan details and download **LarpLauncher.exe**. Place it in a writable folder you intend to keep. Use Windows x64 with .NET Framework 4.8.
 2. Open **LarpLauncher.exe** from that folder. Version **0.6.0** packages the interface, fonts and artwork inside a single executable. Its checkpoints download individually.
 3. Click **set up game** (or **guided setup** on a configured installation), then **choose game folder**. Select the folder that directly contains your own `game_scarlett_master.exe` and its accompanying data.
 4. Check **graphics card**, select **nvidia** or **amd** for the GPU you play on, and click **check setup**. Read the runtime name and destination. If the launcher flags incomplete game data, check the folder before continuing.
@@ -148,14 +148,16 @@ The GUI supports GitHub, Codeberg and compatible local ZIP imports. Review custo
 
 The 0.5.1 Windows ZIP was withdrawn after Defender detected Trojan:Script/Wacatac.B!ml. The triggering component remains unknown. Each release has its own scan report. Read the [security review](SECURITY-REVIEW.txt) for scan scope, optional privileged actions, limitations and the earlier Defender report. The stable 0.5.6 source is available at its [release tag](https://github.com/ughhlarpers/larp-launcher/tree/v0.5.6).
 
-## Choose Menyoo, Kerosene or no mod
+## Mix a trainer menu and add-ons
 
-1. Close the game. Open **Builds → Installed** and pick the build you want to play.
-2. Click **Install Menyoo** or **Install Kerosene**. Review the version and confirm. You can install both for the same build. An existing installation shows an update button. The launcher checks the download size and SHA-256 and keeps each mod in its own runtime folder.
-3. On Home, right-click a preset. Choose the **build for this preset** and **mod for this preset**, then click **save**. Choose **no mod** for a vanilla preset. **Use build setting** follows the default under **Settings → Launch → Show play defaults**.
-4. Click that preset to play. The next time you open the launcher, the top **Play** button repeats the last launch. The line beneath it shows the build and mod.
+1. Close the game. Right-click a home-screen preset and choose the installed build you want.
+2. Under **trainer menu**, pick **Menyoo**, **Kerosene** or **x3Vice**. Pick **no mod** for add-ons alone, or **use build setting** to follow that build’s default.
+3. Tick the **optional add-ons** you want. For example, try **x3GPS** for waypoint routing and **Meritline** for achievements.
+4. Click **download selected**. Review the source and version for each download, then choose **save** or **save & launch**. To play without any managed mods, choose **no mod** and clear all checkboxes.
 
-If 0.6.0 showed “access denied” at the end of a Kerosene install, update the launcher and click **install Kerosene** again. Version 0.6.1 can copy the staged files and verify each one when Windows denies the final folder rename. Each installed mod takes additional disk space. Updating the launcher executable keeps existing installations in place. Warm-up and pipeline preparation use the ordinary runtime. [Menyoo releases](https://github.com/joeplenty/menyoo-dx12/releases) · [Kerosene releases](https://github.com/ACDevkit/Kerosene/releases)
+![Preset editor with Menyoo selected and both x3GPS and Meritline checked](docs/release-gallery/preset-addons.png)
+
+To download or update one item, open **Builds → Installed**, choose your build, then use **Mod library** to browse **trainer menus** or **add-ons**. Combined presets use a separate runtime copy that takes extra disk space and is reused on later launches. If two packages require different versions of the same file, choose a different combination. Mods can still conflict in game even when their files install together.
 
 Menu backgrounds use the loading-screen collection shared by @mnm345x. [Part one](https://x.com/mnm345x/status/2127394306294206635) · [Part two](https://x.com/mnm345x/status/2127394323335438377)
 
