@@ -51,6 +51,17 @@ Keep one preset for your working build and use another to try a fork. Each tile 
 
 Keep the existing **profile** and runtime folders in place. Replacing the executable preserves your presets, custom paths and installed mods. The game files and shader cache can stay where they are. To go back to the old launcher, close the new one and open **LarpLauncher-backup.exe**. If an update opens with **set up game** and empty presets, check whether you launched a copy inside Downloads before changing any settings.
 
+## Project-listed Windows builds in the development launcher
+
+Open **Builds → Download a build**. Choose a publisher to see what its build is for. Release ZIPs are checked against the size and SHA-256 published by GitHub. That check establishes that the bytes match the publisher’s asset. Antivirus results and gameplay compatibility are separate questions.
+
+| Build | Why choose it? |
+| --- | --- |
+| [LarpCity 1.3.0](https://github.com/larpcity/larp/releases/tag/v1.3.0) | A starting point for NVIDIA and AMD. Its scoped shader cache lets compatible updates reuse shaders that have not changed. |
+| [DILIH 1.2.4.2](https://github.com/RicerBoy/DropItLikeItsHot/releases/tag/v1.2.4.2) | Addresses DualSense controllers connected after startup, keyboard and mouse issues, and Skodar frame-generation selection on supported RTX 20/30 configurations. |
+| [larp-amd 4.6.1](https://github.com/iceboerg00/larp-amd/releases/tag/amd-4.6.1) | A Radeon-focused choice for FSR frame-generation flicker, certain page-fault crashes, or ultrawide on Series S. Upstream says its Windows cache carries over from 4.6. |
+| [DelusionFix 1.7.2](https://github.com/DelusionalWizard/DelusionFix/releases/tag/v1.7.2) | Targets unnecessary texture trimming and low-memory notices on 8 GB cards. The standard ZIP uses game defaults. For the 8 GB configuration, set Series S and 1920×1080 in a launcher preset; managed Play does not run the upstream wrapper. |
+
 ## Community Windows builds in the GUI
 
 **Save your own GitHub source.** Open **builds → import & sources**, paste a public GitHub repository or release-page URL into **source url**, and click **save source**. The launcher saves the repository in your local profile and lists ZIP assets from its stable releases with published SHA-256 digests. Choose the Windows runtime ZIP by filename, review **release notes**, then click **install build**. For future updates select that repository in **release source** and click **check releases**. Choosing an asset is manual because a fork may publish separate Windows, Linux, debug and source ZIPs under the same tag. **Remove source** removes the dropdown entry and keeps installed builds.

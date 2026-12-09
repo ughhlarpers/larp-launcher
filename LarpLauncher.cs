@@ -30,6 +30,8 @@ public class Release {
 }
 
 static class Packages {
+        internal const string DelusionRepo="DelusionalWizard/DelusionFix";
+    internal static readonly Regex DilihTag=new Regex(@"\Av[0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+)?\z");
     internal const string DilihRepository="https://github.com/RicerBoy/DropItLikeItsHot";
     internal static string CommunityRepo(string url) {
         var m=Regex.Match((url??"").Trim(),@"\Ahttps://github\.com/([a-z0-9-]+)/([a-z0-9_.-]+?)(?:\.git)?(?:/releases(?:/tag/[^?#]+)?)?/?(?:#[^\s]*)?\z",RegexOptions.IgnoreCase);
@@ -83,7 +85,7 @@ static class Packages {
         return hashes.Count==1?"sha256:"+hashes[0].Groups[1].Value:null;
     }
     static readonly Regex Tag = new Regex(@"^v[0-9]+\.[0-9]+\.[0-9]+(?:-amd(?:-test\.[0-9]+)?)?$");
-    public static bool IsVersion(string folder) { return IceAmd.IsBuild(folder) || Tag.IsMatch("v" + folder) || Regex.IsMatch(folder ?? "", @"\A(?:[0-9]+\.[0-9]+\.[0-9]+-amd(?:-test\.[0-9]+)?-preview|import-[a-f0-9]{16}|[0-9]+\.[0-9]+\.[0-9]+-dilih)\z"); }
+    public static bool IsVersion(string folder) { return IceAmd.IsBuild(folder) || Tag.IsMatch("v" + folder) || Regex.IsMatch(folder ?? "", @"\A(?:[0-9]+\.[0-9]+\.[0-9]+-amd(?:-test\.[0-9]+)?-preview|import-[a-f0-9]{16}|[0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+)?-dilih)\z"); }
     public static string Display(string id) {
         if(IceAmd.IsBuild(id))return Launcher.BuildCaption(id);
         if(id==null || !id.StartsWith("import-") || !IsVersion(id))return id;
@@ -107,6 +109,7 @@ static class Packages {
         string prefix = "larp-" + version + "-windows-" + gpu;
         var names = new List<string> { prefix + "-FULL.zip", prefix + ".zip" };
         if (amd && release.tag_name.Contains("-amd")) names.Insert(0,"larp-"+release.tag_name+"-windows-amd-FULL.zip");
+        if(amd && !release.tag_name.Contains("-amd"))names.Add("larp-"+version+"-amd-windows-amd-FULL.zip");
         if (!amd) names.Add("larp-" + version + "-windows-FULL.zip");
         if (!amd || release.tag_name.Contains("-amd")) names.Add("larp.exe");
         if(release.dilih)names=new List<string>{"Larp-dilih-"+release.tag_name.Substring(1)+".zip"};
@@ -131,7 +134,7 @@ static class Packages {
                 foreach (var r in rows) {
                     r.fromCodeberg = codeberg;
                     r.dilih=dilih;
-                    if (r.draft || !Tag.IsMatch(r.tag_name) || r.assets == null) continue;
+                    if (r.draft || !(dilih?DilihTag:Tag).IsMatch(r.tag_name) || r.assets == null) continue;
                     bool isAmd = r.tag_name.Contains("-amd");
                     if (r.prerelease != (amdTest && amd && !dilih) || (r.prerelease && !isAmd) || (!amd && isAmd)) continue;
                     r.amdChannel = amd;
@@ -149,7 +152,7 @@ static class Packages {
         foreach (string dir in Directory.GetDirectories(source)) CopyTree(dir, Path.Combine(dest, Path.GetFileName(dir)));
     }
     public static void Install(string root, Release release) {
-        if (!Tag.IsMatch(release.tag_name)) throw new IOException("Unsupported release tag.");
+        if (!(release.dilih?DilihTag:Tag).IsMatch(release.tag_name)) throw new IOException("Unsupported release tag.");
         string dest = Path.Combine(root, release.Folder);
         if (Directory.Exists(dest)) throw new IOException("This version is already installed.");
         Asset asset = WindowsAsset(release);
@@ -553,8 +556,8 @@ sealed partial class Launcher : LauncherWindow {
         play.Enabled=!busy;warm.Enabled=!busy && version.SelectedItem!=null && File.Exists(game.Text);
         gitImport.Enabled=zipImport.Enabled=provider.Enabled=releases.Enabled=check.Enabled=!busy;
         channel.Enabled=!busy && provider.SelectedIndex<2;
-        saveSource.Enabled=!busy;removeSource.Enabled=!busy && provider.SelectedIndex>=4;
-        removeSource.Visible=provider.SelectedIndex>=4;
+        saveSource.Enabled=!busy;removeSource.Enabled=!busy && provider.SelectedIndex>=5;
+        removeSource.Visible=provider.SelectedIndex>=5;
     }
     public Launcher() {
         Text="larp"; Font=LauncherStyle.Font(10); BackColor=Color.Black; ForeColor=Color.WhiteSmoke;
@@ -905,9 +908,21 @@ sealed partial class Launcher : LauncherWindow {
         Row("gpu",new Label { Text = string.Join(" / ", real.Length > 0 ? real : gpus.ToArray()).ToLowerInvariant(), AutoSize = true });
         Choices(channel,"Windows stable (NVIDIA)","Windows stable (AMD)","Windows test (AMD)");
         if(real.Any(g=>Regex.IsMatch(g,"Radeon|AMD",RegexOptions.IgnoreCase)) && !real.Any(g=>g.Contains("NVIDIA"))) channel.SelectedIndex=1;
-        Choices(provider,"GitHub","Codeberg","GitHub · RicerBoy / DropItLikeItsHot",IceAmd.Repo); Row("release source",provider,removeSource);
+        Choices(provider,"GitHub","Codeberg","GitHub · RicerBoy / DropItLikeItsHot",IceAmd.Repo,Packages.DelusionRepo); Row("release source",provider,removeSource);
+        var reason=new Label{AutoSize=true,MaximumSize=new Size(460,0),ForeColor=Color.WhiteSmoke};
+        Row("why choose it",reason);Describe(reason,"Project-listed sources are selected by the launcher project. Windows ZIP downloads are checked against the size and SHA-256 published by the source.");
+        Action describeSource=delegate{
+            switch(provider.SelectedIndex){
+                case 0:case 1:reason.Text="LarpCity · start here for NVIDIA or AMD. Version 1.3.0 reuses shaders across compatible updates.";break;
+                case 2:reason.Text="DILIH · try 1.2.4.2 for DualSense reconnects, keyboard and mouse fixes, or Skodar on supported RTX 20/30 setups.";break;
+                case 3:reason.Text="larp-amd · try 4.6.1 on Radeon for the FSR frame-generation flicker fix and Series S ultrawide support.";break;
+                case 4:reason.Text="DelusionFix · try 1.7.2 for 8 GB memory pressure. For the upstream 8 GB setup, select Series S and 1080p in a preset.";break;
+                default:reason.Text="Custom source · check the publisher and release notes before choosing a Windows ZIP.";break;
+            }
+        };
+        provider.SelectedIndexChanged+=delegate{describeSource();};describeSource();
         Describe(provider,"GitHub uses larpcity/larp. Choose a community repository here or add one under import & sources.");
-        removeSource.Click+=delegate{int i=provider.SelectedIndex;if(i<4)return;provider.SelectedIndex=0;provider.Items.RemoveAt(i);SaveProfile();status.Text="source removed · installed builds kept";};
+        removeSource.Click+=delegate{int i=provider.SelectedIndex;if(i<5)return;provider.SelectedIndex=0;provider.Items.RemoveAt(i);SaveProfile();status.Text="source removed · installed builds kept";};
         Row("gpu channel",channel);Row("release",releases);Actions("",install,notes,check);
         grid=importPage;
         repo.Dock=DockStyle.Fill;repo.BackColor=game.BackColor;repo.ForeColor=game.ForeColor;repo.BorderStyle=BorderStyle.FixedSingle;
@@ -932,7 +947,7 @@ sealed partial class Launcher : LauncherWindow {
                 string page=uri.GetLeftPart(UriPartial.Path).TrimEnd('/');
                 var icePage=Regex.Match(page,@"^https://github\.com/iceboerg00/larp-amd(?:/releases(?:/tag/([^/]+))?)?$",RegexOptions.IgnoreCase);
                 if(icePage.Success){provider.SelectedIndex=3;buildSection(DownloadPage);await CheckReleases(icePage.Groups[1].Value);return;}
-                var forkPage=Regex.Match(page,"^"+Regex.Escape(Packages.DilihRepository)+@"(?:/releases(?:/tag/(v[0-9]+\.[0-9]+\.[0-9]+))?)?$",RegexOptions.IgnoreCase);
+                var forkPage=Regex.Match(page,"^"+Regex.Escape(Packages.DilihRepository)+@"(?:/releases(?:/tag/(v[0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+)?))?)?$",RegexOptions.IgnoreCase);
                 if(forkPage.Success){
                     provider.SelectedIndex=2;
                     buildSection(DownloadPage);
@@ -1066,7 +1081,7 @@ sealed partial class Launcher : LauncherWindow {
         } catch(Exception ex){status.Text=ex.Message;} finally{busy=false;EnabledState();}
     }
     void SaveProfile() {
-        var values=new[]{game.Text,version.Text,resolution.Text,mode.Text,input.Text,console.Text,channel.Text,repo.Text,new JavaScriptSerializer().Serialize(overrides),provider.Text,latestInstalled.Checked.ToString(),new JavaScriptSerializer().Serialize(provider.Items.Cast<string>().Skip(4).ToArray()),new JavaScriptSerializer().Serialize(separateCaches.OrderBy(s=>s).ToArray()),titleDetails.Checked.ToString(),playerId,lockPointer.Checked.ToString(),quitKey.Text,hideKey.Text};
+        var values=new[]{game.Text,version.Text,resolution.Text,mode.Text,input.Text,console.Text,channel.Text,repo.Text,new JavaScriptSerializer().Serialize(overrides),provider.Text,latestInstalled.Checked.ToString(),new JavaScriptSerializer().Serialize(provider.Items.Cast<string>().Skip(5).ToArray()),new JavaScriptSerializer().Serialize(separateCaches.OrderBy(s=>s).ToArray()),titleDetails.Checked.ToString(),playerId,lockPointer.Checked.ToString(),quitKey.Text,hideKey.Text};
         Directory.CreateDirectory(Path.GetDirectoryName(profile));
         string temp=profile+"."+Guid.NewGuid().ToString("N")+".tmp";
         File.WriteAllText(temp,new JavaScriptSerializer().Serialize(values));
