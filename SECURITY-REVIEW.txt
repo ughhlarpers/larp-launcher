@@ -1,6 +1,6 @@
-LARP Launcher 0.7.1 | Security review | December 9, 2026
+LARP Launcher 0.7.2 | Security review | December 9, 2026
 
-Local Microsoft Defender found no threats in the release files. See docs/SCAN-RESULTS-0.7.1.txt for the exact files and scan scope. The launcher and script are unsigned. No multi-engine result was obtained for this executable. The previous 0.6.1 executable received unresolved detections, documented in docs/SCAN-RESULTS-0.6.1.txt.
+Local Microsoft Defender found no threats in the release files. See docs/SCAN-RESULTS-0.7.2.txt for the exact files and scan scope. The launcher and script are unsigned. No multi-engine result was obtained for this executable. The previous 0.6.1 executable received unresolved detections, documented in docs/SCAN-RESULTS-0.6.1.txt.
 
 0.7.1 can combine installed mods in a separate local runtime copy. The launcher checks for conflicting file contents and reuses completed combinations. Compatibility and third-party mod behavior require separate testing.
 

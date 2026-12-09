@@ -209,10 +209,13 @@ sealed partial class Launcher {
             mod.SelectedIndex=0;if(legacy!=null)mod.SelectedIndex=1;else if(mod.Items.Contains(initial.Mod??""))mod.SelectedItem=initial.Mod;
             row("trainer menu",mod);
             var desc=new Label{AutoSize=true};row("",desc);
-            mod.SelectedIndexChanged+=delegate{desc.Text=StoryMod.Description(mod.Text);};desc.Text=StoryMod.Description(mod.Text);
+            mod.SelectedIndexChanged+=delegate{desc.Text=StoryMod.Guide(mod.Text);};desc.Text=StoryMod.Guide(mod.Text);
             var extras=new CheckedListBox{CheckOnClick=true,IntegralHeight=false,Height=132,BackColor=Color.Black,ForeColor=Color.White};
             foreach(var m in StoryMod.AddOns)extras.Items.Add(m.Name+"   ·   "+StoryMod.Description(m.Name),m==legacy || (initial.AddOns??new string[0]).Contains(m.Name));
             row("optional add-ons",extras);
+            var addonKey=new Label{AutoSize=true};row("default shortcut",addonKey);
+            extras.SelectedIndexChanged+=delegate{addonKey.Text=extras.SelectedIndex<0?"Select an add-on to see its shortcut.":StoryMod.Shortcut(StoryMod.AddOns[extras.SelectedIndex].Name);};
+            extras.SelectedIndex=0;
             Func<string[]> checkedNames=()=>extras.CheckedIndices.Cast<int>().Select(i=>StoryMod.AddOns[i].Name).ToArray();
             Func<string,ComboBox,string,ComboBox> choice=(label,source,value)=>{
                 var box=List();box.Items.Add(Recommended);

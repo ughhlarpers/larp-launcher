@@ -58,6 +58,24 @@ sealed class StoryMod {
             default: return "Follow the selection saved for this build.";
         }
     }
+    internal static string Shortcut(string name){
+        switch(name){
+            case "Menyoo": return "F7 · RB / R1 + D-pad Down";
+            case "kerosene": return "F5 on LARP · RB / R1 + D-pad Left";
+            case "x3Vice": return "Page Down";
+            case "x3GPS": return "Home";
+            case "Meritline": return "Ctrl + Shift + F8 · Xbox Guide";
+            case "Modmee Character Editor": return "F5";
+            case "protagonist swap": return "F5 · RB + D-pad Right";
+            case "Account Name":
+            case "Window Title": return "Automatic · no shortcut";
+            default: return "";
+        }
+    }
+    internal static string Guide(string name){
+        string key=Shortcut(name);
+        return Description(name)+(key==""?"":Environment.NewLine+"Default: "+key);
+    }
     internal static string[] Extras(string[] names){
         names=names??new string[0];
         if(names.Any(n=>!AddOns.Any(m=>m.Name==n)))throw new IOException("unknown add-on in preset");

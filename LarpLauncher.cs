@@ -220,7 +220,7 @@ sealed partial class Launcher : LauncherWindow {
     readonly Button check = Btn("check releases"), install = Btn("Install"), play = Btn("Play game"), notes = Btn("Release notes");
     bool busy;
     const string LauncherReleasePage="https://github.com/ughhlarpers/larp-launcher/releases/latest";
-    static readonly Version LauncherVersion=new Version(0,7,1);
+    static readonly Version LauncherVersion=new Version(0,7,2);
     readonly Button updateNotice=Btn("launcher update available · view release");
     Version availableLauncher;
     DateTime checkLauncherAfter=DateTime.MinValue;
@@ -692,7 +692,7 @@ sealed partial class Launcher : LauncherWindow {
             string tag=valid?(n=="Menyoo"?Menyoo.Installed(root,id):StoryMod.Find(n).Installed(root,id)):null;
             modDownload.Text=String.IsNullOrEmpty(tag)?"download":"check update";
             if(n=="Menyoo" && tag!=null && knownMenyoo!=null && Menyoo.NeedsUpdate(tag,knownMenyoo.tag_name))modDownload.Text="update to "+knownMenyoo.tag_name;
-            catalogDescription.Text=StoryMod.Description(n)+(String.IsNullOrEmpty(tag)?"":" · installed "+tag);
+            catalogDescription.Text=StoryMod.Description(n)+(String.IsNullOrEmpty(tag)?"":" · installed "+tag)+Environment.NewLine+"Default: "+StoryMod.Shortcut(n);
         };
         Action checkMenuUpdate=async ()=>{
             if(!modDownload.Visible || modCatalog.Text!="Menyoo" || !Packages.IsVersion(version.Text) ||

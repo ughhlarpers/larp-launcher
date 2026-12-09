@@ -1,6 +1,6 @@
 # LARP Launcher
 
-**Windows 0.7.1** · [Downloads](https://github.com/ughhlarpers/larp-launcher/releases/tag/v0.7.1) · [Release scan record](docs/SCAN-RESULTS-0.7.1.txt)
+**Windows 0.7.2** · [Downloads](https://github.com/ughhlarpers/larp-launcher/releases/tag/v0.7.2) · [Release scan record](docs/SCAN-RESULTS-0.7.2.txt)
 
 A Windows launcher for LARP. Use it to install a compatible runtime, launch your own game files, manage saves, prepare pipelines and inspect crashes. **You must supply the complete game folder yourself.** The launcher and runtime are separate downloads.
 
@@ -32,7 +32,7 @@ Keep one preset for your working build and use another to try a fork. Each tile 
 
 ## First launch on Windows
 
-1. Open the [0.7.1 release](https://github.com/ughhlarpers/larp-launcher/releases/tag/v0.7.1), review the scan details and download **LarpLauncher.exe**. Place it in a writable folder you intend to keep. Use Windows x64 with .NET Framework 4.8.
+1. Open the [0.7.2 release](https://github.com/ughhlarpers/larp-launcher/releases/tag/v0.7.2), review the scan details and download **LarpLauncher.exe**. Place it in a writable folder you intend to keep. Use Windows x64 with .NET Framework 4.8.
 2. Open **LarpLauncher.exe** from that folder. Version **0.6.0** packages the interface, fonts and artwork inside a single executable. Its checkpoints download individually.
 3. Click **set up game** (or **guided setup** on a configured installation), then **choose game folder**. Select the folder that directly contains your own `game_scarlett_master.exe` and its accompanying data.
 4. Check **graphics card**, select **nvidia** or **amd** for the GPU you play on, and click **check setup**. Read the runtime name and destination. If the launcher flags incomplete game data, check the folder before continuing.
@@ -156,6 +156,23 @@ The 0.5.1 Windows ZIP was withdrawn after Defender detected Trojan:Script/Wacata
 4. Click **download selected**. Review the source and version for each download, then choose **save** or **save & launch**. To play without any managed mods, choose **no mod** and clear all checkboxes.
 
 ![Preset editor with Menyoo selected and both x3GPS and Meritline checked](docs/release-gallery/preset-addons.png)
+
+### In-game mod shortcuts
+
+These are the upstream defaults. Hold the bumper while pressing the D-pad direction. A custom binding or an older mod version can differ.
+
+| Mod | Keyboard | Controller |
+| --- | --- | --- |
+| [Menyoo](https://github.com/joeplenty/menyoo-dx12/tree/v3.4.1) | F7 | RB (Xbox) or R1 (PlayStation) + D-pad Down |
+| [Kerosene](https://github.com/ACDevkit/Kerosene/tree/v0.10.0-alpha) | F5 on LARP | RB or R1 + D-pad Left |
+| [x3Vice](https://github.com/Alexr03/x3Vice/tree/v0.4.1) | Page Down | — |
+| [x3GPS](https://github.com/Alexr03/x3GPS/tree/v0.1.0) | Home | — |
+| [Meritline](https://github.com/iamdopamine/Meritline/tree/v1.0.0) | Ctrl + Shift + F8 | Xbox Guide |
+| [Modmee Character Editor](https://github.com/Modmee/modmee-character-editor/tree/v0.22.8) | F5 | — |
+| [Protagonist Swap](https://github.com/Sweet-Victory/protagonist-swap-mod/tree/alpha-2.0) | F5 | RB + D-pad Right (Xbox) |
+| Account Name and Window Title | Automatic when enabled | Automatic when enabled |
+
+A dash means the linked instructions give no controller shortcut. Kerosene, Modmee and Protagonist Swap all default to F5 on LARP. If two respond together, change Kerosene’s menu key under **Menu Settings → Hotkeys**, or put the conflicting mods in separate presets. If Xbox Guide opens Game Bar, use Meritline’s keyboard shortcut.
 
 To download or update one item, open **Builds → Installed**, choose your build, then use **Mod library** to browse **trainer menus** or **add-ons**. Combined presets use a separate runtime copy that takes extra disk space and is reused on later launches. If two packages require different versions of the same file, choose a different combination. Mods can still conflict in game even when their files install together.
 
