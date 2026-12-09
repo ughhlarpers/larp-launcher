@@ -135,6 +135,21 @@ static class Imports {
             throw new IOException("larp.exe is not a Windows x64 runtime. Choose the Windows x64 package.");
         }
     }
+    static readonly HashSet<string> RuntimeStateFolders = new HashSet<string>(
+        new[]{"cache","logs","backups","data"}, StringComparer.OrdinalIgnoreCase);
+
+    static IEnumerable<string> RuntimeCandidates(string root) {
+        var pending = new Stack<string>();
+        pending.Push(root);
+        while (pending.Count > 0) {
+            string folder = pending.Pop();
+            string runtime = Path.Combine(folder,"larp.exe");
+            if (File.Exists(runtime)) yield return runtime;
+            foreach (string child in Directory.EnumerateDirectories(folder))
+                if (!RuntimeStateFolders.Contains(Path.GetFileName(child))) pending.Push(child);
+        }
+    }
+
     public static string Install(string root,string source,Func<bool> approveBuild,Asset reviewed=null) {
         string temp=Directory.CreateDirectory(Path.Combine(Path.GetTempPath(),"larp-import-"+Guid.NewGuid().ToString("N"))).FullName;
         string stage=Path.Combine(root,".install-"+Guid.NewGuid().ToString("N"));
@@ -153,7 +168,7 @@ static class Imports {
             if(File.Exists(Path.Combine(root,key,"larp.exe"))) return key;
             string unpack=Directory.CreateDirectory(Path.Combine(temp,"package")).FullName;
             Extract(zip,unpack);
-            var bins=Directory.GetFiles(unpack,"larp.exe",SearchOption.AllDirectories);
+            var bins=RuntimeCandidates(unpack).Take(2).ToArray();
             if(bins.Length>1) throw new IOException("zip contains multiple runtimes; import the desired runtime separately");
             if(bins.Length==1) {CheckWindowsBinary(bins[0]);Packages.CopyTree(Path.GetDirectoryName(bins[0]),stage);}
             else {

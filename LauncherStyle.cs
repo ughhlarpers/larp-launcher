@@ -6,16 +6,138 @@ using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
+static class ControlShape {
+    internal static System.Drawing.Drawing2D.GraphicsPath Outline(Control control,int inset){
+        var size=control.ClientSize;
+        int w=Math.Max(1,size.Width-1-inset*2),h=Math.Max(1,size.Height-1-inset*2);
+        int d=Math.Min(w,h);
+        if(control is PresetTile)d=Math.Min(d,Math.Max(12,control.Font.Height*2));
+        var path=new System.Drawing.Drawing2D.GraphicsPath();
+        path.AddArc(inset,inset,d,d,180,90);
+        path.AddArc(inset+w-d,inset,d,d,270,90);
+        path.AddArc(inset+w-d,inset+h-d,d,d,0,90);
+        path.AddArc(inset,inset+h-d,d,d,90,90);
+        path.CloseFigure();
+        return path;
+    }
+    internal static void PaintSurface(Graphics g,Control control,Color edge,bool hover,bool down){
+        var state=g.Save();
+        var surface=control.Parent;
+        while(surface!=null && surface.BackgroundImage==null && surface.BackColor.A==0)
+            surface=surface.Parent;
+        if(surface!=null && surface.BackgroundImage!=null){
+            var origin=surface.PointToClient(control.PointToScreen(Point.Empty));
+            g.DrawImage(surface.BackgroundImage,control.ClientRectangle,new Rectangle(origin,control.ClientSize),GraphicsUnit.Pixel);
+        }else g.Clear(surface==null?LauncherStyle.Canvas:surface.BackColor);
+        g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        using(var shape=Outline(control,2)){
+            g.TranslateTransform(0,1.5f);
+            using(var shadow=new Pen(Color.FromArgb(55,0,0,0),2.5f))g.DrawPath(shadow,shape);
+            g.TranslateTransform(0,-1.5f);
+            var top=Color.FromArgb(hover?196:181,down?0:10,down?0:10,down?0:10);
+            var bottom=Color.FromArgb(hover?224:212,3,3,3);
+            using(var fill=new System.Drawing.Drawing2D.LinearGradientBrush(control.ClientRectangle,top,bottom,90f))
+                g.FillPath(fill,shape);
+            using(var stroke=new Pen(edge,1f))g.DrawPath(stroke,shape);
+        }
+        g.Restore(state);
+    }
+}
+
+class LauncherButton : Button {
+    bool pressed;
+    public LauncherButton(){Cursor=Cursors.Hand;DoubleBuffered=true;}
+    protected override void OnMouseDown(MouseEventArgs e){base.OnMouseDown(e);pressed=e.Button==MouseButtons.Left;Invalidate();}
+    protected override void OnMouseUp(MouseEventArgs e){pressed=false;base.OnMouseUp(e);Invalidate();}
+    protected override void OnMouseCaptureChanged(EventArgs e){pressed=false;base.OnMouseCaptureChanged(e);Invalidate();}
+    protected override void OnKeyDown(KeyEventArgs e){base.OnKeyDown(e);if(e.KeyCode==Keys.Space){pressed=true;Invalidate();}}
+    protected override void OnKeyUp(KeyEventArgs e){pressed=false;base.OnKeyUp(e);Invalidate();}
+    protected void PaintButtonSurface(Graphics g){
+        bool over=Enabled && ClientRectangle.Contains(PointToClient(Cursor.Position));
+        Color edge=Color.FromArgb(85,154,154,154);
+        if(Enabled && FlatAppearance.BorderColor==LauncherStyle.Accent)edge=Color.FromArgb(175,LauncherStyle.Accent);
+        if(Focused && ShowFocusCues)edge=LauncherStyle.Accent;
+        else if(over)edge=Color.FromArgb(165,LauncherStyle.Muted);
+        ControlShape.PaintSurface(g,this,edge,over,pressed);
+    }
+    protected override void OnPaint(PaintEventArgs e){
+        if(Width<5 || Height<5)return;
+        PaintButtonSurface(e.Graphics);
+        var bounds=Rectangle.Inflate(ClientRectangle,-6,-2);
+        if(Image!=null){
+            int gap=String.IsNullOrEmpty(Text)?0:4;
+            int textWidth=TextRenderer.MeasureText(Text,Font).Width;
+            int x=bounds.Left+Math.Max(0,(bounds.Width-Image.Width-gap-textWidth)/2);
+            e.Graphics.DrawImage(Image,x,(Height-Image.Height)/2,Image.Width,Image.Height);
+            int start=x+Image.Width+gap;
+            bounds=new Rectangle(start,bounds.Top,Math.Min(textWidth,Math.Max(0,bounds.Right-start)),bounds.Height);
+        }
+        var flags=TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis;
+        if(!UseMnemonic)flags|=TextFormatFlags.NoPrefix;
+        else if(!ShowKeyboardCues)flags|=TextFormatFlags.HidePrefix;
+        TextRenderer.DrawText(e.Graphics,Text,Font,bounds,Enabled?ForeColor:LauncherStyle.Muted,flags);
+    }
+}
+sealed class LauncherDropdown : ComboBox {
+    internal Func<object,string> DisplayLabel;
+    public LauncherDropdown(){
+        SetStyle(ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw,true);
+        DrawMode=DrawMode.OwnerDrawFixed;
+        FlatStyle=FlatStyle.Flat;
+        Cursor=Cursors.Hand;
+        ItemHeight=Font.Height+8;
+    }
+    protected override void OnFontChanged(EventArgs e){base.OnFontChanged(e);ItemHeight=Font.Height+8;}
+
+    string Label(object item){return item==null?"":DisplayLabel==null?GetItemText(item):DisplayLabel(item);}
+    const TextFormatFlags LabelFormat=TextFormatFlags.SingleLine|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix|TextFormatFlags.EndEllipsis;
+    protected override void OnDrawItem(DrawItemEventArgs e){
+        bool selected=(e.State & DrawItemState.Selected)!=0;
+        using(var brush=new SolidBrush(selected?LauncherStyle.Hover:LauncherStyle.Field))e.Graphics.FillRectangle(brush,e.Bounds);
+        if(selected)using(var brush=new SolidBrush(LauncherStyle.Accent))e.Graphics.FillRectangle(brush,e.Bounds.X+2,e.Bounds.Y+4,2,Math.Max(1,e.Bounds.Height-8));
+        if(e.Index>=0 && e.Index<Items.Count)TextRenderer.DrawText(e.Graphics,Label(Items[e.Index]),Font,Rectangle.Inflate(e.Bounds,-8,0),LauncherStyle.Text,LabelFormat);
+        base.OnDrawItem(e);
+    }
+    protected override void OnPaint(PaintEventArgs e){
+            var g=e.Graphics;
+            if(Width<5 || Height<5)return;
+            ControlShape.PaintSurface(g,this,Focused||DroppedDown?LauncherStyle.Accent:Color.FromArgb(110,145,145,145),DroppedDown,false);
+            Color ink=Enabled?LauncherStyle.Text:LauncherStyle.Muted;
+            TextRenderer.DrawText(g,Label(SelectedItem),Font,new Rectangle(9,0,Math.Max(1,Width-37),Height),ink,LabelFormat);
+            g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            int x=Width-17,y=Height/2;
+            using(var pen=new Pen(ink,1.6f))g.DrawLines(pen,new[]{new Point(x-4,y-2),new Point(x,y+2),new Point(x+4,y-2)});
+
+    }
+    protected override void OnSelectedIndexChanged(EventArgs e){base.OnSelectedIndexChanged(e);Invalidate();}
+    protected override void OnGotFocus(EventArgs e){base.OnGotFocus(e);Invalidate();}
+    protected override void OnLostFocus(EventArgs e){base.OnLostFocus(e);Invalidate();}
+}
 static class LauncherStyle {
-    [DllImport("gdi32.dll",CharSet=CharSet.Unicode)]
-    static extern int AddFontResourceEx(string path,uint flags,IntPtr reserved);
-    static readonly string assets=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"assets");
-    static LauncherStyle(){AddFontResourceEx(Path.Combine(assets,"Lato-Regular.ttf"),16,IntPtr.Zero);}
+    // Shared visual roles for forms, preset cards and owner-drawn controls.
+    internal static readonly Color Canvas = Color.FromArgb(12,12,12);
+    internal static readonly Color Surface = Color.FromArgb(9,9,9);
+    internal static readonly Color Field = Color.FromArgb(9,9,9);
+    internal static readonly Color Hover = Color.FromArgb(33,33,33);
+    internal static readonly Color Edge = Color.FromArgb(83,83,83);
+    internal static readonly Color Accent = Color.FromArgb(255,182,37);
+    internal static readonly Color AccentHover = Color.FromArgb(255,203,98);
+    internal static readonly Color Ink = Color.FromArgb(23,19,12);
+    internal static readonly Color Text = Color.FromArgb(245,243,238);
+    internal static readonly Color Muted = Color.FromArgb(193,190,185);
+    [DllImport("gdi32.dll")]
+    static extern IntPtr AddFontMemResourceEx(byte[] bytes,uint length,IntPtr reserved,out uint count);
+    static LauncherStyle(){
+        using(var stream=typeof(LauncherStyle).Assembly.GetManifestResourceStream("Lato-Regular.ttf"))
+        using(var reader=new BinaryReader(stream)){
+            byte[] bytes=reader.ReadBytes((int)stream.Length);
+            uint count;AddFontMemResourceEx(bytes,(uint)bytes.Length,IntPtr.Zero,out count);
+        }
+    }
     public static Font Font(float size){return new Font("Lato",size);}
     public static void Icon(Button button,string name, bool light, Color? tint=null){
-        string file=Path.Combine(assets,name+".png");
-        if(!File.Exists(file))return;
-        using(var source=new Bitmap(file)){
+        using(var stream=typeof(LauncherStyle).Assembly.GetManifestResourceStream(name+".png"))
+        using(var source=new Bitmap(stream)){
             var icon=new Bitmap(source,18,18);
             if(light)for(int y=0;y<icon.Height;y++)for(int x=0;x<icon.Width;x++)
                 icon.SetPixel(x,y,Color.FromArgb(icon.GetPixel(x,y).A,tint??Color.Gainsboro));
@@ -29,8 +151,8 @@ static class LauncherStyle {
         grid.ScrollBars=ScrollBars.None;
         var container=grid.Parent;
         var bar=new FlowLayoutPanel{Dock=DockStyle.Bottom,AutoSize=true,WrapContents=true};
-        var prev=new Button{Text="previous",FlatStyle=FlatStyle.Flat};
-        var next=new Button{Text="next",FlatStyle=FlatStyle.Flat};
+        var prev=new LauncherButton{Text="previous",FlatStyle=FlatStyle.Flat};
+        var next=new LauncherButton{Text="next",FlatStyle=FlatStyle.Flat};
         var range=new Label{AutoSize=true,Anchor=AnchorStyles.Left,ForeColor=Color.Silver};
         bar.Controls.AddRange(new Control[]{prev,range,next});container.Controls.Add(bar);
         container.Controls.SetChildIndex(bar,1);
@@ -67,9 +189,16 @@ sealed partial class Launcher {
         frame.RowStyles.Add(new RowStyle(SizeType.AutoSize));frame.RowStyles.Add(new RowStyle(SizeType.Percent,100));
         sheet.Controls.Add(frame);frame.Controls.Add(header,0,0);frame.Controls.Add(body,0,1);
         sheet.Padding=new Padding(18,10,18,12);
-        sheet.FormClosed+=delegate{var result=sheet.DialogResult;if(!IsDisposed && IsHandleCreated)BeginInvoke(new Action(()=>done.TrySetResult(result)));else done.TrySetResult(result);};
-        previous.Visible=false;Controls.Add(sheet);sheet.BringToFront();sheet.Show();back.Focus();
-        try{return await done.Task;}
-        finally{Controls.Remove(sheet);previous.Visible=true;previous.BringToFront();AcceptButton=oldAccept;CancelButton=oldCancel;}
+        sheet.FormClosed+=delegate{
+            var result=sheet.DialogResult;
+            if(!Disposing && !IsDisposed)ChangeView(delegate{
+                Controls.Remove(sheet);previous.Visible=true;previous.BringToFront();
+                AcceptButton=oldAccept;CancelButton=oldCancel;
+            });
+            if(!IsDisposed && IsHandleCreated)BeginInvoke(new Action(()=>done.TrySetResult(result)));
+            else done.TrySetResult(result);
+        };
+        ChangeView(delegate{Controls.Add(sheet);sheet.BringToFront();sheet.Show();previous.Visible=false;back.Focus();});
+        return await done.Task;
     }
 }

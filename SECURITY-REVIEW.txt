@@ -1,43 +1,22 @@
-LARP Launcher for Windows 0.5.6 | public security review | 2026-12-07
+LARP Launcher 0.6.0 candidate | Security review | December 8, 2026
 
-Who prepared this
-OpenAI Codex, an AI coding assistant, worked on the launcher and prepared
-this report for the project. This is a first-party engineering review.
-It is not a Microsoft determination or an independent security audit.
+Distribution status: held. Local Defender reported no threats. Five of 69
+VirusTotal vendors flagged the exact executable, including Microsoft. The
+cause is unresolved. See docs/SCAN-RESULTS-0.6.0.txt for the hash, vendor
+labels and scope. No clean multi-engine verdict or false-positive
+determination is claimed. This is a first-party report prepared by OpenAI
+Codex for the project. The Windows executable and script are unsigned.
 
-What ships
-The Windows GUI is a C# WinForms executable. Its source, build.cmd,
-settings tables, fonts, icons, licenses, optional driver profile, example
-screenshots and community debugging saves are available at the tagged source:
-https://github.com/ughhlarpers/larp-launcher/tree/v0.5.6
-The separate script download contains readable Windows PowerShell. Users
-supply their own game files. The launcher fetches the runtime separately.
-
-Release verification
-Windows executable SHA-256: 28789b39b3ca7d0535e9e2c21c2f817f51679f963e3300c4c496f403416b31ea
-See the accompanying SCAN-RESULTS.txt for Microsoft Defender engine and
-definition versions, scan outcomes and the exact file inventory. SHA256SUMS.txt
-lists all four release ZIPs and both security reports. The executable and
-PowerShell script are unsigned. No independent multi-engine review or
-Microsoft submission was performed for this build.
-
-Changes reviewed for 0.5.6
-If Windows denies the final Menyoo folder move, the installer copies the staged files and checks each SHA-256 before publishing the installation manifest. A failed copy leaves the previous mod version available. This step runs locally under the current Windows account.
-
-Earlier changes from 0.5.5
-Menyoo is an optional third-party DX12 mod. On request, the Windows GUI downloads the stable Windows x64 ZIP from joeplenty/menyoo-dx12, checks the size and SHA-256, and creates a separate runtime copy. Enabled sessions load its dxgi.dll and can use upstream add-ons or network features. The mod is downloaded separately and is outside this launcher's scan inventory. Updates preserve customized files. The original runtime and saves are outside the mod installation directory.
-
-Earlier changes from 0.5.4
-IceAmd.cs requests release metadata and verifies the full Radeon fork ZIP by size and SHA-256. The AMD panel runs the installed fork script only on user request. Optional XeSS setup fetches a pinned Intel SDK archive, verifies its SHA-256 and extracts two libraries and the license to that build. These external downloads are outside the four launcher release ZIPs and this scan inventory.
-
-Earlier changes from 0.5.3
-The AMD test channel is opt-in and checks the full ZIP against GitHub metadata. Custom output sizes are numeric width and height values passed to the selected runtime. Alternate movement keys are written to the launcher-managed controls file. FPS samples come from the tracked game window title. Force close waits for the selected process to exit.
-
-Saved community sources contact public GitHub repositories selected by the
-user. Presets can pin an installed build. Isolated caches, session statistics
-and the optional desktop shortcut are local. Debug checkpoints and ZIP imports
-replace active save data after confirmation and retain backups. Save export
-writes a local ZIP to the chosen destination. No save upload is involved.
+Changes reviewed for this candidate
+The launcher embeds its interface artwork, icons, fonts, checkpoint manifest
+and guides. Opening a checkpoint can download its ZIP from a pinned GitHub
+commit; DebugCheckpoint.cs verifies size and SHA-256 before invoking the
+backup/import flow. Select a compatible build to install optional Kerosene
+or Menyoo. Each is third-party code loaded in the game process and is outside
+this executable's scan. Installing a mod and selecting it for a preset are
+separate actions. The GUI reads session window titles for FPS sampling and
+can set the game window title and icon. A local profile records play history
+and preset selections. Game files and player saves are supplied separately.
 What the code can do
 * LarpLauncher.cs / GuidedSetup.cs: query Windows video-controller data
   through WMI, request public release metadata, download a runtime, check
@@ -77,7 +56,7 @@ The 0.5.1 ZIP initially passed its release scans. Later the same day Defender
 reported Trojan:Script/Wacatac.B!ml on the ZIP during download and a local scan.
 The extracted executable scanned clean at that time. No triggering component
 was identified. The project withdrew the release. These observations do not
-establish a false positive or predict the outcome for 0.5.6.
+establish a false positive or predict the outcome for another version.
 
 Earlier Defender report and its limits
 Issue #1 reported Trojan:Script/Wacatac.H!ml against the 0.4.12 Windows

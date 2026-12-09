@@ -19,6 +19,7 @@ static class Support {
             shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell",true));
             link=shell.CreateShortcut(temp);
             link.TargetPath=Path.GetFullPath(executable);
+            link.IconLocation=Path.GetFullPath(executable)+",0";
             link.WorkingDirectory=Path.GetDirectoryName(Path.GetFullPath(executable));
             link.Description="Open LARP Launcher";
             link.Save();
@@ -76,7 +77,7 @@ static class Support {
             }
             foreach(var k in values.Keys)if(!options.ContainsKey(k))options[k]="custom";
             foreach(var opt in options){string value; values.TryGetValue(opt.Key,out value);table.Rows.Add(opt.Key,value,opt.Value);}
-            var save=new Button {Text="save",Dock=DockStyle.Bottom,Height=38,BackColor=Color.FromArgb(36,36,36),FlatStyle=FlatStyle.Flat};
+            var save=new LauncherButton {Text="save",Dock=DockStyle.Bottom,Height=38,BackColor=Color.FromArgb(36,36,36),FlatStyle=FlatStyle.Flat};
             var msg=new Label{Text="blank uses the runtime default. add a row for a fork-specific LARP_ option.",Dock=DockStyle.Top,Height=32};
             f.Controls.Add(table);f.Controls.Add(save);f.Controls.Add(msg);
             var result=new Dictionary<string,string>();

@@ -54,6 +54,22 @@ public sealed class BuildRecord {
 }
 
 static class PlayHistory {
+    internal static volatile bool ShowTitleDetails;
+    [System.Runtime.InteropServices.DllImport("user32.dll",CharSet=System.Runtime.InteropServices.CharSet.Unicode)]
+    static extern IntPtr SendMessageTimeout(IntPtr window,uint message,UIntPtr wParam,string text,uint flags,uint milliseconds,out UIntPtr result);
+    static readonly Icon badgeSmall=new Icon(typeof(PlayHistory),"larp.ico");
+    static readonly Icon badgeLarge=new Icon(badgeSmall,SystemInformation.IconSize);
+    [System.Runtime.InteropServices.DllImport("user32.dll",EntryPoint="SendMessageTimeoutW")]
+    static extern IntPtr SendIconMessage(IntPtr window,uint message,UIntPtr size,IntPtr icon,uint flags,uint milliseconds,out UIntPtr result);
+    internal static bool SetGameBadge(IntPtr window){
+        UIntPtr result;
+        return SendIconMessage(window,0x0080,UIntPtr.Zero,badgeSmall.Handle,2,100,out result)!=IntPtr.Zero &&
+            SendIconMessage(window,0x0080,new UIntPtr(1),badgeLarge.Handle,2,100,out result)!=IntPtr.Zero;
+    }
+    internal static bool GameCaption(string text){
+        return text=="Americas" || text.StartsWith("Americas | LarpCity v",StringComparison.OrdinalIgnoreCase) || text.StartsWith("Grand Theft Auto VI | LarpCity v",StringComparison.OrdinalIgnoreCase) || text.StartsWith("Americas | larp ",StringComparison.OrdinalIgnoreCase) ||
+            text.StartsWith("Grand Theft Auto VI | larp ",StringComparison.OrdinalIgnoreCase);
+    }
     static readonly object gate=new object();
     static readonly string path=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"profile","play-history.json");
     static readonly JavaScriptSerializer json=new JavaScriptSerializer();
@@ -76,10 +92,19 @@ static class PlayHistory {
         var clock=Stopwatch.StartNew();
         long readings=0,sum=0;
         try{
+            IntPtr badgedWindow=IntPtr.Zero;
             int samples=0;
             while(!proc.WaitForExit(1000)){
                 proc.Refresh();
-                var match=fps.Match(proc.MainWindowTitle??"");int value;
+                string caption=proc.MainWindowTitle??"";
+                var window=proc.MainWindowHandle;
+                if(window!=IntPtr.Zero && window!=badgedWindow && (GameCaption(caption) || caption=="Grand Theft Auto VI") && SetGameBadge(window))
+                    badgedWindow=window;
+                var match=fps.Match(caption);int value;
+                if(!ShowTitleDetails && GameCaption(caption) && proc.MainWindowHandle!=IntPtr.Zero){
+                    UIntPtr result;
+                    SendMessageTimeout(proc.MainWindowHandle,0x000C,UIntPtr.Zero,"Grand Theft Auto VI",2,100,out result);
+                }
                 lock(gate){
                     UpdateTime(clock.Elapsed.TotalSeconds);
                     if(match.Success && int.TryParse(match.Groups[1].Value,out value)){

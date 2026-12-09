@@ -146,13 +146,16 @@ sealed partial class Launcher {
             var list=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,Padding=new Padding(8)};
             for(int i=0;i<2;i++)list.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));
             page.Controls.Add(list);
-            var hint=new Label{AutoSize=true,Margin=new Padding(4,8,4,12),Text=bundled?"choose a checkpoint. your current saves will be backed up first.":"choose a launcher backup ZIP or an extracted saves folder."};
+            var hint=new Label{AutoSize=true,Margin=new Padding(4,8,4,12),Text=bundled?"choose a checkpoint to download. your progress is backed up before use.":"choose a launcher backup ZIP or an extracted saves folder."};
             list.Controls.Add(hint,0,0);list.SetColumnSpan(hint,2);
             int count=0;
-            Action<string,Action> add=(name,action)=>{
+            Func<string,Button> addButton=name=>{
                 var button=Btn(name);button.Dock=DockStyle.Fill;
                 int row=count/2+1;if(count%2==0)list.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-                list.Controls.Add(button,count%2,row);count++;button.Click+=delegate{
+                list.Controls.Add(button,count%2,row);count++;return button;
+            };
+            Action<string,Action> add=(name,action)=>{
+                addButton(name).Click+=delegate{
                     try{action();}catch(Exception ex){MessageBox.Show(page,ex.Message,page.Text);}
                 };
             };
@@ -162,12 +165,22 @@ sealed partial class Launcher {
                 MessageBox.Show(this,backup==null?"saves are ready for your next launch":"saves are ready. your previous saves are in:\n"+backup,"saves");
             };
             if(bundled){
-                string dir=Path.Combine(root,"saves");
-                foreach(string file in Directory.Exists(dir)?Directory.GetFiles(dir,"*.zip").OrderBy(f=>f).ToArray():new string[0]){
-                    string name=Regex.Replace(Path.GetFileNameWithoutExtension(file),@"^%(\d+)","$1%").TrimEnd('!');
-                    add(name,()=>use(name,()=>SaveImport.InstallArchive(file,title,Storage.AnyRuntime)));
+                bool installing=false;
+                page.FormClosing+=delegate(object sender,FormClosingEventArgs e){if(installing)e.Cancel=true;};
+                foreach(var checkpoint in DebugCheckpoint.Catalog()){
+                    string name=Regex.Replace(Path.GetFileNameWithoutExtension(checkpoint.FileName),@"^%(\d+)","$1%").TrimEnd('!');
+                    addButton(name).Click+=async delegate{
+                        if(installing || MessageBox.Show(page,"Use "+name+"? Your current saves will be backed up first.","use checkpoint",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+                        installing=true;list.Enabled=false;hint.Text="getting "+name+"…";
+                        try{
+                            await Task.Run(()=>checkpoint.Install(root,title,Storage.AnyRuntime));
+                        }catch(Exception ex){
+                            hint.Text="could not load checkpoint. choose one to retry.";
+                            MessageBox.Show(page,ex.Message,"debug saves");return;
+                        }finally{installing=false;list.Enabled=true;}
+                        page.Close();status.Text=name+" is ready for your next launch";
+                    };
                 }
-                if(count==0)hint.Text="no bundled saves found. extract the saves folder beside the launcher.";
             }else{
                 add("choose backup zip",()=>{using(var pick=new OpenFileDialog{Filter="launcher save backup (*.zip)|*.zip"})
                     if(pick.ShowDialog(page)==DialogResult.OK)use(Path.GetFileName(pick.FileName),()=>SaveImport.RestoreZip(pick.FileName,title,Storage.AnyRuntime));});

@@ -97,10 +97,13 @@ static class PictureSettings {
                 initial[key]=value;pages[key]=page;cells[key]=cell;
             }
             if(cells.Count==0)throw new IOException("launch this title once with a runtime that supports the F10 settings menu.");
+            Action updateArtwork=()=>{if(tabs.SelectedTab!=null)form.SelectArtwork("game settings/"+tabs.SelectedTab.Text);};
+            tabs.SelectedIndexChanged+=delegate{updateArtwork();};
+            updateArtwork();
             var hint=new Label{Text="saved values apply on the next game launch. use F10 for live changes.\nlaunch overrides take priority. choose “game setting” under resolution to use the saved size.",Dock=DockStyle.Top,Height=48};
             var bar=new FlowLayoutPanel{Dock=DockStyle.Bottom,AutoSize=true};
-            var save=new Button{Text="save",FlatStyle=FlatStyle.Flat};
-            var cancel=new Button{Text="cancel",FlatStyle=FlatStyle.Flat,DialogResult=DialogResult.Cancel};
+            var save=new LauncherButton{Text="save",FlatStyle=FlatStyle.Flat};
+            var cancel=new LauncherButton{Text="cancel",FlatStyle=FlatStyle.Flat,DialogResult=DialogResult.Cancel};
             save.Click+=delegate{try{
                 foreach(var grid in grids.Values)grid.EndEdit();
                 var changes=cells.Where(p=>initial[p.Key]!=(string)p.Value.Value).ToDictionary(p=>p.Key,p=>(string)p.Value.Value);

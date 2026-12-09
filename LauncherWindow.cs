@@ -4,6 +4,8 @@ using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 class LauncherWindow : Form {
+    static readonly System.Drawing.Icon Badge=new System.Drawing.Icon(typeof(LauncherWindow),"larp.ico");
+    public LauncherWindow(){Icon=Badge;}
     readonly ToolTip help=new ToolTip{InitialDelay=450,ReshowDelay=100,AutoPopDelay=16000,ShowAlways=true};
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd,int attribute,ref int value,int size);
     protected override void OnHandleCreated(EventArgs e){
@@ -14,14 +16,52 @@ class LauncherWindow : Form {
             DwmSetWindowAttribute(Handle,35,ref black,4);
         }
     }
+    // Present the parent and its transparent child windows as one composed frame.
+    protected override CreateParams CreateParams {
+        get {
+            var cp=base.CreateParams;
+            if(TopLevel)cp.ExStyle|=0x02000000; // WS_EX_COMPOSITED
+            return cp;
+        }
+    }
+    protected void ChangeView(Action change){
+        SuspendLayout();
+        try{change();}
+        finally{ResumeLayout(true);Invalidate(true);}
+    }
+    System.Drawing.Bitmap menuBackground;
+    System.Drawing.Bitmap artworkSource;
+    int loadedArtwork;
+    string artworkScreen;
+    internal void SelectArtwork(string screen){
+        artworkScreen=screen;
+        FitArtwork();
+    }
+    void FitArtwork(){
+        int number=MenuArtwork.Number(artworkScreen ?? Text);
+        if(!IsHandleCreated || IsDisposed || Disposing || ClientSize.Width<=0 || ClientSize.Height<=0 ||
+            (menuBackground!=null && menuBackground.Size==ClientSize && number==loadedArtwork))return;
+        var previous=menuBackground;
+        if(number!=loadedArtwork){
+            var next=MenuArtwork.Load(number);
+            if(artworkSource!=null)artworkSource.Dispose();
+            artworkSource=next;
+            loadedArtwork=number;
+        }
+        menuBackground=MenuArtwork.Render(artworkSource,ClientSize);
+        BackgroundImageLayout=ImageLayout.None;BackgroundImage=menuBackground;
+        if(previous!=null)previous.Dispose();
+    }
+    protected override void OnResize(EventArgs e){base.OnResize(e);FitArtwork();}
     protected override void OnLoad(EventArgs e){
+        DoubleBuffered=true;FitArtwork();
         base.OnLoad(e);Watch(this);
         if(TopLevel && MinimumSize.IsEmpty){
             var area=Screen.FromControl(this).WorkingArea;
             MinimumSize=new System.Drawing.Size(Math.Min(Width,area.Width),Math.Min(Height,area.Height));
         }
     }
-    protected override void Dispose(bool disposing){if(disposing&&help!=null)help.Dispose();base.Dispose(disposing);}
+    protected override void Dispose(bool disposing){if(disposing){if(help!=null)help.Dispose();if(artworkSource!=null){artworkSource.Dispose();artworkSource=null;}if(menuBackground!=null){BackgroundImage=null;menuBackground.Dispose();menuBackground=null;}}base.Dispose(disposing);}
     static readonly Dictionary<string,string> Tips=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase){
         {"play","Start the selected runtime using your launcher settings."},
         {"guided setup","Choose your game folder and review the runtime before downloading it."},
@@ -34,7 +74,7 @@ class LauncherWindow : Form {
         {"game settings","Edit the title’s saved settings for the next launch."},
         {"share crash logs","Create a ZIP on your PC for review. You decide whether to share it."},
         {"last crash","Open the latest available crash report."},{"crash details","Read the recorded failure and any available recovery options."},
-        {"debug saves","Choose a bundled debugging save to import."},{"import saves","Choose a save to import into this title."},
+        {"debug saves","Download and use one debug checkpoint."},{"import saves","Choose a save to import into this title."},
         {"nvidia setup guide","Open instructions for the optional driver profile."},
         {"automatically update runtime","Check for a newer compatible runtime and select the latest installed version."},
         {"check releases","Fetch the available releases for this source and GPU channel."},
@@ -97,8 +137,16 @@ class LauncherWindow : Form {
             };
             label.SizeChanged+=delegate{fit();};label.TextChanged+=delegate{fit();};fit();
         }
-        var surface=System.Drawing.Color.FromArgb(23,24,26);
-        var edge=System.Drawing.Color.FromArgb(55,56,59);
+        var surface=LauncherStyle.Surface;
+        if(c is Form)c.BackColor=LauncherStyle.Canvas;
+        if(c is Panel){
+            if(c is TabPage)((TabPage)c).UseVisualStyleBackColor=false;
+            c.BackColor=System.Drawing.Color.Transparent;
+        }
+        if(c is CheckBox || c is RadioButton)c.ForeColor=LauncherStyle.Text;
+        if(label!=null && (label.ForeColor==System.Drawing.Color.Silver || label.ForeColor==System.Drawing.Color.Gainsboro))
+            label.ForeColor=LauncherStyle.Muted;
+        var edge=LauncherStyle.Edge;
         var button=c as Button;
         if(button!=null && !(button is PresetTile)){
             if(button.Parent is FlowLayoutPanel && button.Image==null){
@@ -106,35 +154,59 @@ class LauncherWindow : Form {
                 button.MinimumSize=new System.Drawing.Size(0,button.PreferredSize.Height);
             }
             button.FlatStyle=FlatStyle.Flat;
-            if(button.Text!="play"){
-                if(button.BackColor!=System.Drawing.Color.Black)button.BackColor=surface;
-                button.ForeColor=System.Drawing.Color.WhiteSmoke;
-                button.FlatAppearance.BorderColor=edge;button.FlatAppearance.BorderSize=1;
-                button.FlatAppearance.MouseOverBackColor=System.Drawing.Color.FromArgb(42,43,46);
+            if(button.Name=="primaryLaunch"){
+                button.BackColor=LauncherStyle.Field;
+                button.ForeColor=LauncherStyle.Text;
+                button.FlatAppearance.BorderColor=LauncherStyle.Accent;
+                button.FlatAppearance.BorderSize=0;
+                button.FlatAppearance.MouseOverBackColor=LauncherStyle.Hover;
+                button.FlatAppearance.MouseDownBackColor=LauncherStyle.Canvas;
+            }else{
+                button.BackColor=LauncherStyle.Field;
+                button.ForeColor=LauncherStyle.Text;
+                if(button.FlatAppearance.BorderColor!=LauncherStyle.Accent)button.FlatAppearance.BorderColor=edge;
+                button.FlatAppearance.BorderSize=0;
+                button.FlatAppearance.MouseOverBackColor=LauncherStyle.Hover;
             }
         }
-        if(c is TextBox || c is ComboBox){c.BackColor=surface;c.ForeColor=System.Drawing.Color.WhiteSmoke;}
-        if(c is TabPage){c.BackColor=System.Drawing.Color.Black;c.ForeColor=System.Drawing.Color.WhiteSmoke;}
+        if(c is TextBoxBase || c is ComboBox || c is NumericUpDown || c is ListView){c.BackColor=LauncherStyle.Field;c.ForeColor=LauncherStyle.Text;}
+        if(c is TabPage)c.ForeColor=LauncherStyle.Text;
         var tabs=c as TabControl;
         if(tabs!=null){
             tabs.DrawMode=TabDrawMode.OwnerDrawFixed;tabs.ItemSize=new System.Drawing.Size(84,28);tabs.SizeMode=TabSizeMode.Fixed;
             tabs.DrawItem+=delegate(object sender,DrawItemEventArgs e){
                 bool active=e.Index==tabs.SelectedIndex;
-                using(var brush=new System.Drawing.SolidBrush(active?surface:System.Drawing.Color.Black))e.Graphics.FillRectangle(brush,e.Bounds);
+                using(var brush=new System.Drawing.SolidBrush(active?surface:LauncherStyle.Canvas))e.Graphics.FillRectangle(brush,e.Bounds);
                 TextRenderer.DrawText(e.Graphics,tabs.TabPages[e.Index].Text,tabs.Font,e.Bounds,active?System.Drawing.Color.White:System.Drawing.Color.Silver,TextFormatFlags.VerticalCenter|TextFormatFlags.HorizontalCenter);
-                if(active)e.Graphics.DrawLine(System.Drawing.Pens.Silver,e.Bounds.Left+8,e.Bounds.Bottom-2,e.Bounds.Right-8,e.Bounds.Bottom-2);
+                if(active)using(var pen=new System.Drawing.Pen(LauncherStyle.Accent,2))e.Graphics.DrawLine(pen,e.Bounds.Left+8,e.Bounds.Bottom-2,e.Bounds.Right-8,e.Bounds.Bottom-2);
             };
         }
         var grid=c as DataGridView;
         if(grid!=null){
+            grid.CellPainting+=delegate(object sender,DataGridViewCellPaintingEventArgs e){
+                if(e.RowIndex<0 || e.ColumnIndex<0 || !(grid[e.ColumnIndex,e.RowIndex] is DataGridViewComboBoxCell))return;
+                if(grid.IsCurrentCellInEditMode && grid.CurrentCellAddress==new System.Drawing.Point(e.ColumnIndex,e.RowIndex))return;
+                e.PaintBackground(e.ClipBounds,true);
+                bool selected=(e.State & DataGridViewElementStates.Selected)!=0;
+                var bounds=e.CellBounds;
+                var textBounds=new System.Drawing.Rectangle(bounds.X+7,bounds.Y,Math.Max(1,bounds.Width-28),bounds.Height);
+                var ink=selected?e.CellStyle.SelectionForeColor:e.CellStyle.ForeColor;
+                TextRenderer.DrawText(e.Graphics,Convert.ToString(e.FormattedValue),e.CellStyle.Font,textBounds,ink,
+                    TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix|TextFormatFlags.EndEllipsis|TextFormatFlags.SingleLine);
+                int x=bounds.Right-13,y=bounds.Top+bounds.Height/2;
+                using(var pen=new System.Drawing.Pen(ink,1.5f))e.Graphics.DrawLines(pen,new[]{new System.Drawing.Point(x-3,y-2),new System.Drawing.Point(x,y+1),new System.Drawing.Point(x+3,y-2)});
+                e.Paint(e.ClipBounds,DataGridViewPaintParts.Border|DataGridViewPaintParts.Focus|DataGridViewPaintParts.ErrorIcon);
+                e.Handled=true;
+            };
             grid.DefaultCellStyle.WrapMode=DataGridViewTriState.True;
             grid.AutoSizeRowsMode=DataGridViewAutoSizeRowsMode.AllCellsExceptHeaders;
             grid.ColumnHeadersHeightSizeMode=DataGridViewColumnHeadersHeightSizeMode.AutoSize;
-            grid.EnableHeadersVisualStyles=false;grid.BorderStyle=BorderStyle.None;grid.BackgroundColor=System.Drawing.Color.Black;grid.GridColor=edge;
+            grid.EnableHeadersVisualStyles=false;grid.BorderStyle=BorderStyle.None;grid.BackgroundColor=LauncherStyle.Canvas;grid.GridColor=edge;
             grid.ColumnHeadersDefaultCellStyle.BackColor=surface;grid.ColumnHeadersDefaultCellStyle.ForeColor=System.Drawing.Color.Gainsboro;
             grid.ColumnHeadersBorderStyle=DataGridViewHeaderBorderStyle.Single;
-            grid.DefaultCellStyle.SelectionBackColor=System.Drawing.Color.FromArgb(66,69,73);grid.DefaultCellStyle.SelectionForeColor=System.Drawing.Color.White;
-            grid.AlternatingRowsDefaultCellStyle.BackColor=System.Drawing.Color.FromArgb(23,24,26);
+            grid.DefaultCellStyle.BackColor=LauncherStyle.Field;grid.DefaultCellStyle.ForeColor=LauncherStyle.Text;
+            grid.DefaultCellStyle.SelectionBackColor=LauncherStyle.Accent;grid.DefaultCellStyle.SelectionForeColor=LauncherStyle.Ink;
+            grid.AlternatingRowsDefaultCellStyle.BackColor=surface;
         }
     }    protected void ApplyHelp(Control c){
         string key=c.Text??"",tip=null;

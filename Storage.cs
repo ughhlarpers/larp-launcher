@@ -67,9 +67,9 @@ static class Storage {
             list.SizeChanged+=delegate{list.Columns[2].Width=Math.Max(100,list.ClientSize.Width-list.Columns[0].Width-list.Columns[1].Width-4);};
             foreach(ListViewItem item in list.Items)item.ToolTipText=item.SubItems[2].Text;
             var footer=new FlowLayoutPanel {Dock=DockStyle.Bottom,AutoSize=true};
-            var reset=new Button{Text="clear + warm up",AutoSize=true,Enabled=false};
-            var clear=new Button{Text="clear caches",AutoSize=true,Enabled=false};
-            var open=new Button{Text="open folder",AutoSize=true};
+            var reset=new LauncherButton{Text="clear + warm up",AutoSize=true,Enabled=false};
+            var clear=new LauncherButton{Text="clear caches",AutoSize=true,Enabled=false};
+            var open=new LauncherButton{Text="open folder",AutoSize=true};
             foreach(var b in new[]{open,clear,reset}){b.FlatStyle=FlatStyle.Flat;footer.Controls.Add(b);}
             var msg=new Label{Text="measuring file sizes…",Dock=DockStyle.Bottom,Height=42};form.Controls.Add(list);form.Controls.Add(msg);form.Controls.Add(footer);
             open.Click+=delegate{if(list.SelectedItems.Count>0){string dir=list.SelectedItems[0].SubItems[2].Text;if(Directory.Exists(dir))Process.Start("explorer.exe","\""+dir+"\"");}};

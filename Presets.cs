@@ -8,23 +8,27 @@ using System.Windows.Forms;
 using System.Web.Script.Serialization;
 
 public sealed class LaunchPreset {
-    public string Name, Resolution, Display, Console, Input, Build;
+    public string Name, Resolution, Display, Console, Input, Build, Mod;
 }
 
-sealed class PresetTile : Button {
+public sealed class RecentLaunch {
+    public string Build;
+    public LaunchPreset Preset;
+}
+sealed class PresetTile : LauncherButton {
     protected override void OnPaint(PaintEventArgs e){
-        Color bg=ClientRectangle.Contains(PointToClient(Cursor.Position))?Color.FromArgb(45,45,45):BackColor;
-        e.Graphics.Clear(bg);
-        using(var pen=new Pen(Color.FromArgb(54,56,59)))e.Graphics.DrawRectangle(pen,0,0,Width-1,Height-1);
+        if(Width<5 || Height<5)return;
+        PaintButtonSurface(e.Graphics);
         string[] lines=Text.Split(new[]{Environment.NewLine},StringSplitOptions.None);
         var fmt=TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis|TextFormatFlags.SingleLine|TextFormatFlags.NoPrefix;
-        int row=(ClientSize.Height-8)/3;
-        TextRenderer.DrawText(e.Graphics,lines[0],Font,new Rectangle(10,4,Width-20,row),ForeColor,fmt);
-        using(var small=LauncherStyle.Font(Font.Size*0.86f)){
+        int inset=Font.Height;
+        int row=(ClientSize.Height-2*inset)/3;
+        TextRenderer.DrawText(e.Graphics,lines[0],Font,new Rectangle(inset,inset,Width-2*inset,row),ForeColor,fmt);
+        using(var small=LauncherStyle.Font(Font.Size*0.96f)){
             for(int i=1;i<lines.Length && i<3;i++)
-                TextRenderer.DrawText(e.Graphics,lines[i],small,new Rectangle(10,4+i*row,Width-20,row),i==1?Color.Gainsboro:Color.Silver,fmt);
+                TextRenderer.DrawText(e.Graphics,lines[i],small,new Rectangle(inset,inset+i*row,Width-2*inset,row),i==1?LauncherStyle.Text:LauncherStyle.Muted,fmt);
         }
-        if(Focused && ShowFocusCues)ControlPaint.DrawFocusRectangle(e.Graphics,Rectangle.Inflate(ClientRectangle,-3,-3));
+
     }
 }
 sealed partial class Launcher {
@@ -50,9 +54,67 @@ sealed partial class Launcher {
         }catch(IOException){}catch(UnauthorizedAccessException){}
         return id;
     }
+    static readonly string[] modNames={"no mod","Menyoo",StoryMod.Kerosene.Name};
+    RecentLaunch lastPlay;
+    string RecentPath {get{return Path.Combine(Path.GetDirectoryName(profile),"last-play.json");}}
+    void LoadRecentPlay(){
+        try{
+            if(File.Exists(RecentPath)){
+                var saved=new JavaScriptSerializer().Deserialize<RecentLaunch>(File.ReadAllText(RecentPath));
+                if(saved!=null && Packages.IsVersion(saved.Build)){
+                    if(saved.Preset!=null)saved.Preset.Build=saved.Build;
+                    lastPlay=saved;
+                }
+            }
+        }catch(IOException){}catch(ArgumentException){}catch(InvalidOperationException){}
+    }
+    string PlayBuild {get{return lastPlay==null?version.Text:lastPlay.Build;}}
+    static string BuildMod(string root,string build){
+        var story=StoryMod.Selected(root,build);
+        return story!=null?story.Name:Menyoo.Enabled(root,build)?"Menyoo":"no mod";
+    }
+    void UpdatePlaySummary(){
+        string build=PlayBuild;
+        if(!Packages.IsVersion(build)){summary.Text="choose set up game to get started";return;}
+        var p=lastPlay==null?null:lastPlay.Preset;
+        string name=p==null?"play defaults":p.Name;
+        var values=p==null?new[]{resolution.Text,mode.Text,console.Text,input.Text}:new[]{p.Resolution,p.Display,p.Console,p.Input};
+        var settings=String.Join(" · ",values.Where(v=>!String.IsNullOrEmpty(v)).ToArray());
+        string mod=p!=null && !String.IsNullOrEmpty(p.Mod)?p.Mod:BuildMod(root,build);
+        summary.Text=BuildCaption(build)+" · "+mod;
+        Describe(summary,(String.IsNullOrEmpty(name)?"preset":name)+" · "+summary.Text+Environment.NewLine+(settings.Length==0?"recommended defaults":settings));
+    }
+    void RememberPlay(string build,LaunchPreset preset,string mod){
+        var saved=new RecentLaunch{Build=build};
+        if(preset!=null)saved.Preset=new LaunchPreset{Build=build,Mod=mod,Name=preset.Name,Resolution=preset.Resolution,
+            Display=preset.Display,Console=preset.Console,Input=preset.Input};
+        lastPlay=saved;UpdatePlaySummary();
+        string tmp=RecentPath+"."+Guid.NewGuid().ToString("N")+".tmp";
+        Directory.CreateDirectory(Path.GetDirectoryName(tmp));
+        try{
+            File.WriteAllText(tmp,new JavaScriptSerializer().Serialize(saved));
+            if(File.Exists(RecentPath))File.Replace(tmp,RecentPath,null);else File.Move(tmp,RecentPath);
+        }finally{if(File.Exists(tmp))File.Delete(tmp);}
+    }
+    internal static void ApplyLaunchMod(string root,string build,ProcessStartInfo info,string choice){
+        if(String.IsNullOrEmpty(choice)){
+            var selected=StoryMod.Selected(root,build);
+            choice=selected!=null?selected.Name:Menyoo.Enabled(root,build)?"Menyoo":"no mod";
+        }
+        if(choice=="no mod")return;
+        if(choice=="Menyoo"){
+            if(Menyoo.Installed(root,build)==null)throw new IOException("install Menyoo for "+BuildCaption(build)+" under builds → installed first");
+            Menyoo.Apply(root,build,info);return;
+        }
+        var story=choice==StoryMod.Kerosene.Name?StoryMod.Kerosene:null;
+        if(story==null)throw new IOException("unknown preset mod. right-click the preset to choose another.");
+        if(story.Installed(root,build)=="")throw new IOException("install "+story.Name+" for "+BuildCaption(build)+" under builds → installed first");
+        story.Apply(root,build,info);
+    }
     string SlotLabel(int index, LaunchPreset preset) {
         var choices=new[]{preset.Resolution,preset.Console,preset.Display,preset.Input}.Where(v=>!String.IsNullOrWhiteSpace(v)).ToList();
         string build=String.IsNullOrEmpty(preset.Build)?"auto · "+BuildCaption(version.Text):BuildCaption(preset.Build);
+        if(!String.IsNullOrEmpty(preset.Mod))choices.Insert(0,preset.Mod);
         string title=String.IsNullOrWhiteSpace(preset.Name)?"preset "+(index+1):preset.Name.Trim();
         return title+Environment.NewLine+build+Environment.NewLine+(choices.Count==0?"recommended - default":String.Join(" · ",choices));
     }
@@ -66,9 +128,10 @@ sealed partial class Launcher {
         for(int i=0;i<slots.Length;i++){
             int slot=i;
             slots[i]=slots[i]??new LaunchPreset();
-            var button=new PresetTile{Text=SlotLabel(i,slots[i]),FlatStyle=FlatStyle.Flat,BackColor=Color.FromArgb(23,24,26),ForeColor=Color.WhiteSmoke,Cursor=Cursors.Hand,Margin=new Padding(4)};
+            if(slots[i].Mod==StoryMod.Swap.Name)slots[i].Mod="no mod";
+            var button=new PresetTile{Text=SlotLabel(i,slots[i]),FlatStyle=FlatStyle.Flat,BackColor=LauncherStyle.Surface,ForeColor=LauncherStyle.Text,Cursor=Cursors.Hand,Margin=new Padding(5)};
             button.FlatAppearance.BorderSize=0;
-            button.UseMnemonic=false;button.AutoSize=false;button.Size=new Size(182,72);button.AutoEllipsis=true;
+            button.UseMnemonic=false;button.AutoSize=false;button.Size=new Size(195,100);button.AutoEllipsis=true;
             parent.Controls.Add(button);
             version.SelectedIndexChanged+=delegate{if(String.IsNullOrEmpty(slots[slot].Build))button.Text=SlotLabel(slot,slots[slot]);};
             button.Click+=delegate {
@@ -126,7 +189,10 @@ sealed partial class Launcher {
             var build=List();build.Items.Add("follow launcher");
             foreach(var item in version.Items)build.Items.Add(item);
             if(!String.IsNullOrEmpty(initial.Build) && !build.Items.Contains(initial.Build))build.Items.Add(initial.Build);
-            build.SelectedIndex=0;SelectValue(build,initial.Build??version.Text);row("build for this preset",build);
+            build.SelectedIndex=0;SelectValue(build,initial.Build??"follow launcher");row("build for this preset",build);
+            var mod=List();mod.Items.Add("use build setting");mod.Items.AddRange(modNames);
+            mod.SelectedIndex=0;if(mod.Items.Contains(initial.Mod??""))mod.SelectedItem=initial.Mod;
+            row("mod for this preset",mod);
             Func<string,ComboBox,string,ComboBox> choice=(label,source,value)=>{
                 var box=List();box.Items.Add(Recommended);
                 foreach(string item in source.Items)if(item!="Game setting")box.Items.Add(item);
@@ -134,17 +200,17 @@ sealed partial class Launcher {
             };
             var res=choice("resolution",resolution,initial.Resolution);var display=choice("display",mode,initial.Display);
             var machine=choice("console",console,initial.Console);var controls=choice("controls",input,initial.Input);
-            var note=new Label{AutoSize=true,MaximumSize=new Size(435,0),Text="saving pins the chosen build to this preset. choose follow launcher to switch automatically."};
+            var note=new Label{AutoSize=true,MaximumSize=new Size(435,0),Text="install mods for your chosen build under builds → installed. saving this preset selects its mod for this slot only."};
             int line=grid.RowCount++;grid.Controls.Add(note,0,line);grid.SetColumnSpan(note,2);
             var bar=new FlowLayoutPanel{AutoSize=true,WrapContents=false};
             line=grid.RowCount++;grid.Controls.Add(bar,0,line);grid.SetColumnSpan(bar,2);
             var reset=Btn("reset");var save=Btn("save");var start=Btn("save & launch");var cancel=Btn("cancel");
             start.UseMnemonic=false;bar.Controls.AddRange(new Control[]{reset,save,start,cancel});cancel.DialogResult=DialogResult.Cancel;dialog.CancelButton=cancel;cancel.Click+=delegate{dialog.Close();};
-            reset.Click+=delegate{name.Clear();foreach(var box in new[]{build,res,display,machine,controls})box.SelectedIndex=0;};
+            reset.Click+=delegate{name.Clear();foreach(var box in new[]{build,mod,res,display,machine,controls})box.SelectedIndex=0;};
             Func<ComboBox,string> selected=box=>box.SelectedIndex==0?null:box.Text;
             Action<bool> finish=launch=>{
                 try{
-                    StoreSlot(slot,new LaunchPreset{Name=name.Text.Trim(),Build=selected(build),Resolution=selected(res),Display=selected(display),Console=selected(machine),Input=selected(controls)});
+                    StoreSlot(slot,new LaunchPreset{Name=name.Text.Trim(),Build=selected(build),Mod=mod.SelectedIndex==0?null:(string)mod.SelectedItem,Resolution=selected(res),Display=selected(display),Console=selected(machine),Input=selected(controls)});
                     button.Text=SlotLabel(slot,slots[slot]);dialog.DialogResult=launch?DialogResult.Yes:DialogResult.OK;dialog.Close();
                 }catch(Exception ex){note.Text=ex.Message;}
             };

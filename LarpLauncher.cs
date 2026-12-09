@@ -199,9 +199,11 @@ sealed partial class Launcher : LauncherWindow {
     readonly TableLayoutPanel settingsMore=new TableLayoutPanel();
     readonly Panel settingsHost=new Panel(),buildsHost=new Panel();
     readonly TableLayoutPanel importPage=new TableLayoutPanel();
-    Action<bool> buildSection;
+    readonly TableLayoutPanel installedPage=new TableLayoutPanel(), savesPage=new TableLayoutPanel();
+    Action<int> buildSection;
+    const int InstalledPage=0, DownloadPage=1, ImportPage=2;
     TableLayoutPanel grid;
-    readonly Panel home = new Panel(), pages = new Panel();
+    readonly Panel home = new Panel{BackColor=Color.Transparent}, pages = new Panel{BackColor=Color.Transparent};
     readonly Label summary = new Label();
     readonly Button settingsTab = Btn("settings"), updatesTab = Btn("updates");
     readonly Button zipImport=Btn("import zip"), gitImport=Btn("import url");
@@ -215,7 +217,7 @@ sealed partial class Launcher : LauncherWindow {
     readonly Button check = Btn("check releases"), install = Btn("Install"), play = Btn("Play game"), notes = Btn("Release notes");
     bool busy;
     const string LauncherReleasePage="https://github.com/ughhlarpers/larp-launcher/releases/latest";
-    static readonly Version LauncherVersion=new Version(0,5,6);
+    static readonly Version LauncherVersion=new Version(0,6,0);
     readonly Button updateNotice=Btn("launcher update available · view release");
     Version availableLauncher;
     DateTime checkLauncherAfter=DateTime.MinValue;
@@ -367,15 +369,9 @@ sealed partial class Launcher : LauncherWindow {
     }
     readonly HashSet<int> closingGames=new HashSet<int>();
     static ComboBox List() {
-        var box = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill, FlatStyle = FlatStyle.Flat,
+        var box = new LauncherDropdown { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill, FlatStyle = FlatStyle.Flat,
             DrawMode = DrawMode.OwnerDrawFixed, BackColor = Color.FromArgb(28,28,28), ForeColor = Color.White };
-        box.DrawItem += delegate(object sender, DrawItemEventArgs e) {
-            bool selected = (e.State & DrawItemState.Selected) != 0;
-            using(var fill = new SolidBrush(selected ? Color.FromArgb(54,54,54) : box.BackColor)) e.Graphics.FillRectangle(fill,e.Bounds);
-            if(e.Index >= 0) TextRenderer.DrawText(e.Graphics,Packages.Display(box.Items[e.Index].ToString()).ToLowerInvariant(),e.Font,e.Bounds,Color.White,
-                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
-            e.DrawFocusRectangle();
-        };
+        box.DisplayLabel=item=>Packages.Display(item.ToString()).ToLowerInvariant();
         box.DropDown+=delegate{
             int width=box.Width;
             foreach(object item in box.Items)width=Math.Max(width,TextRenderer.MeasureText(Packages.Display(item.ToString()),box.Font).Width+36);
@@ -384,34 +380,52 @@ sealed partial class Launcher : LauncherWindow {
         return box;
     }
     static Button Btn(string title) {
-        var b = new Button { Text = title.ToLowerInvariant(), AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+        var b = new LauncherButton { Text = title.ToLowerInvariant(), AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
             BackColor = Color.FromArgb(27,27,27), ForeColor = Color.WhiteSmoke, FlatStyle = FlatStyle.Flat,
             Cursor = Cursors.Hand, Padding = new Padding(10,3,10,3), UseMnemonic=false, UseVisualStyleBackColor = false };
         b.FlatAppearance.BorderSize = 0; return b;
     }
+    Control activePage;
     void Page(Control page) {
+        ChangeView(delegate{
+        activePage=page;
+        SelectArtwork(page.Tag as string ?? "home");
         home.Visible = page == home; settingsHost.Visible = page == settingsHost; buildsHost.Visible = page == buildsHost;
         page.BringToFront();
         settingsTab.Text = page == settingsHost ? "← back" : "settings";
         updatesTab.Text = page == buildsHost ? "← back" : "builds";
         status.Text = "";
-        summary.Text = version.SelectedIndex<0?(HasPackage()?"existing package · series x":"choose set up game to get started"):((version.Text.StartsWith("import-")?Packages.Display(version.Text):"v"+version.Text)+"  ·  "+resolution.Text.Replace("x"," × ")+"  ·  "+mode.Text).ToLowerInvariant();
+        UpdatePlaySummary();
         AcceptButton = page == home ? play : null;
+        });
     }
-    Action<bool> Sections(Panel host,Control first,Control second,string left,string right){
+    Action<int> Sections(Panel host,Control[] content,string[] titles){
         host.Dock=DockStyle.Fill;pages.Controls.Add(host);
         var frame=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=2,Margin=Padding.Empty};
-        frame.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));frame.RowStyles.Add(new RowStyle(SizeType.AutoSize));frame.RowStyles.Add(new RowStyle(SizeType.Percent,100));
-        var body=new Panel{Dock=DockStyle.Fill,Margin=Padding.Empty};body.Controls.Add(first);body.Controls.Add(second);
-        host.Controls.Add(frame);frame.Controls.Add(body,0,1);
-        var bar=new FlowLayoutPanel{Dock=DockStyle.Top,AutoSize=true,WrapContents=false};
-        var a=Btn(left);var b=Btn(right);bar.Controls.Add(a);bar.Controls.Add(b);frame.Controls.Add(bar,0,0);
-        Action<bool> show=next=>{
-            first.Visible=!next;second.Visible=next;status.Text="";
-            a.FlatAppearance.BorderColor=next?Color.DimGray:Color.WhiteSmoke;
-            b.FlatAppearance.BorderColor=next?Color.WhiteSmoke:Color.DimGray;
-        };
-        a.Click+=delegate{show(false);};b.Click+=delegate{show(true);};show(false);return show;
+        frame.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+        frame.RowStyles.Add(new RowStyle(SizeType.AutoSize));frame.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+        var body=new Panel{Dock=DockStyle.Fill,Margin=Padding.Empty};
+        body.Controls.AddRange(content);
+        var bar=new FlowLayoutPanel{Dock=DockStyle.Top,AutoSize=true,WrapContents=true};
+        var buttons=titles.Select(Btn).ToArray();bar.Controls.AddRange(buttons);
+        frame.Controls.Add(bar,0,0);frame.Controls.Add(body,0,1);host.Controls.Add(frame);
+        Action<int> show=index=>ChangeView(delegate{
+            host.Tag=titles[index];
+            if(activePage==host)SelectArtwork(titles[index]);
+            for(int i=0;i<content.Length;i++){
+                content[i].Visible=i==index;
+                buttons[i].FlatAppearance.BorderColor=i==index?LauncherStyle.Accent:LauncherStyle.Edge;
+            }
+            status.Text="";
+        });
+        for(int i=0;i<buttons.Length;i++){
+            int index=i;
+            buttons[i].Click+=async delegate{
+                show(index);
+                if(host==buildsHost && index==DownloadPage && !busy && releases.Items.Count==0)await CheckReleases("");
+            };
+        }
+        show(0);return show;
     }
     void Actions(string label,params Button[] buttons){
         var actions=new FlowLayoutPanel{AutoSize=true,Dock=DockStyle.Fill,WrapContents=true,Margin=Padding.Empty};
@@ -458,6 +472,7 @@ sealed partial class Launcher : LauncherWindow {
     }
     readonly CheckBox latestInstalled=new CheckBox {Text="automatically update runtime",AutoSize=true,Checked=true};
     readonly CheckBox privateCache=new CheckBox{Text="separate cache for this build",AutoSize=true};
+    readonly CheckBox titleDetails=new CheckBox{Text="show runtime details in game title",AutoSize=true};
     readonly HashSet<string> separateCaches=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     string CacheFor(string build){
         if(Packages.IsVersion(build) && separateCaches.Contains(build))
@@ -511,7 +526,7 @@ sealed partial class Launcher : LauncherWindow {
             // A legacy executable-only update needs an installed graphics base.
             installing=busy=true;EnabledState();status.Text="updating runtime to "+release.tag_name+"…";
             await Task.Run(()=>InstallBuild(release));
-            Versions(target);SelectLatestInstalled();SaveProfile();Page(home);status.Text="updated runtime · play uses "+version.Text;
+            Versions(target);SelectLatestInstalled();SaveProfile();status.Text="updated runtime · available in builds";
         } catch(Exception ex){if(!IsDisposed)status.Text="automatic update: "+ex.Message;}
         finally{if(installing && !IsDisposed){busy=false;EnabledState();}}
     }
@@ -540,43 +555,52 @@ sealed partial class Launcher : LauncherWindow {
         removeSource.Visible=provider.SelectedIndex>=4;
     }
     public Launcher() {
-        Text="larp"; ShowIcon=false; Font=LauncherStyle.Font(10); BackColor=Color.Black; ForeColor=Color.WhiteSmoke;
+        Text="larp"; Font=LauncherStyle.Font(10); BackColor=Color.Black; ForeColor=Color.WhiteSmoke;
         AutoScaleMode=AutoScaleMode.Dpi; ClientSize=new Size(740,650); MinimumSize=new Size(690,630); StartPosition=FormStartPosition.CenterScreen;
         var layout=new TableLayoutPanel {Dock=DockStyle.Fill,ColumnCount=1,RowCount=4,Padding=new Padding(24,12,24,12)};
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100)); layout.RowStyles.Add(new RowStyle(SizeType.Percent,100));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize)); layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         Controls.Add(layout); pages.Dock=DockStyle.Fill; layout.Controls.Add(pages,0,0);
-        foreach(var panel in new[]{settings,settingsMore,updates,importPage}) {
+        foreach(var panel in new[]{settings,settingsMore,savesPage,installedPage,updates,importPage}) {
             panel.Dock=DockStyle.Fill; panel.Padding=new Padding(0,8,0,0); panel.ColumnCount=3; panel.AutoScroll=false;
             panel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize)); panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             panel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         }
-        Sections(settingsHost,settings,settingsMore,"launch","tools");
-        buildSection=Sections(buildsHost,updates,importPage,"download a build","import & sources");
+        Sections(settingsHost,new Control[]{settings,savesPage,settingsMore},new[]{"launch","saves","tools"});
+        buildSection=Sections(buildsHost,new Control[]{installedPage,updates,importPage},new[]{"installed","download a build","import & sources"});
+        LoadRecentPlay();
         home.Dock=DockStyle.Fill; pages.Controls.Add(home);
-        var hero=new TableLayoutPanel {AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,ColumnCount=1,RowCount=3};
-        var mast=new TableLayoutPanel{ColumnCount=2,RowCount=2,AutoSize=true,Dock=DockStyle.Fill,Padding=new Padding(18,18,18,18),Margin=new Padding(4,0,4,16),BackColor=Color.FromArgb(17,18,20)};
+        var hero=new TableLayoutPanel {BackColor=Color.Transparent,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,ColumnCount=1,RowCount=3};
+        var mast=new TableLayoutPanel{ColumnCount=2,RowCount=2,AutoSize=true,Dock=DockStyle.Fill,Padding=new Padding(0),Margin=new Padding(5,0,5,20),BackColor=LauncherStyle.Surface};
         mast.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));mast.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        var wordmark=new Label {Text="larp",Font=LauncherStyle.Font(42),AutoSize=true,Anchor=AnchorStyles.Left,Margin=new Padding(0)};
-        summary.AutoSize=true; summary.MaximumSize=new Size(308,0); summary.Anchor=AnchorStyles.Left; summary.ForeColor=Color.Silver; summary.Margin=new Padding(4,0,6,4);
-        LauncherStyle.Icon(play,"play_arrow",false);LauncherStyle.Icon(settingsTab,"settings",true);LauncherStyle.Icon(storage,"storage",true);LauncherStyle.Icon(updatesTab,"update",true);
-        play.Text="play"; play.BackColor=Color.WhiteSmoke; play.ForeColor=Color.Black; play.AutoSize=false; play.Size=new Size(152,38);
+        var wordmark=new PictureBox {AccessibleName="larp launcher",Size=new Size(76,76),SizeMode=PictureBoxSizeMode.Zoom,Anchor=AnchorStyles.Left,Margin=new Padding(0)};
+        using(var stream=typeof(Launcher).Assembly.GetManifestResourceStream("larp-badge.png"))
+        using(var badge=new Bitmap(stream))wordmark.Image=new Bitmap(badge);
+        wordmark.Disposed+=delegate{wordmark.Image.Dispose();};
+        summary.AutoSize=true; summary.MaximumSize=new Size(308,0); summary.Anchor=AnchorStyles.Left; summary.ForeColor=Color.Silver; summary.Margin=new Padding(0,8,6,0);
+        LauncherStyle.Icon(play,"play_arrow",true,LauncherStyle.Accent);LauncherStyle.Icon(settingsTab,"settings",true);LauncherStyle.Icon(storage,"storage",true);LauncherStyle.Icon(updatesTab,"update",true);
+        play.Name="primaryLaunch"; play.Text="play"; play.BackColor=LauncherStyle.Accent; play.ForeColor=LauncherStyle.Ink; play.AutoSize=false; play.Size=new Size(160,40);
         play.FlatAppearance.MouseOverBackColor=Color.Gainsboro; play.Anchor=AnchorStyles.None;
-        mast.Controls.Add(wordmark,0,0); mast.Controls.Add(summary,0,1); var launchButtons=new FlowLayoutPanel {AutoSize=true,Anchor=AnchorStyles.None,WrapContents=false};
+        var brand=new FlowLayoutPanel{AutoSize=true,FlowDirection=FlowDirection.TopDown,WrapContents=false,Anchor=AnchorStyles.Left,Margin=Padding.Empty};
+        brand.Controls.Add(wordmark);mast.Controls.Add(brand,0,0);mast.SetRowSpan(brand,3); var launchButtons=new FlowLayoutPanel {AutoSize=true,Anchor=AnchorStyles.None,WrapContents=false};
+        launchButtons.Margin=Padding.Empty;play.Margin=Padding.Empty;setup.Margin=new Padding(0,8,0,0);
         launchButtons.Controls.Add(play);
-        setup.Anchor=AnchorStyles.None;setup.AutoSize=false;setup.Size=new Size(152,34);
+        setup.Anchor=AnchorStyles.None;setup.AutoSize=false;setup.Size=new Size(160,40);
         LauncherStyle.Icon(setup,"check",true,Color.FromArgb(88,211,135));readyCheck=setup.Image;setup.Image=null;
         game.TextChanged+=delegate{RefreshSetupStatus();};version.SelectedIndexChanged+=delegate{RefreshSetupStatus();};
         setup.Click+=delegate { if(!busy)ShowGuidedSetup(); };
         if(HasPackage()){launchButtons.Controls.Add(packagePlay);packagePlay.Click+=delegate {LaunchPackage();};}
-        mast.Controls.Add(launchButtons,1,0);mast.Controls.Add(setup,1,1);hero.Controls.Add(mast,0,0);home.Controls.Add(hero);
+        mast.Controls.Add(launchButtons,1,0);summary.TextAlign=ContentAlignment.MiddleCenter;summary.Anchor=AnchorStyles.None;
+        summary.MaximumSize=Size.Empty;summary.AutoSize=false;summary.AutoEllipsis=true;
+        summary.Size=new Size(225,summary.Font.Height+5);summary.Margin=new Padding(0,4,0,3);
+        mast.Controls.Add(summary,1,1);mast.Controls.Add(setup,1,2);hero.Controls.Add(mast,0,0);home.Controls.Add(hero);
         var presets=new FlowLayoutPanel {AutoSize=true,WrapContents=false,Anchor=AnchorStyles.None,Margin=new Padding(0,0,0,0)};
         AddPresetButtons(presets);
-        hero.RowCount=6;hero.Controls.Add(presets,0,1);hero.Controls.Add(new Label {Text="click to play · right-click a preset to choose its build",Font=LauncherStyle.Font(9),Margin=new Padding(0,6,0,12),AutoSize=true,Anchor=AnchorStyles.None,ForeColor=Color.Silver},0,2);
-        hero.RowCount=8;warm.Anchor=AnchorStyles.None;var warmButtons=new FlowLayoutPanel{AutoSize=true,Anchor=AnchorStyles.None,WrapContents=false};var prepare=Btn("prepare pipelines");warmButtons.Controls.Add(warm);warmButtons.Controls.Add(prepare);hero.Controls.Add(warmButtons,0,3);
+        hero.RowCount=6;hero.Controls.Add(presets,0,1);hero.Controls.Add(new Label {Text="left-click to play · right-click to edit a preset",Font=LauncherStyle.Font(10),Margin=new Padding(5,8,0,16),AutoSize=true,Anchor=AnchorStyles.Left,ForeColor=Color.Silver},0,2);
+        hero.RowCount=8;warm.Anchor=AnchorStyles.None;var warmButtons=new FlowLayoutPanel{AutoSize=true,Anchor=AnchorStyles.Left,WrapContents=false};var prepare=Btn("prepare pipelines");warmButtons.Controls.Add(warm);warmButtons.Controls.Add(prepare);hero.Controls.Add(warmButtons,0,3);
         prepare.Click+=async delegate{if(busy)return;
             string prepareVersion=IsPrewarm(version.Text)?version.Text:version.Items.Cast<string>().FirstOrDefault(IsPrewarm);
-            if(prepareVersion==null){Page(buildsHost);buildSection(true);status.Text="install the prewarm runtime to prepare recorded pipelines";return;}
+            if(prepareVersion==null){Page(buildsHost);buildSection(ImportPage);status.Text="install the prewarm runtime to prepare recorded pipelines";return;}
             try{
                 if(Storage.AnyRuntime())throw new IOException("finish the running session before preparing the shared cache");
                 var info=Packages.LaunchInfo(root,prepareVersion,game.Text,resolution.Text,mode.Text,input.Text,console.Text);
@@ -596,23 +620,25 @@ sealed partial class Launcher : LauncherWindow {
             }catch(Exception ex){status.Text=ex.Message;prepStats=new PipelineProgress("pipeline preparation stopped"){Percent=-2};}finally{preparing=false;RenderProgress(prepStats);busy=false;EnabledState();prepare.Enabled=true;nextScan=DateTime.MinValue;}
         };hero.Controls.Add(warmth,0,4);
         var statsBox=StatsBox();hero.Controls.Add(statsBox,0,5);
-        var more=Btn("show stats and warm-up");more.Anchor=AnchorStyles.None;hero.Controls.Add(more,0,6);
+        var more=Btn("show stats and warm-up");more.Anchor=AnchorStyles.Left;more.Margin=new Padding(5,0,5,0);hero.Controls.Add(more,0,6);
         bool expanded=false;warmButtons.Visible=statsBox.Visible=false;
-        hero.Controls.Add(new Label{Text="when you’re done, save your game, then choose close game here.",AutoSize=true,Anchor=AnchorStyles.None,Margin=new Padding(0,12,0,4),ForeColor=Color.Silver},0,7);
+        hero.Controls.Add(new Label{Text="save your progress before choosing close game.",AutoSize=true,Anchor=AnchorStyles.Left,Margin=new Padding(5,14,0,4),ForeColor=Color.Silver},0,7);
         var presetHint=hero.GetControlFromPosition(0,2);var exitHint=hero.GetControlFromPosition(0,7);
         homeOptions=configured=>{
             if(!configured)expanded=false;
+            home.Tag=expanded?"stats":"home";
+            if(activePage==home)SelectArtwork((string)home.Tag);
             mast.Visible=!expanded;
             presets.Visible=presetHint.Visible=exitHint.Visible=configured && !expanded;
             more.Visible=configured;
             warmButtons.Visible=warmth.Visible=statsBox.Visible=configured && expanded;
             more.Text=expanded?"← back to play":"show stats and warm-up";
         };
-        more.Click+=delegate{expanded=!expanded;RefreshSetupStatus();};
+        more.Click+=delegate{ChangeView(delegate{expanded=!expanded;RefreshSetupStatus();});};
         RefreshSetupStatus();
         EventHandler center=delegate {hero.Location=new Point(Math.Max(0,(home.ClientSize.Width-hero.Width)/2),Math.Max(0,(home.ClientSize.Height-hero.Height)/2));};
         hero.SizeChanged+=center; home.Resize+=center;
-        var nav=new FlowLayoutPanel {AutoSize=true,Anchor=AnchorStyles.None,WrapContents=false,Padding=new Padding(6,4,6,4),BackColor=Color.FromArgb(17,18,20)};
+        var nav=new FlowLayoutPanel {AutoSize=true,Anchor=AnchorStyles.None,WrapContents=false,Padding=new Padding(6,4,6,4),BackColor=LauncherStyle.Surface};
         foreach(var b in new[]{settingsTab,storage,updatesTab}) {b.BackColor=nav.BackColor; b.ForeColor=Color.Gainsboro; nav.Controls.Add(b);}
         details.Visible=false;nav.Controls.Add(details);details.Click+=delegate{ShowCrash(lastCrash);};
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));layout.Controls.Add(nav,0,3);layout.Controls.Add(sessions,0,1);
@@ -626,10 +652,9 @@ sealed partial class Launcher : LauncherWindow {
         status.TextChanged+=delegate {string lower=status.Text.ToLowerInvariant(); if(status.Text!=lower) status.Text=lower;};
         layout.Controls.Add(status,0,2);
         settingsTab.Click+=delegate {Page(settingsHost.Visible ? (Control)home : settingsHost);};
-        updatesTab.Click+=async delegate {
+        updatesTab.Click+=delegate{
             if(buildsHost.Visible){Page(home);return;}
-            Page(buildsHost);buildSection(false);
-            if(!busy && releases.Items.Count==0)await CheckReleases("");
+            buildSection(InstalledPage);Page(buildsHost);
         };
         grid=settings; game.BackColor=Color.FromArgb(27,27,27); game.ForeColor=Color.WhiteSmoke; game.BorderStyle=BorderStyle.FixedSingle;
         game.Dock = DockStyle.Fill;
@@ -639,47 +664,104 @@ sealed partial class Launcher : LauncherWindow {
                 if(dialog.ShowDialog(this) == DialogResult.OK) game.Text = dialog.FileName;
             }
         };
-        Row("Game executable",game,browse); Versions("1.0.8"); var amdTools=Btn("AMD tools");Row("Installed release",version,amdTools);
+        Row("Game executable",game,browse); grid=installedPage;Versions("1.0.8"); var amdTools=Btn("AMD tools");Row("current build",version,amdTools);
+        var playSelected=Btn("play this build");
+        Actions("",playSelected);
+        playSelected.Click+=delegate{if(!busy && version.SelectedIndex>=0)Launch(false,null,true,version.Text);};
         Action refreshAmdTools=()=>{amdTools.Visible=IceAmd.IsBuild(version.Text);};
         version.SelectedIndexChanged+=delegate{refreshAmdTools();};refreshAmdTools();
         Describe(amdTools,"Edit Radeon runtime options or open the complete upstream graphics, controls and troubleshooting panel.");
         amdTools.Click+=delegate{try{IceAmd.Edit(this,root,version.Text,game.Text);}catch(Exception ex){status.Text=ex.Message;}};Row("",latestInstalled);
-        var modSwitch=new CheckBox{Text="play with Menyoo",AutoSize=true};
+        var modSwitch=List();modSwitch.Items.AddRange(modNames);
         var modUpdate=Btn("install Menyoo");
-        Row("optional mod",modSwitch,modUpdate);
+        var keroseneButton=Btn("install Kerosene");
+        Release knownMenyoo=null;
+        DateTime nextMenyooCheck=DateTime.MinValue;
+        bool checkingMenyoo=false;
         Action refreshMod=()=>{
             string installed=Menyoo.Installed(root,version.Text);
-            modSwitch.Enabled=installed!=null || Menyoo.Enabled(root,version.Text);
-            modSwitch.Checked=Menyoo.Enabled(root,version.Text);
-            modUpdate.Enabled=!busy && version.SelectedIndex>=0;
-            modUpdate.Text=installed==null?"install Menyoo":"check Menyoo update";
-            Describe(modSwitch,(installed??"not installed")+" · applies to play and presets using this build. uncheck for ordinary play.");
+            var story=StoryMod.Selected(root,version.Text);
+            modSwitch.Enabled=!busy && version.SelectedIndex>=0;
+            modSwitch.SelectedItem=story!=null?story.Name:Menyoo.Enabled(root,version.Text)?"Menyoo":"no mod";
+            playSelected.Enabled=modUpdate.Enabled=keroseneButton.Enabled=!busy && version.SelectedIndex>=0;
+            keroseneButton.Text=version.SelectedIndex>=0 && Packages.IsVersion(version.Text) && StoryMod.Kerosene.Installed(root,version.Text)!=""?"update Kerosene":"install Kerosene";
+            bool newer=installed!=null && knownMenyoo!=null && Menyoo.NeedsUpdate(installed,knownMenyoo.tag_name);
+            modUpdate.Text=newer?"update Menyoo to "+knownMenyoo.tag_name:installed==null?"install Menyoo":"update Menyoo";
+            Describe(modUpdate,"Check the latest stable Menyoo release for this build and choose whether to install it.");
+            Describe(modSwitch,"Choose the installed mod for play. Each preset can override this choice.");
         };
-        version.SelectedIndexChanged+=delegate{refreshMod();};
-        modSwitch.Click+=delegate{
-            try{Menyoo.Enable(root,version.Text,modSwitch.Checked);}
-            catch(Exception ex){status.Text=ex.Message;}
+        Action checkVisibleMod=async ()=>{
+            if(!modUpdate.Visible || checkingMenyoo || busy || DateTime.UtcNow<nextMenyooCheck ||
+                Menyoo.Installed(root,version.Text)==null)return;
+            checkingMenyoo=true;
+            try{
+                knownMenyoo=await Task.Run(()=>Menyoo.Latest());
+                nextMenyooCheck=DateTime.UtcNow.AddMinutes(15);
+            }catch(Exception ex){
+                Trace.WriteLine(ex.Message);
+                nextMenyooCheck=DateTime.UtcNow.AddMinutes(1);
+            }finally{
+                checkingMenyoo=false;
+                if(!IsDisposed && !Disposing)refreshMod();
+            }
+        };
+        modUpdate.VisibleChanged+=delegate{checkVisibleMod();};
+        version.SelectedIndexChanged+=delegate{refreshMod();checkVisibleMod();};
+        modSwitch.SelectionChangeCommitted+=delegate{
+            string choice=(string)modSwitch.SelectedItem;
+            try{
+                if(choice==StoryMod.Kerosene.Name){
+                    var story=StoryMod.Kerosene;
+                    if(story.Installed(root,version.Text)=="")throw new IOException("choose "+choice+" below to install it first");
+                    story.Select(root,version.Text,true);
+                }else{
+                    Menyoo.Enable(root,version.Text,choice=="Menyoo");
+                    var old=StoryMod.Selected(root,version.Text);
+                    if(old!=null)old.Select(root,version.Text,false);
+                }
+            }catch(Exception ex){status.Text=ex.Message;}
             refreshMod();
         };
         modUpdate.Click+=async delegate{
             if(busy)return;
             string build=version.Text;
             try {
-                busy=true;EnabledState();modUpdate.Enabled=false;
+                busy=true;EnabledState();keroseneButton.Enabled=modUpdate.Enabled=false;
                 status.Text="checking Menyoo releases…";
                 var release=await Task.Run(()=>Menyoo.Latest());
                 string installed=Menyoo.Installed(root,build);
-                if(installed!=null && new Version(installed.Substring(1))>=new Version(release.tag_name.Substring(1))){
+                knownMenyoo=release;
+                if(!Menyoo.NeedsUpdate(installed,release.tag_name)){
                     status.Text="Menyoo "+installed+" is up to date for "+BuildCaption(build);return;
                 }
-                if(MessageBox.Show(this,"Install Menyoo "+release.tag_name+" from joeplenty/menyoo-dx12 for "+BuildCaption(build)+"? This creates a separate copy of the runtime. Menyoo runs third-party code when you play with it enabled.","optional Menyoo download",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes){status.Text="download cancelled";return;}
+                if(Storage.AnyRuntime()){status.Text="close the game before installing Menyoo";return;}
+                string action=installed==null?"Install Menyoo ":"Update Menyoo from "+installed+" to ";
+                if(MessageBox.Show(this,action+release.tag_name+" from joeplenty/menyoo-dx12 for "+BuildCaption(build)+"? This creates a separate copy of the runtime. Menyoo runs third-party code when you play with it enabled.","optional Menyoo download",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes){status.Text="download cancelled";return;}
                 status.Text="downloading and verifying Menyoo…";
                 await Task.Run(()=>Menyoo.Install(root,build,release));
-                status.Text="Menyoo "+release.tag_name+" ready · use the checkbox to choose how to play";
+                status.Text="Menyoo "+release.tag_name+" ready · right-click a preset to choose its mod";
             }catch(Exception ex){status.Text=ex.Message;}
             finally{busy=false;EnabledState();refreshMod();}
         };
         refreshMod();
+        keroseneButton.Click+=async delegate{
+            if(busy || !Packages.IsVersion(version.Text))return;
+            string build=version.Text;
+            var mod=StoryMod.Kerosene;
+            try{
+                busy=true;EnabledState();keroseneButton.Enabled=modUpdate.Enabled=false;
+                status.Text="checking Kerosene releases…";
+                var release=await Task.Run(()=>mod.Latest());
+                if(mod.Installed(root,build)==release.tag_name){status.Text="Kerosene is up to date for "+BuildCaption(build);return;}
+                if(Storage.AnyRuntime()){status.Text="close the game before installing Kerosene";return;}
+                if(MessageBox.Show(this,"Install Kerosene "+release.tag_name+" from "+mod.Repository+" for "+BuildCaption(build)+"? This downloads third-party code into a separate runtime copy.","optional Kerosene download",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes){status.Text="download cancelled";return;}
+                status.Text="downloading and verifying Kerosene…";
+                await Task.Run(()=>mod.Install(root,build,release,Storage.AnyRuntime));
+                status.Text="Kerosene ready · right-click a preset to choose its mod";
+            }catch(Exception ex){status.Text=ex.Message;}
+            finally{busy=false;EnabledState();refreshMod();}
+        };
+        Actions("install mods",modUpdate,keroseneButton);
         Row("shader cache",privateCache);
         Describe(privateCache,"Applies to the selected build, including presets pinned to it. Starts an empty cache on first use. Uncheck to use the existing shared cache again. Saves use the same location.");
         version.SelectedIndexChanged+=delegate{privateCache.Enabled=version.SelectedIndex>=0;privateCache.Checked=separateCaches.Contains(version.Text);};
@@ -690,18 +772,47 @@ sealed partial class Launcher : LauncherWindow {
             try{SaveProfile();nextScan=DateTime.MinValue;RefreshStats();status.Text="cache preference saved for "+BuildCaption(id)+" · applies next launch";}
             catch(Exception ex){if(wasSeparate)separateCaches.Add(id);else separateCaches.Remove(id);privateCache.Checked=wasSeparate;status.Text=ex.Message;}
         };
+        grid=settings;
+        var playDefaults=Btn("show play defaults");
+        Actions("",playDefaults);
+        Describe(playDefaults,"Show or hide the settings used by the main Play button. Right-click a home preset to edit that slot.");
+        int firstDefaultRow=grid.RowCount;
+        Row("mod",modSwitch);
         Choices(resolution,"1920x1080","Game setting","1280x720","1664x936","2560x1440","3440x1440","3840x2160"); CustomSizes(resolution);Row("Resolution",resolution);
         Choices(mode,"windowed","borderless","fullscreen"); Row("Display mode",mode);
         var binds=Btn("input bindings");
         Choices(input,"Automatic","Mouse and keyboard","Controller"); Row("Controls",input,binds);
         binds.Click+=delegate {try{
-            if(version.SelectedIndex<0)throw new IOException("select a runtime first");
+            if(version.SelectedIndex<0)throw new IOException("choose a build under builds → installed first");
             string file;overrides.TryGetValue("LARP_CONTROLS_INI",out file);
+            if(version.Text.EndsWith("-dilih",StringComparison.OrdinalIgnoreCase)){
+                InputBindings.EditForkBindings(root,version.Text,file,game.Text);
+                status.Text="editing DILIH controls · save the file before your next launch";return;
+            }
             string data;overrides.TryGetValue("LARP_DATA_DIR",out data);
             string saved=InputBindings.Edit(this,root,version.Text,game.Text,file,data);
             if(saved!=null){overrides["LARP_CONTROLS_INI"]=saved;SaveProfile();status.Text="bindings saved · applies on next launch";}
         }catch(Exception ex){status.Text=ex.Message;}};
         Choices(console,"Series X","Series S"); Row("Console",console);
+        int endDefaultRow=grid.RowCount;
+        bool defaultsOpen=false;
+        Action refreshDefaults=()=>{
+            settings.SuspendLayout();
+            try{
+                foreach(Control c in settings.Controls){
+                    int row=settings.GetRow(c);
+                    if(row>=firstDefaultRow && row<endDefaultRow)c.Visible=defaultsOpen;
+                }
+                for(int row=firstDefaultRow;row<endDefaultRow;row++){
+                    var style=settings.RowStyles[row];
+                    style.SizeType=defaultsOpen?SizeType.AutoSize:SizeType.Absolute;
+                    if(!defaultsOpen)style.Height=0;
+                }
+                playDefaults.Text=defaultsOpen?"hide play defaults":"show play defaults";
+            }finally{settings.ResumeLayout(true);}
+        };
+        playDefaults.Click+=delegate{ChangeView(delegate{defaultsOpen=!defaultsOpen;refreshDefaults();});};
+        refreshDefaults();
         grid=settingsMore;
         var advanced=Btn("advanced settings"); var export=Btn("share crash logs");
         advanced.Click+=delegate {overrides=Support.Edit(this,overrides);};
@@ -724,6 +835,7 @@ sealed partial class Launcher : LauncherWindow {
         }catch(Exception ex){MessageBox.Show(this,ex.Message,"game settings");}};
         var previous=Btn("last crash");previous.Click+=delegate{try{ShowCrash(CrashReport.Find(CrashDirectory(),0,DateTime.MinValue,PackageData));}catch(Exception ex){status.Text=ex.Message;}};
         Actions("configuration",titleSettings,advanced);
+
         Actions("crash reports",previous,export);
         var shortcut=Btn("create desktop shortcut");
         shortcut.Click+=delegate{
@@ -735,6 +847,7 @@ sealed partial class Launcher : LauncherWindow {
         };
         var importSaves=Btn("import saves");var bundled=Btn("debug saves");var exportSaves=Btn("export saves");
         var restore=Btn("restore previous saves");
+        grid=savesPage;
         Actions("your saves",importSaves,exportSaves);
         Actions("debug saves",bundled,restore);
         Describe(restore,"Return to the progress you had before trying debug saves.");
@@ -757,6 +870,7 @@ sealed partial class Launcher : LauncherWindow {
                 SaveImport.Export(title,pick.FileName,Storage.AnyRuntime);status.Text="backup saved · "+Path.GetFileName(pick.FileName);
             }
         }catch(Exception ex){MessageBox.Show(this,ex.Message,"export saves");}};
+        grid=settingsMore;
         var gpus = new List<string>();
         try { using(var query = new ManagementObjectSearcher("select Name from Win32_VideoController"))
             using(var adapters = query.Get()) foreach(ManagementObject item in adapters) gpus.Add(Convert.ToString(item["Name"])); } catch(ManagementException) {}
@@ -774,6 +888,15 @@ sealed partial class Launcher : LauncherWindow {
                 }
             };
         }else Actions("utilities",shortcut);
+        var history=Btn("release history");
+        Describe(history,"Open the launcher's release notes on GitHub.");
+        history.Click+=delegate{
+            try{Process.Start("https://github.com/ughhlarpers/larp-launcher/releases");}
+            catch(System.ComponentModel.Win32Exception ex){status.Text=ex.Message;}
+        };
+        Row("launcher "+LauncherVersion,titleDetails,history);
+        Describe(titleDetails,"Keep the game's original window title and FPS counter. Applies to games started here.");
+        titleDetails.CheckedChanged+=delegate{PlayHistory.ShowTitleDetails=titleDetails.Checked;};
         grid=updates;
         Row("gpu",new Label { Text = string.Join(" / ", real.Length > 0 ? real : gpus.ToArray()).ToLowerInvariant(), AutoSize = true });
         Choices(channel,"Windows stable (NVIDIA)","Windows stable (AMD)","Windows test (AMD)");
@@ -792,11 +915,11 @@ sealed partial class Launcher : LauncherWindow {
                 if(id.Equals("larpcity/larp",StringComparison.OrdinalIgnoreCase))i=0;
                 if(id.Equals("RicerBoy/DropItLikeItsHot",StringComparison.OrdinalIgnoreCase))i=2;
                 if(i<0)i=provider.Items.Add(id);
-                provider.SelectedIndex=i;SaveProfile();buildSection(false);await CheckReleases("");
+                provider.SelectedIndex=i;SaveProfile();buildSection(DownloadPage);await CheckReleases("");
             }catch(Exception ex){status.Text=ex.Message;}
         };
         var mouseBuild=Btn("install prewarm + mouse runtime");Actions("optional runtime",mouseBuild);
-        foreach(var table in new[]{settings,settingsMore,updates,importPage}){
+        foreach(var table in new[]{settings,settingsMore,savesPage,installedPage,updates,importPage}){
             table.RowCount++;table.RowStyles.Add(new RowStyle(SizeType.Percent,100));
         }
         mouseBuild.Click+=async delegate {if(busy)return;
@@ -806,11 +929,11 @@ sealed partial class Launcher : LauncherWindow {
             if(Uri.TryCreate(url,UriKind.Absolute,out uri)){
                 string page=uri.GetLeftPart(UriPartial.Path).TrimEnd('/');
                 var icePage=Regex.Match(page,@"^https://github\.com/iceboerg00/larp-amd(?:/releases(?:/tag/([^/]+))?)?$",RegexOptions.IgnoreCase);
-                if(icePage.Success){provider.SelectedIndex=3;buildSection(false);await CheckReleases(icePage.Groups[1].Value);return;}
+                if(icePage.Success){provider.SelectedIndex=3;buildSection(DownloadPage);await CheckReleases(icePage.Groups[1].Value);return;}
                 var forkPage=Regex.Match(page,"^"+Regex.Escape(Packages.DilihRepository)+@"(?:/releases(?:/tag/(v[0-9]+\.[0-9]+\.[0-9]+))?)?$",RegexOptions.IgnoreCase);
                 if(forkPage.Success){
                     provider.SelectedIndex=2;
-                    buildSection(false);
+                    buildSection(DownloadPage);
                     await CheckReleases(forkPage.Groups[1].Value);
                     return;
                 }
@@ -818,7 +941,7 @@ sealed partial class Launcher : LauncherWindow {
                     if(!String.Equals(page,Packages.Repository(codeberg)+"/releases",StringComparison.OrdinalIgnoreCase) &&
                        (codeberg || !String.Equals(page,"https://github.com/gamingwithhomie/larp/releases",StringComparison.OrdinalIgnoreCase)))continue;
                     provider.SelectedIndex=codeberg?1:0;
-                    buildSection(false);
+                    buildSection(DownloadPage);
                     check.PerformClick();
                     return;
                 }
@@ -832,7 +955,7 @@ sealed partial class Launcher : LauncherWindow {
         SelectLatestInstalled();
         privateCache.Enabled=version.SelectedIndex>=0;privateCache.Checked=separateCaches.Contains(version.Text);
         latestInstalled.CheckedChanged+=delegate {SelectLatestInstalled();EnabledState();};
-        version.SelectionChangeCommitted+=delegate {latestInstalled.Checked=false;};
+        version.SelectionChangeCommitted+=delegate {latestInstalled.Checked=false;SaveProfile();EnabledState();};
         Page(home);
         provider.SelectedIndexChanged += delegate { releases.Items.Clear(); EnabledState(); SaveProfile(); };
         channel.SelectedIndexChanged += delegate { releases.Items.Clear(); SelectLatestInstalled(); EnabledState(); };
@@ -844,17 +967,20 @@ sealed partial class Launcher : LauncherWindow {
             Process.Start(r.PageUrl); };
         install.Click += async delegate {
             var r=(Release)releases.SelectedItem;
-            if(File.Exists(Path.Combine(IceAmd.Bin(Path.Combine(root,r.Folder)),"larp.exe"))){latestInstalled.Checked=false;Versions(r.Folder);SaveProfile();Page(home);status.Text="selected "+Packages.Display(r.Folder);return;}
+            if(File.Exists(Path.Combine(IceAmd.Bin(Path.Combine(root,r.Folder)),"larp.exe"))){latestInstalled.Checked=false;Versions(r.Folder);SaveProfile();buildSection(InstalledPage);status.Text="selected "+BuildCaption(r.Folder);return;}
             if(r.communityAsset!=null && r.iceBuild==null){await Import(r.communityAsset.browser_download_url,r.communityAsset);return;}
             if(r.iceBuild==null && Packages.WindowsAsset(r).name=="larp.exe" && !Directory.Exists(Path.Combine(root,"shader-replace")) && version.Items.Count==0){
                 await Import(r.PageUrl); return;
             }
             busy=true; EnabledState(); status.Text="Downloading and verifying "+r.tag_name+"…";
-            try { await Task.Run(()=>InstallBuild(r)); Versions(r.Folder); SelectLatestInstalled(); SaveProfile(); status.Text="Installed "+r.tag_name+". Ready to play."; }
+            try { await Task.Run(()=>InstallBuild(r)); Versions(r.Folder); SelectLatestInstalled(); SaveProfile(); buildSection(InstalledPage);status.Text="installed "+r.tag_name; }
             catch(Exception ex) {status.Text=ex.Message;} finally {busy=false; EnabledState();}
         };
         warm.Click+=delegate {Launch(true);};
-        play.Click+=delegate {RefreshSetupStatus();if(Object.Equals(setup.Tag,true))Launch(false);else ShowGuidedSetup();};
+        play.Click+=delegate {RefreshSetupStatus();if(lastPlay!=null && File.Exists(game.Text)){
+            if(!File.Exists(Path.Combine(IceAmd.Bin(Path.Combine(root,lastPlay.Build)),"larp.exe"))){status.Text="last build is missing · choose a preset or reinstall "+BuildCaption(lastPlay.Build);return;}
+            Launch(false,lastPlay.Preset,true,lastPlay.Build);
+        }else if(Object.Equals(setup.Tag,true))Launch(false);else ShowGuidedSetup();};
         storage.Click+=delegate {try{
             string cwd=File.Exists(game.Text)?Path.GetDirectoryName(Path.GetFullPath(game.Text)):root;
             string cache=CacheFor(version.Text);
@@ -885,9 +1011,9 @@ sealed partial class Launcher : LauncherWindow {
             if(!IsDisposed)await RefreshSessions();
         }catch(Exception ex){if(!IsDisposed)status.Text=ex.Message;}
     }
-    void Launch(bool warming, LaunchPreset preset=null,bool keepSelection=false) {
+    void Launch(bool warming, LaunchPreset preset=null,bool keepSelection=false,string repeatBuild=null) {
             try { if(!keepSelection && latestInstalled.Checked && (preset==null || String.IsNullOrEmpty(preset.Build))){Versions(version.Text);SelectLatestInstalled();}
-                var info=preset==null ? Packages.LaunchInfo(root,version.Text,game.Text,resolution.Text,mode.Text,
+                var info=preset==null ? Packages.LaunchInfo(root,repeatBuild??version.Text,game.Text,resolution.Text,mode.Text,
                 new[]{"auto","mnk","pad"}[input.SelectedIndex],console.SelectedIndex==0?"series-x":"series-s") : PresetInfo(preset);
                 if(IceAmd.IsBuild(IceAmd.BuildId(info.FileName)))IceAmd.ApplyOptions(info);
                 if(preset==null)foreach(var option in overrides)info.EnvironmentVariables[option.Key]=option.Value;
@@ -895,17 +1021,22 @@ sealed partial class Launcher : LauncherWindow {
                 var active=GameSession.Find(game.Text);
                 if(active.Count!=0){status.Text="already running: "+active[0].VersionName(root)+" (pid "+active[0].Id+"). see session controls.";return;}
                 string build=IceAmd.BuildId(info.FileName);
+                InputBindings.ApplyForkBindings(root,build,info);
                 string notice=Path.Combine(root,"profile","cache-notice-"+build+".txt");
                 bool firstRebuild=(build=="1.2.4" || build=="1.2.4-amd-preview" || build=="1.2.4-amd") && !File.Exists(notice);
                 if(firstRebuild && MessageBox.Show(this,"LarpCity 1.2.4 rebuilds shaders on first use. This can take several minutes. To keep the older build’s cache separate, choose Cancel and enable ‘separate cache for this build’ in settings. Choose OK to continue.","first launch · shader cache",MessageBoxButtons.OKCancel,MessageBoxIcon.Information)!=DialogResult.OK)return;
                 SaveProfile();
                 DateTime launch=DateTime.UtcNow.AddSeconds(-2);
-                if(!warming)Menyoo.Apply(root,build,info);
+                string launchMod=warming?null:(preset==null?null:preset.Mod)??BuildMod(root,build);
+                if(!warming)ApplyLaunchMod(root,build,info,launchMod);
                 int pid=Warmup.Start(info,warming,SessionFinished);observed[pid]=launch;details.Visible=false;
                 if(firstRebuild){try{File.WriteAllText(notice,"shown");}catch(IOException){}catch(UnauthorizedAccessException){}}
                 NoticeDuringGame();
                 if(warming){monitoredPid=pid;menuWasReady=false;status.Text="warm-up started · pid "+pid;}
-                else status.Text="started larp "+IceAmd.BuildId(info.FileName)+" · pid "+pid;
+                else{
+                    status.Text="started larp "+build+" · pid "+pid;
+                    try{RememberPlay(build,preset,launchMod);}catch(IOException ex){status.Text+=" · could not save last play: "+ex.Message;}catch(UnauthorizedAccessException ex){status.Text+=" · could not save last play: "+ex.Message;}
+                }
             } catch(Exception ex) {status.Text=ex.Message;}
     }
     readonly Button saveSource=Btn("save source"),removeSource=Btn("remove source");
@@ -916,7 +1047,7 @@ sealed partial class Launcher : LauncherWindow {
                 MessageBox.Show(this,"build this source with cargo? build scripts from this source run with your windows account.\n\n"+source,
                 "build trusted source",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)==DialogResult.Yes)),reviewed));
             if(!IsPrewarm(selected))latestInstalled.Checked=false;
-            Versions(selected);SelectLatestInstalled();SaveProfile();status.Text="import complete · play uses "+Packages.Display(version.Text);
+            Versions(selected);SelectLatestInstalled();SaveProfile();buildSection(InstalledPage);status.Text="import complete · selected "+BuildCaption(version.Text);
         } catch(Exception ex){status.Text=ex.Message;}finally{busy=false;EnabledState();}
     }
     async Task CheckReleases(string tag) {
@@ -932,7 +1063,7 @@ sealed partial class Launcher : LauncherWindow {
         } catch(Exception ex){status.Text=ex.Message;} finally{busy=false;EnabledState();}
     }
     void SaveProfile() {
-        var values=new[]{game.Text,version.Text,resolution.Text,mode.Text,input.Text,console.Text,channel.Text,repo.Text,new JavaScriptSerializer().Serialize(overrides),provider.Text,latestInstalled.Checked.ToString(),new JavaScriptSerializer().Serialize(provider.Items.Cast<string>().Skip(4).ToArray()),new JavaScriptSerializer().Serialize(separateCaches.OrderBy(s=>s).ToArray())};
+        var values=new[]{game.Text,version.Text,resolution.Text,mode.Text,input.Text,console.Text,channel.Text,repo.Text,new JavaScriptSerializer().Serialize(overrides),provider.Text,latestInstalled.Checked.ToString(),new JavaScriptSerializer().Serialize(provider.Items.Cast<string>().Skip(4).ToArray()),new JavaScriptSerializer().Serialize(separateCaches.OrderBy(s=>s).ToArray()),titleDetails.Checked.ToString()};
         Directory.CreateDirectory(Path.GetDirectoryName(profile));
         string temp=profile+"."+Guid.NewGuid().ToString("N")+".tmp";
         File.WriteAllText(temp,new JavaScriptSerializer().Serialize(values));
@@ -949,6 +1080,7 @@ sealed partial class Launcher : LauncherWindow {
             if(v.Length>=12){foreach(string id in new JavaScriptSerializer().Deserialize<string[]>(v[11])??new string[0]){
                 if(provider.FindStringExact(id)<0 && Packages.CommunityRepo("https://github.com/"+id)==id)provider.Items.Add(id);
             }}
+            if(v.Length>=14)titleDetails.Checked=String.Equals(v[13],"True",StringComparison.OrdinalIgnoreCase);
             if(v.Length>=10)SelectValue(provider,v[9]);
             if(v.Length>=9){repo.Text=v[7];overrides=new JavaScriptSerializer().Deserialize<Dictionary<string,string>>(v[8])??new Dictionary<string,string>();}
             if(v.Length>=13)foreach(string id in new JavaScriptSerializer().Deserialize<string[]>(v[12])??new string[0])if(Packages.IsVersion(id))separateCaches.Add(id);
@@ -958,7 +1090,12 @@ sealed partial class Launcher : LauncherWindow {
 
         bool first;
         using(var activate=new System.Threading.EventWaitHandle(false,System.Threading.EventResetMode.AutoReset,
-            @"Local\Ughhlarpers.LarpLauncher.Activate",out first)){
+            #if DEV_PREVIEW
+            @"Local\Ughhlarpers.LarpLauncher.SingleFilePreview",out first)
+#else
+            @"Local\Ughhlarpers.LarpLauncher.Activate",out first)
+#endif
+            ){
             if(!first){activate.Set();return;}
             Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
             using(var form=new Launcher()){

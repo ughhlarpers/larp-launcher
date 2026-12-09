@@ -1,0 +1,27 @@
+LARP Launcher 0.6.0 candidate | December 8, 2026 | Windows release held
+SHA-256 of LarpLauncher.exe:
+ec2ed40cc884601066b35e1719ced1cd5bd5fa13812ee2173073bbcdc825e36f
+
+VirusTotal: 5 of 69 vendors flagged the executable at the time of review.
+CrowdStrike Falcon: Win/malicious_confidence_60% (D)
+Elastic: Malicious (high Confidence)
+Kaspersky: HEUR:Trojan.Win32.Generic
+Microsoft: Trojan:Win32/Wacatac.B!ml
+SecureAge: Malicious
+https://www.virustotal.com/gui/file/ec2ed40cc884601066b35e1719ced1cd5bd5fa13812ee2173073bbcdc825e36f
+
+Microsoft Defender Antivirus on the build machine: real-time protection on.
+Engine 1.1.26110.6, signatures 1.465.8.0. The initial direct executable scan
+reported "was skipped." A custom scan of an isolated directory containing an
+identical copy reported "found no threats." A second directory scan including
+the script ZIP and driver profile ZIP also reported "found no threats."
+SHA-256:
+58679c3372d20306e0423d0be53bef6a8c5e8f85f8ba93e03d2a16355a059703  larp-launcher-script.zip
+a6668e7bca5a0de1df1ccbef0080dca45eb6befc6260ee601d71ec321d37b441  nvidia-profile.zip
+
+Only the executable was submitted to VirusTotal. The optional runtime, mods,
+game content, drivers, debug checkpoint downloads and user imports are outside
+these results. The local and multi-engine results disagree. A specific cause
+has not been established. No public download or Chrome clearance test was
+performed for this candidate. No change to a user's security settings is needed
+to view the source, screenshots or this report.

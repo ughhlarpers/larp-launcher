@@ -8,6 +8,34 @@ using System.Text;
 using System.Windows.Forms;
 
 static class InputBindings {
+    static string ForkBindings(string root,string build){
+        return Path.Combine(root,"profile","bindings",build,"controls.ini");
+    }
+    internal static void ApplyForkBindings(string root,string build,System.Diagnostics.ProcessStartInfo info){
+        if(!build.EndsWith("-dilih",StringComparison.OrdinalIgnoreCase))return;
+        string configured=info.EnvironmentVariables["LARP_CONTROLS_INI"];
+        string shared=Path.Combine(root,"profile","controls.ini");
+        if(!String.IsNullOrEmpty(configured) && !String.Equals(configured,shared,StringComparison.OrdinalIgnoreCase))return;
+        string own=ForkBindings(root,build);
+        if(File.Exists(own))info.EnvironmentVariables["LARP_CONTROLS_INI"]=own;
+        else if(File.Exists(Path.Combine(root,build,"controls.ini")))info.EnvironmentVariables["LARP_CONTROLS_INI"]=Path.Combine(root,build,"controls.ini");
+        else info.EnvironmentVariables.Remove("LARP_CONTROLS_INI");
+    }
+    internal static void EditForkBindings(string root,string build,string configured,string game){
+        var info=new System.Diagnostics.ProcessStartInfo();
+        if(!String.IsNullOrEmpty(configured))info.EnvironmentVariables["LARP_CONTROLS_INI"]=configured;
+        ApplyForkBindings(root,build,info);
+        string source=info.EnvironmentVariables["LARP_CONTROLS_INI"];
+        string target=ForkBindings(root,build);
+        if(!String.IsNullOrEmpty(source) && !String.Equals(source,Path.Combine(root,build,"controls.ini"),StringComparison.OrdinalIgnoreCase))
+            target=Storage.Resolve(source,String.IsNullOrEmpty(game)?root:Path.GetDirectoryName(Path.GetFullPath(game)));
+        Directory.CreateDirectory(Path.GetDirectoryName(target));
+        if(!File.Exists(target)){
+            if(source!=null && File.Exists(source))File.Copy(source,target);
+            else File.WriteAllText(target,"# DILIH controls. The runtime supplies its defaults for missing bindings.\r\n");
+        }
+        System.Diagnostics.Process.Start("notepad.exe","\""+target+"\"");
+    }
     // Aliases appear in the same priority order as the runtime's controls.ini parser.
     static readonly string[] KeysList={
         "move_up|moveup W","move_down|movedown S","move_left|moveleft A","move_right|moveright D",
@@ -92,14 +120,14 @@ static class InputBindings {
                 }}};
             grid.CellDoubleClick+=delegate(object s,DataGridViewCellEventArgs e){capture(e.RowIndex,false);};
             var bar=new FlowLayoutPanel{Dock=DockStyle.Bottom,AutoSize=true};
-            var change=new Button{Text="assign key",AutoSize=true,FlatStyle=FlatStyle.Flat};change.Click+=delegate{if(grid.CurrentCell!=null)capture(grid.CurrentCell.RowIndex,false);};
-            var alternate=new Button{Text="add alternate key",AutoSize=true,FlatStyle=FlatStyle.Flat};
+            var change=new LauncherButton{Text="assign key",AutoSize=true,FlatStyle=FlatStyle.Flat};change.Click+=delegate{if(grid.CurrentCell!=null)capture(grid.CurrentCell.RowIndex,false);};
+            var alternate=new LauncherButton{Text="add alternate key",AutoSize=true,FlatStyle=FlatStyle.Flat};
             Action enableAlternate=()=>{var row=grid.CurrentCell;Version v;
                 alternate.Enabled=row!=null && row.RowIndex>=0 && row.RowIndex<4 && Version.TryParse(version.Split('-')[0],out v) && v>=new Version(1,2,4) && !version.EndsWith("-dilih");};
             grid.CurrentCellChanged+=delegate{enableAlternate();};enableAlternate();
             alternate.Click+=delegate{if(alternate.Enabled)capture(grid.CurrentCell.RowIndex,true);};
-            var save=new Button{Text="save bindings",AutoSize=true,FlatStyle=FlatStyle.Flat};
-            var cancel=new Button{Text="cancel",AutoSize=true,FlatStyle=FlatStyle.Flat,DialogResult=DialogResult.Cancel};bar.Controls.Add(change);bar.Controls.Add(alternate);bar.Controls.Add(save);bar.Controls.Add(cancel);
+            var save=new LauncherButton{Text="save bindings",AutoSize=true,FlatStyle=FlatStyle.Flat};
+            var cancel=new LauncherButton{Text="cancel",AutoSize=true,FlatStyle=FlatStyle.Flat,DialogResult=DialogResult.Cancel};bar.Controls.Add(change);bar.Controls.Add(alternate);bar.Controls.Add(save);bar.Controls.Add(cancel);
             string saved=null;
             save.Click+=delegate{try{grid.EndEdit();var changes=new Dictionary<string,string>();
                 foreach(var row in start){string v=Convert.ToString(grid.Rows[row.Key].Cells[1].Value);if(row.Value!=v)changes[iniKeys[row.Key]]=v;}

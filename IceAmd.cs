@@ -20,7 +20,7 @@ static class IceAmd {
     }
     internal static string BuildId(string exe){
         var folder=new DirectoryInfo(Path.GetDirectoryName(exe));
-        return folder.Name.Equals("bin",StringComparison.OrdinalIgnoreCase) && folder.Parent!=null && IsBuild(folder.Parent.Name)?folder.Parent.Name:folder.Name;
+        return folder.Name.Equals("bin",StringComparison.OrdinalIgnoreCase) && folder.Parent!=null && Packages.IsVersion(folder.Parent.Name)?folder.Parent.Name:folder.Name;
     }
     internal static List<Release> Releases(){
         var list=new List<Release>();
@@ -153,9 +153,9 @@ static class IceAmd {
             var help=new Label{Dock=DockStyle.Top,Height=70,Padding=new Padding(6),Text="Select an option for details."};
             grid.SelectionChanged+=delegate{if(grid.CurrentCell!=null)help.Text=grid.Rows[grid.CurrentCell.RowIndex].Cells[0].ToolTipText;};
             var bar=new FlowLayoutPanel{Dock=DockStyle.Bottom,AutoSize=true};
-            var save=new Button{Text="save",AutoSize=true};var panel=new Button{Text="open full AMD control panel",AutoSize=true,
+            var save=new LauncherButton{Text="save",AutoSize=true};var panel=new LauncherButton{Text="open full AMD control panel",AutoSize=true,
                 Enabled=File.Exists(Path.Combine(folder,"bin","launcher.ps1"))};
-            var xess=new Button{Text="install Intel XeSS",AutoSize=true,Enabled=!Directory.Exists(Path.Combine(folder,"bin","xess"))};
+            var xess=new LauncherButton{Text="install Intel XeSS",AutoSize=true,Enabled=!Directory.Exists(Path.Combine(folder,"bin","xess"))};
             bool downloading=false;
             xess.Click+=async delegate{
                 if(MessageBox.Show(f,"Download Intel’s 77 MB XeSS SDK for this build? The launcher verifies the pinned SHA-256 and installs two DLLs and their license.","Intel XeSS",MessageBoxButtons.OKCancel)!=DialogResult.OK)return;
@@ -165,7 +165,7 @@ static class IceAmd {
                 finally{downloading=false;bar.Enabled=true;}
             };
             f.FormClosing+=delegate(object sender,FormClosingEventArgs e){if(downloading)e.Cancel=true;};
-            var cancel=new Button{Text="cancel",DialogResult=DialogResult.Cancel};f.CancelButton=cancel;
+            var cancel=new LauncherButton{Text="cancel",DialogResult=DialogResult.Cancel};f.CancelButton=cancel;
             save.Click+=delegate{try{
                 grid.EndEdit();var edits=new Dictionary<string,string>();
                 foreach(DataGridViewRow row in grid.Rows){

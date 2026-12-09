@@ -9,6 +9,17 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 
 sealed partial class Launcher {
+    string SetupResource(string name) {
+        string folder=Directory.CreateDirectory(Path.Combine(root,"profile","setup")).FullName;
+        string target=Path.Combine(folder,name);
+        string temp=target+"."+Guid.NewGuid().ToString("N")+".tmp";
+        try {
+            using(var stream=typeof(Launcher).Assembly.GetManifestResourceStream(name))
+            using(var file=File.Create(temp))stream.CopyTo(file);
+            if(File.Exists(target))File.Replace(temp,target,null);else File.Move(temp,target);
+            return target;
+        } finally {if(File.Exists(temp))File.Delete(temp);}
+    }
     static bool HasRuntimeFiles(string folder) {
         string shaders=Path.Combine(folder,"shader-replace");
         folder=IceAmd.Bin(folder);
@@ -26,7 +37,7 @@ sealed partial class Launcher {
         }catch(IOException){}catch(UnauthorizedAccessException){}
         setup.Tag=ready;setup.Image=ready?readyCheck:null;
         bool configured=ready;
-        play.Text=configured?"play":"set up game";setup.Visible=configured;
+        play.Text=configured || (lastPlay!=null && File.Exists(game.Text))?"play":"set up game";setup.Visible=configured;
         if(homeOptions!=null)homeOptions(configured);
         setup.AccessibleName=ready?"guided setup, ready to launch":"guided setup";
         ApplyHelp(setup);
@@ -92,19 +103,17 @@ sealed partial class Launcher {
                         if(pick.ShowDialog(dialog)!=DialogResult.OK)return;
                         exe=pick.FileName;
                     }
-                    string profileFile=Path.Combine(root,"optional","nvidia","cnf.nip");
-                    if(!File.Exists(profileFile))throw new IOException("extract the entire launcher ZIP first");
                     if(MessageBox.Show(dialog,"Import cnf into the NVIDIA driver? This sets 0x001ABC0F to 0x80000000 for both executable names.",
                         "apply optional driver profile",MessageBoxButtons.OKCancel)!=DialogResult.OK)return;
-                    Process.Start(new ProcessStartInfo(exe,"-mergeImport \""+profileFile+"\""){UseShellExecute=true});
+                    Process.Start(new ProcessStartInfo(exe,"-mergeImport \""+SetupResource("cnf.nip")+"\""){UseShellExecute=true});
                 });
-                action("profile instructions and undo",()=>Process.Start("notepad.exe","\""+Path.Combine(root,"optional","nvidia","README.md")+"\""));
+                action("profile instructions and undo",()=>Process.Start("notepad.exe","\""+SetupResource("nvidia-guide.txt")+"\""));
             }
             action("windows graphics preferences",()=>Process.Start("ms-settings:display-advancedgraphics"));
             explain("source builds only · prebuilt runtimes can skip these tools. The C++ workload includes the Windows SDK with the x64 shader compiler.");
             addInstaller("rustup","Rustlang.Rustup");
             addInstaller("visual studio 2022 c++ build tools","Microsoft.VisualStudio.2022.BuildTools --override \"--wait --passive --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended\"");
-            action("source build instructions",()=>Process.Start(Path.Combine(root,"docs","source-build-tools.html")));
+            action("source build instructions",()=>Process.Start(SetupResource("source-build-tools.html")));
             panel.Controls.Add(result);
             dialog.FormClosing+=delegate(object sender,FormClosingEventArgs e){if(installing)e.Cancel=true;};
             await Inline(dialog);

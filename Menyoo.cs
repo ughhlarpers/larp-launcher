@@ -33,7 +33,7 @@ internal static class Menyoo {
         } else if (File.Exists(flag)) File.Delete(flag);
     }
     internal static void Apply(string root, string build, ProcessStartInfo info) {
-        if (!Enabled(root,build)) return;
+        // The caller resolves the build setting or explicit preset choice.
         string version = Installed(root,build);
         if (version==null) throw new IOException("the Menyoo installation is missing. reinstall it or turn it off");
         string bin = IceAmd.Bin(Path.Combine(Home(root,build),version,build));
@@ -41,6 +41,9 @@ internal static class Menyoo {
             throw new IOException("the Menyoo runtime is incomplete. turn Menyoo off to use the original build");
         info.FileName = Path.Combine(bin,"larp.exe");
         info.EnvironmentVariables["MENYOO_DX12"]="1";
+    }
+    internal static bool NeedsUpdate(string installed,string latest) {
+        return installed==null || new Version(installed.Substring(1))<new Version(latest.Substring(1));
     }
     internal static Release Latest() {
         using(var client=Packages.Client()) {
@@ -56,7 +59,7 @@ internal static class Menyoo {
             return release;
         }
     }
-    static void CopyFolder(string source,string dest,Action<string,string> copy) {
+    internal static void CopyFolder(string source,string dest,Action<string,string> copy) {
         Directory.CreateDirectory(dest);
         foreach(string item in Directory.GetFileSystemEntries(source)) {
             var attrs=File.GetAttributes(item);
@@ -115,7 +118,7 @@ internal static class Menyoo {
     }
     internal static void Install(string root,string build,Release release) {
         string home=Home(root,build), prior=Installed(root,build), tag=release.tag_name;
-        if(prior!=null && new Version(prior.Substring(1))>=new Version(tag.Substring(1))) return;
+        if(!NeedsUpdate(prior,tag)) return;
         if(Storage.AnyRuntime()) throw new IOException("close the game before installing Menyoo");
         string original=Path.Combine(root,build), bin=IceAmd.Bin(original);
         if(!File.Exists(Path.Combine(bin,"larp.exe"))) throw new IOException("choose an installed Windows runtime");
