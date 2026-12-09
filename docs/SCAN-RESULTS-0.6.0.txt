@@ -1,4 +1,4 @@
-LARP Launcher 0.6.0 candidate | December 8, 2026 | Windows release held
+LARP Launcher 0.6.0 | December 8, 2026 | Windows release scan record
 SHA-256 of LarpLauncher.exe:
 ec2ed40cc884601066b35e1719ced1cd5bd5fa13812ee2173073bbcdc825e36f
 
@@ -22,6 +22,6 @@ a6668e7bca5a0de1df1ccbef0080dca45eb6befc6260ee601d71ec321d37b441  nvidia-profile
 Only the executable was submitted to VirusTotal. The optional runtime, mods,
 game content, drivers, debug checkpoint downloads and user imports are outside
 these results. The local and multi-engine results disagree. A specific cause
-has not been established. No public download or Chrome clearance test was
-performed for this candidate. No change to a user's security settings is needed
+has not been established. No Chrome clearance test was
+performed during this scan. No change to a user's security settings is needed
 to view the source, screenshots or this report.

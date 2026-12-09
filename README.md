@@ -1,6 +1,6 @@
 # LARP Launcher
 
-**0.6.0 candidate · Windows download on hold.** Microsoft and four other engines flagged the candidate executable on VirusTotal. Local Defender reported no threats on the same file. The cause is unresolved. This guide previews the candidate; 0.5.6 is still the published stable version. [Scan results](docs/SCAN-RESULTS-0.6.0.txt) · [Published downloads](https://github.com/ughhlarpers/larp-launcher/releases/latest)
+**Windows 0.6.0** · [Downloads](https://github.com/ughhlarpers/larp-launcher/releases/tag/v0.6.0) · [Scan results](docs/SCAN-RESULTS-0.6.0.txt). At release review, 5 of 69 VirusTotal engines flagged the Windows executable, including Microsoft. Local Defender reported no threats on the same file. The cause is unresolved.
 
 A Windows launcher for LARP. Use it to install a compatible runtime, launch your own game files, manage saves, prepare pipelines and inspect crashes. **You must supply the complete game folder yourself.** The launcher and runtime are separate downloads.
 
@@ -23,8 +23,8 @@ Keep one preset for your working build and use another to try a fork. Each tile 
 
 ## First launch on Windows
 
-1. For the published **0.5.6** version, download **larp-launcher-windows.zip** from its [release page](https://github.com/ughhlarpers/larp-launcher/releases/tag/v0.5.6). Choose **Extract All** into a writable folder you intend to keep. Use Windows x64 with .NET Framework 4.8.
-2. Open **LarpLauncher.exe** from that folder. The **0.6.0 candidate** packages the interface, fonts and artwork inside a single executable. Its checkpoints download individually.
+1. Open the [0.6.0 release](https://github.com/ughhlarpers/larp-launcher/releases/tag/v0.6.0), review the scan details and download **LarpLauncher.exe**. Place it in a writable folder you intend to keep. Use Windows x64 with .NET Framework 4.8.
+2. Open **LarpLauncher.exe** from that folder. Version **0.6.0** packages the interface, fonts and artwork inside a single executable. Its checkpoints download individually.
 3. Click **set up game** (or **guided setup** on a configured installation), then **choose game folder**. Select the folder that directly contains your own `game_scarlett_master.exe` and its accompanying data.
 4. Check **graphics card**, select **nvidia** or **amd** for the GPU you play on, and click **check setup**. Read the runtime name and destination. If the launcher flags incomplete game data, check the folder before continuing.
 5. Click **finish setup** and wait for installation to finish. For a standard packaged runtime you can skip the optional tools. Use **← back** if needed to return home.
@@ -101,7 +101,7 @@ Download **larp-launcher-script.zip** from the same release and extract it. This
 
 ## Back up, restore, or try a checkpoint
 
-Save and close the game, then open **settings → saves**. Choose **export saves** to save a ZIP backup of your current progress. To restore it, select **import saves → choose backup zip**. In the 0.6.0 candidate, open **debug saves**, click a checkpoint name, and confirm. Only that ZIP is downloaded and checked against its pinned SHA-256 before your progress is backed up. A matching ZIP from an older portable install also works offline. To return to your own progress, choose **restore previous saves** and confirm. You can try several checkpoints and reopen the launcher. It remembers the progress you had before the first checkpoint and backs up the current checkpoint when restoring. For backups made before this feature, use **import saves**. When replacing existing saves, the launcher keeps the previous folder beside the active saves. All presets sharing this game-data location see the imported progress.
+Save and close the game, then open **settings → saves**. Choose **export saves** to save a ZIP backup of your current progress. To restore it, select **import saves → choose backup zip**. In 0.6.0, open **debug saves**, click a checkpoint name, and confirm. Only that ZIP is downloaded and checked against its pinned SHA-256 before your progress is backed up. A matching ZIP from an older portable install also works offline. To return to your own progress, choose **restore previous saves** and confirm. You can try several checkpoints and reopen the launcher. It remembers the progress you had before the first checkpoint and backs up the current checkpoint when restoring. For backups made before this feature, use **import saves**. When replacing existing saves, the launcher keeps the previous folder beside the active saves. All presets sharing this game-data location see the imported progress.
 
 ## When something goes wrong
 
