@@ -8,6 +8,7 @@ using System.Windows.Forms;
 using System.Web.Script.Serialization;
 
 public sealed class LaunchPreset {
+    public string[] AddOns;
     public string Name, Resolution, Display, Console, Input, Build, Mod;
 }
 
@@ -81,12 +82,13 @@ sealed partial class Launcher {
         var values=p==null?new[]{resolution.Text,mode.Text,console.Text,input.Text}:new[]{p.Resolution,p.Display,p.Console,p.Input};
         var settings=String.Join(" · ",values.Where(v=>!String.IsNullOrEmpty(v)).ToArray());
         string mod=p!=null && !String.IsNullOrEmpty(p.Mod)?p.Mod:BuildMod(root,build);
+        if(p!=null && p.AddOns!=null && p.AddOns.Length>0)mod+=" + "+String.Join(", ",p.AddOns);
         summary.Text=BuildCaption(build)+" · "+mod+(playerId.Length==0?"":" · "+PlayerName(playerId));
         Describe(summary,(String.IsNullOrEmpty(name)?"preset":name)+" · "+summary.Text+Environment.NewLine+(settings.Length==0?"recommended defaults":settings));
     }
     void RememberPlay(string build,LaunchPreset preset,string mod){
         var saved=new RecentLaunch{Build=build};
-        if(preset!=null)saved.Preset=new LaunchPreset{Build=build,Mod=mod,Name=preset.Name,Resolution=preset.Resolution,
+        if(preset!=null)saved.Preset=new LaunchPreset{Build=build,Mod=mod,AddOns=preset.AddOns,Name=preset.Name,Resolution=preset.Resolution,
             Display=preset.Display,Console=preset.Console,Input=preset.Input};
         lastPlay=saved;UpdatePlaySummary();
         string tmp=RecentPath+"."+Guid.NewGuid().ToString("N")+".tmp";
@@ -115,6 +117,7 @@ sealed partial class Launcher {
         var choices=new[]{preset.Resolution,preset.Console,preset.Display,preset.Input}.Where(v=>!String.IsNullOrWhiteSpace(v)).ToList();
         string build=String.IsNullOrEmpty(preset.Build)?"auto · "+BuildCaption(version.Text):BuildCaption(preset.Build);
         if(!String.IsNullOrEmpty(preset.Mod))choices.Insert(0,preset.Mod);
+        if(preset.AddOns!=null)choices.AddRange(preset.AddOns);
         string title=String.IsNullOrWhiteSpace(preset.Name)?"preset "+(index+1):preset.Name.Trim();
         return title+Environment.NewLine+build+Environment.NewLine+(choices.Count==0?"recommended - default":String.Join(" · ",choices));
     }
@@ -178,6 +181,17 @@ sealed partial class Launcher {
         }finally{if(File.Exists(temp))File.Delete(temp);}
     }
 
+    async System.Threading.Tasks.Task DownloadPresetMod(string build,string name,Form owner){
+        var item=StoryMod.Find(name);
+        if(item==null && name!="Menyoo")throw new IOException("unknown mod");
+        var release=await System.Threading.Tasks.Task.Run(()=>item==null?Menyoo.Latest():item.Latest());
+        string installed=item==null?Menyoo.Installed(root,build):item.Installed(root,build);
+        if(item==null?!Menyoo.NeedsUpdate(installed,release.tag_name):installed==release.tag_name)return;
+        if(Storage.AnyRuntime())throw new IOException("close the game before downloading mods");
+        string prompt="Download "+name+" "+release.tag_name+" from "+(item==null?"joeplenty/menyoo-dx12":item.Repository)+" for "+BuildCaption(build)+"? This installs third-party code in a separate runtime copy."+(item==null?"":item.DependencyNote(build));
+        if(MessageBox.Show(owner,prompt,"mod download",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)throw new OperationCanceledException("download cancelled");
+        await System.Threading.Tasks.Task.Run(()=>{if(item==null)Menyoo.Install(root,build,release);else item.Install(root,build,release,Storage.AnyRuntime);});
+    }
     async void EditPreset(int slot, Button button) {
         using(var dialog=new LauncherWindow{Text="edit preset "+(slot+1),Font=Font,BackColor=Color.Black,ForeColor=Color.WhiteSmoke,
                 ClientSize=new Size(475,355),StartPosition=FormStartPosition.CenterParent,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false}){
@@ -190,9 +204,16 @@ sealed partial class Launcher {
             foreach(var item in version.Items)build.Items.Add(item);
             if(!String.IsNullOrEmpty(initial.Build) && !build.Items.Contains(initial.Build))build.Items.Add(initial.Build);
             build.SelectedIndex=0;SelectValue(build,initial.Build??"follow launcher");row("build for this preset",build);
-            var mod=List();mod.Items.Add("use build setting");mod.Items.AddRange(modNames);
-            mod.SelectedIndex=0;if(mod.Items.Contains(initial.Mod??""))mod.SelectedItem=initial.Mod;
-            row("mod for this preset",mod);
+            var mod=List();mod.Items.AddRange(new[]{"use build setting","no mod"});mod.Items.AddRange(StoryMod.Menus);
+            var legacy=StoryMod.AddOns.FirstOrDefault(m=>m.Name==initial.Mod);
+            mod.SelectedIndex=0;if(legacy!=null)mod.SelectedIndex=1;else if(mod.Items.Contains(initial.Mod??""))mod.SelectedItem=initial.Mod;
+            row("trainer menu",mod);
+            var desc=new Label{AutoSize=true};row("",desc);
+            mod.SelectedIndexChanged+=delegate{desc.Text=StoryMod.Description(mod.Text);};desc.Text=StoryMod.Description(mod.Text);
+            var extras=new CheckedListBox{CheckOnClick=true,IntegralHeight=false,Height=132,BackColor=Color.Black,ForeColor=Color.White};
+            foreach(var m in StoryMod.AddOns)extras.Items.Add(m.Name+"   ·   "+StoryMod.Description(m.Name),m==legacy || (initial.AddOns??new string[0]).Contains(m.Name));
+            row("optional add-ons",extras);
+            Func<string[]> checkedNames=()=>extras.CheckedIndices.Cast<int>().Select(i=>StoryMod.AddOns[i].Name).ToArray();
             Func<string,ComboBox,string,ComboBox> choice=(label,source,value)=>{
                 var box=List();box.Items.Add(Recommended);
                 foreach(string item in source.Items)if(item!="Game setting")box.Items.Add(item);
@@ -200,17 +221,34 @@ sealed partial class Launcher {
             };
             var res=choice("resolution",resolution,initial.Resolution);var display=choice("display",mode,initial.Display);
             var machine=choice("console",console,initial.Console);var controls=choice("controls",input,initial.Input);
-            var note=new Label{AutoSize=true,MaximumSize=new Size(435,0),Text="install mods for your chosen build under builds → installed. saving this preset selects its mod for this slot only."};
+            var note=new Label{AutoSize=true,MaximumSize=new Size(435,0),Text="Choose one menu and tick any add-ons. Download your choices for this build before playing."};
             int line=grid.RowCount++;grid.Controls.Add(note,0,line);grid.SetColumnSpan(note,2);
             var bar=new FlowLayoutPanel{AutoSize=true,WrapContents=false};
             line=grid.RowCount++;grid.Controls.Add(bar,0,line);grid.SetColumnSpan(bar,2);
+            var download=Btn("download selected");bar.Controls.Add(download);
             var reset=Btn("reset");var save=Btn("save");var start=Btn("save & launch");var cancel=Btn("cancel");
             start.UseMnemonic=false;bar.Controls.AddRange(new Control[]{reset,save,start,cancel});cancel.DialogResult=DialogResult.Cancel;dialog.CancelButton=cancel;cancel.Click+=delegate{dialog.Close();};
-            reset.Click+=delegate{name.Clear();foreach(var box in new[]{build,mod,res,display,machine,controls})box.SelectedIndex=0;};
+            download.Click+=async delegate{
+                string id=build.SelectedIndex==0?version.Text:build.Text;
+                try{
+                    if(!Packages.IsVersion(id))throw new IOException("choose an installed build first");
+                    string menu=mod.SelectedIndex==0?BuildMod(root,id):mod.Text;
+                    var names=new[]{menu}.Concat(checkedNames()).Where(n=>n!="no mod").Distinct().ToArray();
+                    if(names.Length==0){note.Text="choose a menu or add-on to download";return;}
+                    dialog.Enabled=false;
+                    foreach(string n in names){
+                        note.Text="checking "+n+" for "+BuildCaption(id)+"…";
+                        await DownloadPresetMod(id,n,this);
+                    }
+                    note.Text="ready for "+BuildCaption(id)+" · "+String.Join(", ",names);
+                }catch(Exception ex){note.Text=ex.Message;}
+                finally{if(!dialog.IsDisposed)dialog.Enabled=true;}
+            };
+            reset.Click+=delegate{for(int i=0;i<extras.Items.Count;i++)extras.SetItemChecked(i,false);name.Clear();foreach(var box in new[]{build,mod,res,display,machine,controls})box.SelectedIndex=0;};
             Func<ComboBox,string> selected=box=>box.SelectedIndex==0?null:box.Text;
             Action<bool> finish=launch=>{
                 try{
-                    StoreSlot(slot,new LaunchPreset{Name=name.Text.Trim(),Build=selected(build),Mod=mod.SelectedIndex==0?null:(string)mod.SelectedItem,Resolution=selected(res),Display=selected(display),Console=selected(machine),Input=selected(controls)});
+                    StoreSlot(slot,new LaunchPreset{Name=name.Text.Trim(),Build=selected(build),AddOns=checkedNames(),Mod=mod.SelectedIndex==0?null:(string)mod.SelectedItem,Resolution=selected(res),Display=selected(display),Console=selected(machine),Input=selected(controls)});
                     button.Text=SlotLabel(slot,slots[slot]);dialog.DialogResult=launch?DialogResult.Yes:DialogResult.OK;dialog.Close();
                 }catch(Exception ex){note.Text=ex.Message;}
             };

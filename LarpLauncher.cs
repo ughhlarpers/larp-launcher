@@ -678,42 +678,38 @@ sealed partial class Launcher : LauncherWindow {
         Describe(amdTools,"Edit Radeon runtime options or open the complete upstream graphics, controls and troubleshooting panel.");
         amdTools.Click+=delegate{try{IceAmd.Edit(this,root,version.Text,game.Text);}catch(Exception ex){status.Text=ex.Message;}};Row("",latestInstalled);
         var modSwitch=List();modSwitch.Items.AddRange(modNames);
-        var modUpdate=Btn("install Menyoo");
-        var modCatalog=List(false);modCatalog.Items.AddRange(StoryMod.Catalog);modCatalog.SelectedIndex=0;var keroseneButton=Btn("install");
-        Release knownMenyoo=null;
-        DateTime nextMenyooCheck=DateTime.MinValue;
-        bool checkingMenyoo=false;
+        var modGroup=List(false);Choices(modGroup,"trainer menus","add-ons");
+        var modCatalog=List(false);var modDownload=Btn("download");var catalogDescription=new Label{AutoSize=true};
+        Release knownMenyoo=null; bool checkingMenyoo=false; DateTime nextMenyooCheck=DateTime.MinValue;
         Action refreshMod=()=>{
-            string installed=Menyoo.Installed(root,version.Text);
-            var story=StoryMod.Selected(root,version.Text);
-            modSwitch.Enabled=!busy && version.SelectedIndex>=0;
-            modSwitch.SelectedItem=story!=null?story.Name:Menyoo.Enabled(root,version.Text)?"Menyoo":"no mod";
-            playSelected.Enabled=modUpdate.Enabled=keroseneButton.Enabled=!busy && version.SelectedIndex>=0;
-            var item=(StoryMod)modCatalog.SelectedItem;
-
-            keroseneButton.Text=version.SelectedIndex>=0 && Packages.IsVersion(version.Text) && item.Installed(root,version.Text)!=""?PlayerLabels.Get("update"):PlayerLabels.Get("install");
-            bool newer=installed!=null && knownMenyoo!=null && Menyoo.NeedsUpdate(installed,knownMenyoo.tag_name);
-            modUpdate.Text=newer?"update Menyoo to "+knownMenyoo.tag_name:installed==null?"install Menyoo":"update Menyoo";
-            Describe(modUpdate,"Check the latest stable Menyoo release for this build and choose whether to install it.");
-            Describe(modSwitch,"Choose the installed mod for play. Each preset can override this choice.");
+            string id=version.Text,n=modCatalog.SelectedItem as string;
+            bool valid=version.SelectedIndex>=0 && Packages.IsVersion(id);
+            modSwitch.Enabled=!busy && valid;
+            modSwitch.SelectedItem=valid?BuildMod(root,id):"no mod";
+            playSelected.Enabled=!busy && valid;
+            modDownload.Enabled=!busy && valid && n!=null;
+            if(n==null)return;
+            string tag=valid?(n=="Menyoo"?Menyoo.Installed(root,id):StoryMod.Find(n).Installed(root,id)):null;
+            modDownload.Text=String.IsNullOrEmpty(tag)?"download":"check update";
+            if(n=="Menyoo" && tag!=null && knownMenyoo!=null && Menyoo.NeedsUpdate(tag,knownMenyoo.tag_name))modDownload.Text="update to "+knownMenyoo.tag_name;
+            catalogDescription.Text=StoryMod.Description(n)+(String.IsNullOrEmpty(tag)?"":" · installed "+tag);
         };
-        Action checkVisibleMod=async ()=>{
-            if(!modUpdate.Visible || checkingMenyoo || busy || DateTime.UtcNow<nextMenyooCheck ||
-                Menyoo.Installed(root,version.Text)==null)return;
+        Action checkMenuUpdate=async ()=>{
+            if(!modDownload.Visible || modCatalog.Text!="Menyoo" || !Packages.IsVersion(version.Text) ||
+                Menyoo.Installed(root,version.Text)==null || busy || checkingMenyoo || DateTime.UtcNow<nextMenyooCheck)return;
             checkingMenyoo=true;
-            try{
-                knownMenyoo=await Task.Run(()=>Menyoo.Latest());
-                nextMenyooCheck=DateTime.UtcNow.AddMinutes(15);
-            }catch(Exception ex){
-                Trace.WriteLine(ex.Message);
-                nextMenyooCheck=DateTime.UtcNow.AddMinutes(1);
-            }finally{
-                checkingMenyoo=false;
-                if(!IsDisposed && !Disposing)refreshMod();
-            }
+            try{knownMenyoo=await Task.Run(()=>Menyoo.Latest());nextMenyooCheck=DateTime.UtcNow.AddMinutes(15);}
+            catch(Exception ex){Trace.WriteLine(ex.Message);nextMenyooCheck=DateTime.UtcNow.AddMinutes(1);}
+            finally{checkingMenyoo=false;if(!IsDisposed && !Disposing)refreshMod();}
         };
-        modUpdate.VisibleChanged+=delegate{checkVisibleMod();};
-        version.SelectedIndexChanged+=delegate{refreshMod();checkVisibleMod();};
+        modDownload.VisibleChanged+=delegate{checkMenuUpdate();};
+        Action filterMods=()=>{
+            modCatalog.Items.Clear();
+            modCatalog.Items.AddRange(modGroup.SelectedIndex==0?StoryMod.Menus:StoryMod.AddOns.Select(m=>m.Name).ToArray());
+            modCatalog.SelectedIndex=0;
+        };
+        modGroup.SelectedIndexChanged+=delegate{filterMods();};modCatalog.SelectedIndexChanged+=delegate{refreshMod();checkMenuUpdate();};
+        version.SelectedIndexChanged+=delegate{refreshMod();checkMenuUpdate();};filterMods();
         modSwitch.SelectionChangeCommitted+=delegate{
             string choice=(string)modSwitch.SelectedItem;
             try{
@@ -729,46 +725,19 @@ sealed partial class Launcher : LauncherWindow {
             }catch(Exception ex){status.Text=ex.Message;}
             refreshMod();
         };
-        modUpdate.Click+=async delegate{
-            if(busy)return;
-            string build=version.Text;
-            try {
-                busy=true;EnabledState();keroseneButton.Enabled=modUpdate.Enabled=false;
-                status.Text="checking Menyoo releases…";
-                var release=await Task.Run(()=>Menyoo.Latest());
-                string installed=Menyoo.Installed(root,build);
-                knownMenyoo=release;
-                if(!Menyoo.NeedsUpdate(installed,release.tag_name)){
-                    status.Text="Menyoo "+installed+" is up to date for "+BuildCaption(build);return;
-                }
-                if(Storage.AnyRuntime()){status.Text="close the game before installing Menyoo";return;}
-                string action=installed==null?"Install Menyoo ":"Update Menyoo from "+installed+" to ";
-                if(MessageBox.Show(this,action+release.tag_name+" from joeplenty/menyoo-dx12 for "+BuildCaption(build)+"? This creates a separate copy of the runtime. Menyoo runs third-party code when you play with it enabled.","optional Menyoo download",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes){status.Text="download cancelled";return;}
-                status.Text="downloading and verifying Menyoo…";
-                await Task.Run(()=>Menyoo.Install(root,build,release));
-                status.Text="Menyoo "+release.tag_name+" ready · right-click a preset to choose its mod";
-            }catch(Exception ex){status.Text=ex.Message;}
-            finally{busy=false;EnabledState();refreshMod();}
-        };
-        refreshMod();
-        keroseneButton.Click+=async delegate{
+        modDownload.Click+=async delegate{
             if(busy || !Packages.IsVersion(version.Text))return;
-            string build=version.Text;
-            var mod=(StoryMod)modCatalog.SelectedItem;
+            string build=version.Text,n=(string)modCatalog.SelectedItem;
             try{
-                busy=true;EnabledState();keroseneButton.Enabled=modUpdate.Enabled=false;
-                status.Text="checking "+mod.Name+" releases…";
-                var release=await Task.Run(()=>mod.Latest());
-                if(mod.Installed(root,build)==release.tag_name){status.Text=mod.Name+" is up to date for "+BuildCaption(build);return;}
-                if(Storage.AnyRuntime()){status.Text="close the game before installing "+mod.Name;return;}
-                if(MessageBox.Show(this,"Install "+mod.Name+" "+release.tag_name+" from "+mod.Repository+" for "+BuildCaption(build)+"? This downloads third-party code into a separate runtime copy."+mod.DependencyNote(build),"optional mod download",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes){status.Text="download cancelled";return;}
-                status.Text="downloading and verifying "+mod.Name+"…";
-                await Task.Run(()=>mod.Install(root,build,release,Storage.AnyRuntime));
-                status.Text=mod.Name+" ready · right-click a preset to choose its mod";
-            }catch(Exception ex){status.Text=ex.Message;}
+                busy=true;EnabledState();refreshMod();
+                status.Text="checking "+n+"…";
+                await DownloadPresetMod(build,n,this);
+                status.Text=n+" ready for "+BuildCaption(build);
+            }catch(OperationCanceledException){status.Text="download cancelled";}
+            catch(Exception ex){status.Text=ex.Message;}
             finally{busy=false;EnabledState();refreshMod();}
         };
-        Actions("Menyoo",modUpdate);Row(PlayerLabels.Get("more mods"),modCatalog,keroseneButton);modCatalog.SelectedIndexChanged+=delegate{refreshMod();};
+        Row("mod library",modGroup);Row("download",modCatalog,modDownload);Row("",catalogDescription);
         Row("shader cache",privateCache);
         Describe(privateCache,"Applies to the selected build, including presets pinned to it. Starts an empty cache on first use. Uncheck to use the existing shared cache again. Saves use the same location.");
         version.SelectedIndexChanged+=delegate{privateCache.Enabled=version.SelectedIndex>=0;privateCache.Checked=separateCaches.Contains(version.Text);};
@@ -1046,7 +1015,8 @@ sealed partial class Launcher : LauncherWindow {
                 DateTime launch=DateTime.UtcNow.AddSeconds(-2);
                 string launchMod=warming?null:(preset==null?null:preset.Mod)??BuildMod(root,build);
                 if(!warming)ApplyLaunchMod(root,build,info,launchMod);
-                if(launchMod=="Account Name")info.EnvironmentVariables["IGNITION_ACCOUNT_NAME"]=PlayerName(playerId);
+                if(!warming && preset!=null)StoryMod.Combine(root,build,info,launchMod,preset.AddOns);
+                if(!warming && (launchMod=="Account Name" || (preset!=null && (preset.AddOns??new string[0]).Contains("Account Name"))))info.EnvironmentVariables["IGNITION_ACCOUNT_NAME"]=PlayerName(playerId);
                 int pid=Warmup.Start(info,warming,SessionFinished);observed[pid]=launch;details.Visible=false;if(!warming)WatchPointer(pid);
                 if(firstRebuild){try{File.WriteAllText(notice,"shown");}catch(IOException){}catch(UnauthorizedAccessException){}}
                 NoticeDuringGame();

@@ -41,6 +41,84 @@ sealed class StoryMod {
         if(this==Merit)return " Meritline v1.0.0 is an upstream prerelease.";
         return "";
     }
+    internal static readonly StoryMod[] AddOns={Gps,Merit,Editor,Account,Title,Swap};
+    internal static readonly string[] Menus={"Menyoo",Kerosene.Name,Vice.Name};
+    internal static string Description(string name){
+        switch(name){
+            case "Menyoo": return "Spawn vehicles and arrange objects in the world.";
+            case "kerosene": return "Change outfits, characters and vehicles in game.";
+            case "x3Vice": return "Teleport, change weapons and manage NPC squads.";
+            case "x3GPS": return "Change how GPS routes to your waypoint.";
+            case "Meritline": return "Track achievements with an in-game overlay.";
+            case "Modmee Character Editor": return "Edit body shape and clothing fit.";
+            case "Account Name": return "Show your launcher player name in game.";
+            case "Window Title": return "Keep the game window titled Grand Theft Auto VI.";
+            case "protagonist swap": return "Replace Jason or Lucia with a side character.";
+            case "no mod": return "Launch without a trainer menu.";
+            default: return "Follow the selection saved for this build.";
+        }
+    }
+    internal static string[] Extras(string[] names){
+        names=names??new string[0];
+        if(names.Any(n=>!AddOns.Any(m=>m.Name==n)))throw new IOException("unknown add-on in preset");
+        return AddOns.Select(m=>m.Name).Where(names.Contains).ToArray();
+    }
+    internal static void Combine(string root,string build,ProcessStartInfo info,string primary,string[] names){
+        var extras=Extras(names).Where(n=>n!=primary).ToArray();
+        if(extras.Length==0)return;
+        // A lone add-on already has a complete, independently installed runtime.
+        if(primary=="no mod" && extras.Length==1){Find(extras[0]).Apply(root,build,info);return;}
+        string primaryBin=Path.GetDirectoryName(info.FileName);
+        bool flat=primary=="Menyoo" || primary=="no mod";
+        flat=flat && !IceAmd.IsBuild(build);
+        string primaryRoot=flat?primaryBin:Path.GetDirectoryName(primaryBin);
+        var fingerprint=new System.Text.StringBuilder(primaryRoot);
+        foreach(var name in extras){
+            var mod=Find(name);string tag=mod.Installed(root,build);
+            if(tag=="")throw new IOException("download "+name+" for "+build+" in the preset editor first");
+            fingerprint.Append('|').Append(name).Append('|').Append(tag);
+        }
+        string key;
+        using(var sha=System.Security.Cryptography.SHA256.Create())
+            key=BitConverter.ToString(sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(fingerprint.ToString()))).Replace("-","").Substring(0,24);
+        string home=Directory.CreateDirectory(Path.Combine(root,"profile","mod-sets")).FullName;
+        const string marker=".preset-ready";
+        string result=Path.Combine(home,key,build);
+        if(!File.Exists(Path.Combine(result,marker))){
+            string stage=Directory.CreateDirectory(Path.Combine(home,".stage-"+Guid.NewGuid().ToString("N"))).FullName;
+            try{
+                string runtime=Path.Combine(stage,build),bin=Path.Combine(runtime,"bin");
+                Menyoo.CopyFolder(primaryRoot,flat?bin:runtime,File.Copy);
+                foreach(var name in extras)Find(name).Overlay(root,build,bin);
+                File.WriteAllText(Path.Combine(runtime,marker),fingerprint.ToString());
+                Menyoo.Commit(stage,home,key,build,marker);
+            }finally{Imports.CleanInstallDirectory(stage);}
+        }
+        info.FileName=Path.Combine(result,"bin","larp.exe");
+    }
+    void Overlay(string root,string build,string dest){
+        string source=Path.Combine(Folder(root,build),Installed(root,build),build,"bin");
+        string plugin=EntryFor(build);
+        Action<string,string> merge=(from,to)=>{
+            if(File.Exists(to)){
+                if(Imports.Hash(from)!=Imports.Hash(to))throw new IOException(Name+" needs a different "+Path.GetFileName(to)+". Choose another combination.");
+            }else File.Copy(from,to);
+        };
+        Action<string> copy=relative=>{
+            string from=Path.Combine(source,relative),to=Path.Combine(dest,relative);
+            if(Directory.Exists(from)){Menyoo.CopyFolder(from,to,merge);return;}
+            Directory.CreateDirectory(Path.GetDirectoryName(to));merge(from,to);
+        };
+        copy(plugin);
+        if(this==Gps)copy(Path.Combine(Path.GetDirectoryName(plugin),"x3gps.ini"));
+        if(this==Swap && File.Exists(Path.Combine(source,"protagonist-swap.ini")))copy("protagonist-swap.ini");
+        bool bridge=!NativeMods(build) && (this==Gps || this==Merit);
+        if(NeedsVise || bridge){
+            foreach(var part in new[]{"xinput1_4.dll","vise_core.dll","vise.ini","profiles","licenses"})copy(part);
+            if(bridge)copy("plugins/dll-bridge.asi");
+            if(this==Editor)copy("plugins");
+        }
+    }
     static string Home(string root,string build){
         if(!Packages.IsVersion(build))throw new IOException("choose an installed build first");
         return Path.Combine(root,"profile","story-mods",build);
