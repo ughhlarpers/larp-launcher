@@ -1,6 +1,6 @@
 # LARP Launcher
 
-**Windows 0.6.1** · [Downloads](https://github.com/ughhlarpers/larp-launcher/releases/tag/v0.6.1) · [Scan results](docs/SCAN-RESULTS-0.6.1.txt). Local Defender reported no threats. Multiple VirusTotal vendors flagged the executable. The cause remains unresolved.
+**Windows 0.7.0** · [Downloads](https://github.com/ughhlarpers/larp-launcher/releases/tag/v0.7.0) · [Release scan record](docs/SCAN-RESULTS-0.7.0.txt)
 
 A Windows launcher for LARP. Use it to install a compatible runtime, launch your own game files, manage saves, prepare pipelines and inspect crashes. **You must supply the complete game folder yourself.** The launcher and runtime are separate downloads.
 
@@ -8,14 +8,14 @@ A Windows launcher for LARP. Use it to install a compatible runtime, launch your
 
 ![Home with three editable presets and the last-used play configuration](docs/release-gallery/02-play.png)
 
-## Development preview: players, mods and mouse controls
+## New in 0.7.0 · players, mods and mouse controls
 
 - **Settings → Players.** The original player uses your existing save location. Add a named player to start with a separate save and game-settings folder. Choose a picture, switch back to your original player, or archive and restore a player. **Settings → Saves** shows whose progress you are editing. Shader caches and installed builds remain shared according to your build preferences. The external Series X package script manages its own data and is available with the original player.
 - **Builds → Installed → More mods.** Choose the build first, then a mod and **Install**. Right-click a home preset to play with that mod. Menyoo, Kerosene, x3Vice, x3GPS, Meritline, Modmee Character Editor, Account Name, Window Title and Protagonist Swap are available. Each installation uses a separate runtime copy and disk space. The menu supports one managed mod per preset. LarpCity 1.3.0 and newer can load supported native mods directly; other packages may require VISE. The launcher verifies the release assets and pins the fallback DLL bridge by revision and hash. [Ignition and its MIT-licensed bridge](https://github.com/zro-zro-zro-zro/Ignition) · [VISE](https://github.com/letilav0/VISE)
 - **Settings → Mouse.** Optionally keep the pointer inside a focused game window after clicking. Choose shortcuts for cursor visibility and the normal close-game confirmation. The launcher releases the pointer and shortcuts when the game loses focus. These controls start off. The play session must be started by this launcher.
 - New player and mouse control labels follow the Windows display language for English, German, Spanish, French, Italian, Polish, Portuguese, Russian and Turkish. The rest of the launcher retains its existing language.
 
-This is a Windows LARP development build. Installer checks used isolated 1.2.4 and 1.3.0 test folders; they do not establish in-game compatibility for every fork, title update or mod. The published 0.6.1 download predates these features.
+We checked Windows installation and preset startup for all four listed builds. Each preset opened its selected runtime. Full gameplay and Radeon hardware testing are still pending.
 
 ## Why use this launcher?
 
@@ -32,7 +32,7 @@ Keep one preset for your working build and use another to try a fork. Each tile 
 
 ## First launch on Windows
 
-1. Open the [0.6.1 release](https://github.com/ughhlarpers/larp-launcher/releases/tag/v0.6.1), review the scan details and download **LarpLauncher.exe**. Place it in a writable folder you intend to keep. Use Windows x64 with .NET Framework 4.8.
+1. Open the [0.7.0 release](https://github.com/ughhlarpers/larp-launcher/releases/tag/v0.7.0), review the scan details and download **LarpLauncher.exe**. Place it in a writable folder you intend to keep. Use Windows x64 with .NET Framework 4.8.
 2. Open **LarpLauncher.exe** from that folder. Version **0.6.0** packages the interface, fonts and artwork inside a single executable. Its checkpoints download individually.
 3. Click **set up game** (or **guided setup** on a configured installation), then **choose game folder**. Select the folder that directly contains your own `game_scarlett_master.exe` and its accompanying data.
 4. Check **graphics card**, select **nvidia** or **amd** for the GPU you play on, and click **check setup**. Read the runtime name and destination. If the launcher flags incomplete game data, check the folder before continuing.
@@ -51,7 +51,7 @@ Keep one preset for your working build and use another to try a fork. Each tile 
 
 Keep the existing **profile** and runtime folders in place. Replacing the executable preserves your presets, custom paths and installed mods. The game files and shader cache can stay where they are. To go back to the old launcher, close the new one and open **LarpLauncher-backup.exe**. If an update opens with **set up game** and empty presets, check whether you launched a copy inside Downloads before changing any settings.
 
-## Project-listed Windows builds in the development launcher
+## Project-listed Windows builds
 
 Open **Builds → Download a build**. Choose a publisher to see what its build is for. Release ZIPs are checked against the size and SHA-256 published by GitHub. That check establishes that the bytes match the publisher’s asset. Antivirus results and gameplay compatibility are separate questions.
 

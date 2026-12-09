@@ -1,0 +1,18 @@
+LARP Launcher 0.7.0 | Windows | December 8, 2026
+
+Microsoft Defender custom scan of the release directory: found no threats.
+Engine 1.1.26110.6, definitions 1.465.8.0.
+Files scanned (SHA-256):
+58679c3372d20306e0423d0be53bef6a8c5e8f85f8ba93e03d2a16355a059703  larp-launcher-script.zip
+991106c9db053e47e9ef4630f8bbd74c12ecbf9f548edcdb56975848cc6c0a76  LarpLauncher.exe
+a6668e7bca5a0de1df1ccbef0080dca45eb6befc6260ee601d71ec321d37b441  nvidia-profile.zip
+
+Separate Defender scans of four third-party release ZIPs and the isolated installed directory found no threats. Download sizes and SHA-256 matched the tagged GitHub assets.
+larp-v1.3.0-windows-FULL.zip 4b8e5aa91feb90ff199679624efef402dc9864d11773533fc7d075d734873be7
+Larp-dilih-1.2.4.2.zip af1ab2d5df95d4a4a0f2762bb2bfa50ce57519b4cafb301444399f2f1cbdd912
+DelusionFix.zip 8b7a60abf27c12ccd91554e2d8dcdd236ad915e10632a9c3f0d8fc0b0b1c28d8
+larp-amd-4.6.1.zip 6038e5e303c7c490bf4d4977410b5cc571e04837583ec04da2988203399d797d
+
+The release executable reopened each saved preset and started its selected runtime against an intentionally invalid test title. All four reached title validation. Gameplay and Radeon hardware compatibility remain unverified. Optional mods and future downloads are outside this scan.
+
+No VirusTotal verdict was obtained for this exact 0.7.0 executable. The 0.6.1 executable had unresolved multi-engine detections. These are different files. Local scan results cannot guarantee safety or future detection outcomes.
