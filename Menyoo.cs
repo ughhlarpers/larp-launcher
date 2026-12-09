@@ -72,11 +72,11 @@ internal static class Menyoo {
     static void CopyVerified(string source,string dest) {
         File.Copy(source,dest);
         if(Imports.Hash(source)!=Imports.Hash(dest))
-            throw new IOException("Menyoo file verification failed: "+Path.GetFileName(source));
+            throw new IOException("mod file verification failed: "+Path.GetFileName(source));
     }
-    static void Commit(string stage,string home,string tag,string build) {
+    internal static void Commit(string stage,string home,string tag,string build,string manifestName=Manifest) {
         string dest=Path.Combine(home,tag);
-        string marker=Path.Combine(build,Manifest);
+        string marker=Path.Combine(build,manifestName);
         string journal=Path.Combine(home,".copying-"+tag);
         // Serialize publication across launcher instances. Closing the handle also releases the lock after a crash.
         using(new FileStream(Path.Combine(home,".install.lock"),FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None)) {
@@ -87,7 +87,7 @@ internal static class Menyoo {
                 File.Delete(journal);
             }
             if(Directory.Exists(dest) || File.Exists(dest))
-                throw new IOException("the Menyoo destination already exists and could not be identified");
+                throw new IOException("the mod destination already exists and could not be identified");
             try {
                 Directory.Move(stage,dest);
                 return;
@@ -97,7 +97,7 @@ internal static class Menyoo {
                 if(ex.HResult!=unchecked((int)0x80070005)) throw;
             }
             string sourceManifest=Path.Combine(stage,marker);
-            string pending=Path.Combine(dest,build,Manifest+"."+Guid.NewGuid().ToString("N"));
+            string pending=Path.Combine(dest,build,manifestName+"."+Guid.NewGuid().ToString("N"));
             using(File.Create(journal)) {}
             try {
                 CopyFolder(stage,dest,(source,target)=>{

@@ -88,8 +88,9 @@ sealed class StoryMod {
                     }
                 }
                 if(running())throw new IOException("close the game before finishing installation");
-                string dest=Path.Combine(folder,tag);
-                if(!Directory.Exists(dest))Directory.Move(ready,dest);
+                const string marker=".story-mod-complete";
+                File.WriteAllText(Path.Combine(runtime,marker),tag);
+                Menyoo.Commit(ready,folder,tag,build,marker);
                 Write(Path.Combine(folder,"installed"),tag);
             }finally{Imports.CleanInstallDirectory(temp);}
         }

@@ -1,0 +1,18 @@
+LARP Launcher 0.6.1 | Windows release scan | December 8, 2026
+SHA-256: 2143fc56e8b767eece54b993d180eb698e5011e6d3b541d0ea0d1d793af24e33  LarpLauncher.exe
+
+Microsoft Defender Antivirus: custom directory scan of the release EXE,
+followed by a scan including the script ZIP and optional driver profile ZIP.
+Both returned "found no threats". Real-time protection enabled.
+Engine 1.1.26110.6; definitions 1.465.8.0.
+
+VirusTotal: 4 of 69 flagged the exact EXE when the analysis finished.
+Elastic: Malicious (high Confidence)
+Kaspersky: HEUR:Trojan.Win32.Generic
+Microsoft: Program:Win32/Wacapew.C!ml
+SecureAge: Malicious
+https://www.virustotal.com/gui/file/2143fc56e8b767eece54b993d180eb698e5011e6d3b541d0ea0d1d793af24e33
+
+The detections remain unresolved. No independent finding of a false positive.
+Later third-party downloads, game files and drivers are outside these results.
+The ZIPs match their 0.6.0 hashes. SHA256SUMS.txt lists the release assets.

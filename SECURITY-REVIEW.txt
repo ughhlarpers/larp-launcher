@@ -1,13 +1,15 @@
-LARP Launcher 0.6.0 | Security review | December 8, 2026
+LARP Launcher 0.6.1 | Security review | December 8, 2026
 
-Distribution status: released with detection disclosure. Local Defender reported no threats. Five of 69
+Distribution status: released with detection disclosure. Local Defender reported no threats. Multiple
 VirusTotal vendors flagged the exact executable, including Microsoft. The
-cause is unresolved. See docs/SCAN-RESULTS-0.6.0.txt for the hash, vendor
+cause is unresolved. See docs/SCAN-RESULTS-0.6.1.txt for the hash, vendor
 labels and scope. No clean multi-engine verdict or false-positive
 determination is claimed. This is a first-party report prepared by OpenAI
 Codex for the project. The Windows executable and script are unsigned.
 
-Changes reviewed for this release
+0.6.1 shares the verified-copy fallback between Menyoo and Kerosene. It checks each copied file and publishes the completion marker last. It requires no additional privileges.
+
+Launcher features
 The launcher embeds its interface artwork, icons, fonts, checkpoint manifest
 and guides. Opening a checkpoint can download its ZIP from a pinned GitHub
 commit; DebugCheckpoint.cs verifies size and SHA-256 before invoking the

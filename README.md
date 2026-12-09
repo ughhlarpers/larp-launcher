@@ -1,6 +1,6 @@
 # LARP Launcher
 
-**Windows 0.6.0** · [Downloads](https://github.com/ughhlarpers/larp-launcher/releases/tag/v0.6.0) · [Scan results](docs/SCAN-RESULTS-0.6.0.txt). At release review, 5 of 69 VirusTotal engines flagged the Windows executable, including Microsoft. Local Defender reported no threats on the same file. The cause is unresolved.
+**Windows 0.6.1** · [Downloads](https://github.com/ughhlarpers/larp-launcher/releases/tag/v0.6.1) · [Scan results](docs/SCAN-RESULTS-0.6.1.txt). Local Defender reported no threats. Multiple VirusTotal vendors flagged the executable. The cause remains unresolved.
 
 A Windows launcher for LARP. Use it to install a compatible runtime, launch your own game files, manage saves, prepare pipelines and inspect crashes. **You must supply the complete game folder yourself.** The launcher and runtime are separate downloads.
 
@@ -23,7 +23,7 @@ Keep one preset for your working build and use another to try a fork. Each tile 
 
 ## First launch on Windows
 
-1. Open the [0.6.0 release](https://github.com/ughhlarpers/larp-launcher/releases/tag/v0.6.0), review the scan details and download **LarpLauncher.exe**. Place it in a writable folder you intend to keep. Use Windows x64 with .NET Framework 4.8.
+1. Open the [0.6.1 release](https://github.com/ughhlarpers/larp-launcher/releases/tag/v0.6.1), review the scan details and download **LarpLauncher.exe**. Place it in a writable folder you intend to keep. Use Windows x64 with .NET Framework 4.8.
 2. Open **LarpLauncher.exe** from that folder. Version **0.6.0** packages the interface, fonts and artwork inside a single executable. Its checkpoints download individually.
 3. Click **set up game** (or **guided setup** on a configured installation), then **choose game folder**. Select the folder that directly contains your own `game_scarlett_master.exe` and its accompanying data.
 4. Check **graphics card**, select **nvidia** or **amd** for the GPU you play on, and click **check setup**. Read the runtime name and destination. If the launcher flags incomplete game data, check the folder before continuing.
@@ -135,7 +135,7 @@ The 0.5.1 Windows ZIP was withdrawn after Defender detected Trojan:Script/Wacata
 3. On Home, right-click a preset. Choose the **build for this preset** and **mod for this preset**, then click **save**. Choose **no mod** for a vanilla preset. **Use build setting** follows the default under **Settings → Launch → Show play defaults**.
 4. Click that preset to play. The next time you open the launcher, the top **Play** button repeats the last launch. The line beneath it shows the build and mod.
 
-Each installed mod takes additional disk space. Updating the launcher executable keeps existing installations in place. Warm-up and pipeline preparation use the ordinary runtime. [Menyoo releases](https://github.com/joeplenty/menyoo-dx12/releases) · [Kerosene releases](https://github.com/ACDevkit/Kerosene/releases)
+If 0.6.0 showed “access denied” at the end of a Kerosene install, update the launcher and click **install Kerosene** again. Version 0.6.1 can copy the staged files and verify each one when Windows denies the final folder rename. Each installed mod takes additional disk space. Updating the launcher executable keeps existing installations in place. Warm-up and pipeline preparation use the ordinary runtime. [Menyoo releases](https://github.com/joeplenty/menyoo-dx12/releases) · [Kerosene releases](https://github.com/ACDevkit/Kerosene/releases)
 
 Menu backgrounds use the loading-screen collection shared by @mnm345x. [Part one](https://x.com/mnm345x/status/2127394306294206635) · [Part two](https://x.com/mnm345x/status/2127394323335438377)
 
