@@ -10,7 +10,7 @@ static class MenuArtwork {
         "optional setup","kerosene","debug saves","import saves","storage","edit preset 1",
         "edit preset 2","edit preset 3","crash details","advanced settings","input bindings",
         "assign key","game settings","custom resolution","Radeon build settings",
-        "game settings/picture","game settings/untested","game settings/controls","saves","installed"
+        "game settings/picture","game settings/untested","game settings/controls","saves","installed","players","mouse"
     };
 
     internal static int Number(string screen){

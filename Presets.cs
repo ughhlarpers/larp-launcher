@@ -54,7 +54,7 @@ sealed partial class Launcher {
         }catch(IOException){}catch(UnauthorizedAccessException){}
         return id;
     }
-    static readonly string[] modNames={"no mod","Menyoo",StoryMod.Kerosene.Name};
+    static readonly string[] modNames=new[]{"no mod","Menyoo"}.Concat(StoryMod.Catalog.Select(m=>m.Name)).ToArray();
     RecentLaunch lastPlay;
     string RecentPath {get{return Path.Combine(Path.GetDirectoryName(profile),"last-play.json");}}
     void LoadRecentPlay(){
@@ -81,7 +81,7 @@ sealed partial class Launcher {
         var values=p==null?new[]{resolution.Text,mode.Text,console.Text,input.Text}:new[]{p.Resolution,p.Display,p.Console,p.Input};
         var settings=String.Join(" · ",values.Where(v=>!String.IsNullOrEmpty(v)).ToArray());
         string mod=p!=null && !String.IsNullOrEmpty(p.Mod)?p.Mod:BuildMod(root,build);
-        summary.Text=BuildCaption(build)+" · "+mod;
+        summary.Text=BuildCaption(build)+" · "+mod+(playerId.Length==0?"":" · "+PlayerName(playerId));
         Describe(summary,(String.IsNullOrEmpty(name)?"preset":name)+" · "+summary.Text+Environment.NewLine+(settings.Length==0?"recommended defaults":settings));
     }
     void RememberPlay(string build,LaunchPreset preset,string mod){
@@ -106,7 +106,7 @@ sealed partial class Launcher {
             if(Menyoo.Installed(root,build)==null)throw new IOException("install Menyoo for "+BuildCaption(build)+" under builds → installed first");
             Menyoo.Apply(root,build,info);return;
         }
-        var story=choice==StoryMod.Kerosene.Name?StoryMod.Kerosene:null;
+        var story=StoryMod.Find(choice);
         if(story==null)throw new IOException("unknown preset mod. right-click the preset to choose another.");
         if(story.Installed(root,build)=="")throw new IOException("install "+story.Name+" for "+BuildCaption(build)+" under builds → installed first");
         story.Apply(root,build,info);
@@ -128,7 +128,7 @@ sealed partial class Launcher {
         for(int i=0;i<slots.Length;i++){
             int slot=i;
             slots[i]=slots[i]??new LaunchPreset();
-            if(slots[i].Mod==StoryMod.Swap.Name)slots[i].Mod="no mod";
+
             var button=new PresetTile{Text=SlotLabel(i,slots[i]),FlatStyle=FlatStyle.Flat,BackColor=LauncherStyle.Surface,ForeColor=LauncherStyle.Text,Cursor=Cursors.Hand,Margin=new Padding(5)};
             button.FlatAppearance.BorderSize=0;
             button.UseMnemonic=false;button.AutoSize=false;button.Size=new Size(195,100);button.AutoEllipsis=true;

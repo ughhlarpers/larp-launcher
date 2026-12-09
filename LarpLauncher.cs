@@ -199,7 +199,7 @@ sealed partial class Launcher : LauncherWindow {
     readonly TableLayoutPanel settingsMore=new TableLayoutPanel();
     readonly Panel settingsHost=new Panel(),buildsHost=new Panel();
     readonly TableLayoutPanel importPage=new TableLayoutPanel();
-    readonly TableLayoutPanel installedPage=new TableLayoutPanel(), savesPage=new TableLayoutPanel();
+    readonly TableLayoutPanel installedPage=new TableLayoutPanel(), savesPage=new TableLayoutPanel(),playersPage=new TableLayoutPanel(),pointerPage=new TableLayoutPanel();
     Action<int> buildSection;
     const int InstalledPage=0, DownloadPage=1, ImportPage=2;
     TableLayoutPanel grid;
@@ -266,6 +266,7 @@ sealed partial class Launcher : LauncherWindow {
     }
     void LaunchPackage() {
         try {
+            if(playerId.Length!=0)throw new IOException("the package script uses its own saves; use managed play for this player");
             if(!HasPackage())throw new IOException("existing package missing: check series-x.cmd and the bin folder");
             if(packageWindow!=null && !packageWindow.HasExited)throw new IOException("the series x command window is already open");
             string config=Path.Combine(root,"game-dir.txt");
@@ -283,13 +284,13 @@ sealed partial class Launcher : LauncherWindow {
     }
     string CrashDirectory() {
         string cwd=File.Exists(game.Text)?Path.GetDirectoryName(Path.GetFullPath(game.Text)):root;
-        return Storage.Resolve(Support.DataRoot(overrides),cwd);
+        return Storage.Resolve(ActiveDataRoot(),cwd);
     }
     string PackageData { get {return HasPackage()?Path.Combine(root,"data"):null;} }
     void ResetCrashResolution(CrashReport report) {
         if(GameSession.Find(game.Text,HasPackage()?PackageExe:null).Count>0)throw new IOException("close the game before resetting resolution settings");
         string folder=Path.GetFileName(report.FilePath).Equals("crashes.log",StringComparison.OrdinalIgnoreCase)
-            ?Path.GetDirectoryName(report.FilePath):SaveImport.TitleFolder(game.Text,Support.DataRoot(overrides));
+            ?Path.GetDirectoryName(report.FilePath):SaveImport.TitleFolder(game.Text,ActiveDataRoot());
         ClearResolution(folder);
         SaveProfile();
     }
@@ -346,7 +347,7 @@ sealed partial class Launcher : LauncherWindow {
                 row.Controls.Add(new Label {Text="game running",AutoSize=true,Anchor=AnchorStyles.Left});
                 Describe(row,"Build: "+s.VersionName(root)+" · process "+s.Id);
                 if(s.HasWindow) {var show=Btn("return to game");show.Click+=delegate {try{s.Act(false);}catch(Exception ex){status.Text=ex.Message;}};row.Controls.Add(show);}
-                var stop=Btn("close game");stop.Click+=async delegate {
+                var stop=Btn("close game");stop.Name="close-"+s.Id;stop.Click+=async delegate {
                     if(MessageBox.Show(this,"Have you saved your progress? Choose Yes to close the game.","close game",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
                     if(!closingGames.Add(s.Id))return;
                     stop.Enabled=false;
@@ -368,13 +369,13 @@ sealed partial class Launcher : LauncherWindow {
         finally {checking=false;}
     }
     readonly HashSet<int> closingGames=new HashSet<int>();
-    static ComboBox List() {
+    static ComboBox List(bool formatBuild=true) {
         var box = new LauncherDropdown { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill, FlatStyle = FlatStyle.Flat,
             DrawMode = DrawMode.OwnerDrawFixed, BackColor = Color.FromArgb(28,28,28), ForeColor = Color.White };
-        box.DisplayLabel=item=>Packages.Display(item.ToString()).ToLowerInvariant();
+        box.DisplayLabel=item=>formatBuild?Packages.Display(item.ToString()).ToLowerInvariant():item.ToString();
         box.DropDown+=delegate{
             int width=box.Width;
-            foreach(object item in box.Items)width=Math.Max(width,TextRenderer.MeasureText(Packages.Display(item.ToString()),box.Font).Width+36);
+            foreach(object item in box.Items)width=Math.Max(width,TextRenderer.MeasureText(box.DisplayLabel(item),box.Font).Width+36);
             box.DropDownWidth=Math.Min(width,Screen.FromControl(box).WorkingArea.Width-32);
         };
         return box;
@@ -407,7 +408,7 @@ sealed partial class Launcher : LauncherWindow {
         var body=new Panel{Dock=DockStyle.Fill,Margin=Padding.Empty};
         body.Controls.AddRange(content);
         var bar=new FlowLayoutPanel{Dock=DockStyle.Top,AutoSize=true,WrapContents=true};
-        var buttons=titles.Select(Btn).ToArray();bar.Controls.AddRange(buttons);
+        var buttons=titles.Select(t=>Btn(PlayerLabels.Get(t))).ToArray();bar.Controls.AddRange(buttons);
         frame.Controls.Add(bar,0,0);frame.Controls.Add(body,0,1);host.Controls.Add(frame);
         Action<int> show=index=>ChangeView(delegate{
             host.Tag=titles[index];
@@ -481,6 +482,7 @@ sealed partial class Launcher : LauncherWindow {
         return String.IsNullOrWhiteSpace(shared)?Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"larp","cache"):shared;
     }
     void ApplyCache(ProcessStartInfo info,string build){
+        if(playerId.Length!=0)info.EnvironmentVariables["LARP_DATA_DIR"]=ActiveDataRoot();
         if(separateCaches.Contains(build))info.EnvironmentVariables["LARP_CACHE_DIR"]=CacheFor(build);
     }
     bool IsPrewarm(string id) {
@@ -561,12 +563,12 @@ sealed partial class Launcher : LauncherWindow {
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100)); layout.RowStyles.Add(new RowStyle(SizeType.Percent,100));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize)); layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         Controls.Add(layout); pages.Dock=DockStyle.Fill; layout.Controls.Add(pages,0,0);
-        foreach(var panel in new[]{settings,settingsMore,savesPage,installedPage,updates,importPage}) {
+        foreach(var panel in new[]{settings,settingsMore,savesPage,playersPage,pointerPage,installedPage,updates,importPage}) {
             panel.Dock=DockStyle.Fill; panel.Padding=new Padding(0,8,0,0); panel.ColumnCount=3; panel.AutoScroll=false;
             panel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize)); panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             panel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         }
-        Sections(settingsHost,new Control[]{settings,savesPage,settingsMore},new[]{"launch","saves","tools"});
+        Sections(settingsHost,new Control[]{settings,savesPage,playersPage,pointerPage,settingsMore},new[]{"launch","saves","players","mouse","tools"});
         buildSection=Sections(buildsHost,new Control[]{installedPage,updates,importPage},new[]{"installed","download a build","import & sources"});
         LoadRecentPlay();
         home.Dock=DockStyle.Fill; pages.Controls.Add(home);
@@ -674,7 +676,7 @@ sealed partial class Launcher : LauncherWindow {
         amdTools.Click+=delegate{try{IceAmd.Edit(this,root,version.Text,game.Text);}catch(Exception ex){status.Text=ex.Message;}};Row("",latestInstalled);
         var modSwitch=List();modSwitch.Items.AddRange(modNames);
         var modUpdate=Btn("install Menyoo");
-        var keroseneButton=Btn("install Kerosene");
+        var modCatalog=List(false);modCatalog.Items.AddRange(StoryMod.Catalog);modCatalog.SelectedIndex=0;var keroseneButton=Btn("install");
         Release knownMenyoo=null;
         DateTime nextMenyooCheck=DateTime.MinValue;
         bool checkingMenyoo=false;
@@ -684,7 +686,9 @@ sealed partial class Launcher : LauncherWindow {
             modSwitch.Enabled=!busy && version.SelectedIndex>=0;
             modSwitch.SelectedItem=story!=null?story.Name:Menyoo.Enabled(root,version.Text)?"Menyoo":"no mod";
             playSelected.Enabled=modUpdate.Enabled=keroseneButton.Enabled=!busy && version.SelectedIndex>=0;
-            keroseneButton.Text=version.SelectedIndex>=0 && Packages.IsVersion(version.Text) && StoryMod.Kerosene.Installed(root,version.Text)!=""?"update Kerosene":"install Kerosene";
+            var item=(StoryMod)modCatalog.SelectedItem;
+
+            keroseneButton.Text=version.SelectedIndex>=0 && Packages.IsVersion(version.Text) && item.Installed(root,version.Text)!=""?PlayerLabels.Get("update"):PlayerLabels.Get("install");
             bool newer=installed!=null && knownMenyoo!=null && Menyoo.NeedsUpdate(installed,knownMenyoo.tag_name);
             modUpdate.Text=newer?"update Menyoo to "+knownMenyoo.tag_name:installed==null?"install Menyoo":"update Menyoo";
             Describe(modUpdate,"Check the latest stable Menyoo release for this build and choose whether to install it.");
@@ -710,8 +714,8 @@ sealed partial class Launcher : LauncherWindow {
         modSwitch.SelectionChangeCommitted+=delegate{
             string choice=(string)modSwitch.SelectedItem;
             try{
-                if(choice==StoryMod.Kerosene.Name){
-                    var story=StoryMod.Kerosene;
+                if(StoryMod.Find(choice)!=null){
+                    var story=StoryMod.Find(choice);
                     if(story.Installed(root,version.Text)=="")throw new IOException("choose "+choice+" below to install it first");
                     story.Select(root,version.Text,true);
                 }else{
@@ -747,21 +751,21 @@ sealed partial class Launcher : LauncherWindow {
         keroseneButton.Click+=async delegate{
             if(busy || !Packages.IsVersion(version.Text))return;
             string build=version.Text;
-            var mod=StoryMod.Kerosene;
+            var mod=(StoryMod)modCatalog.SelectedItem;
             try{
                 busy=true;EnabledState();keroseneButton.Enabled=modUpdate.Enabled=false;
-                status.Text="checking Kerosene releases…";
+                status.Text="checking "+mod.Name+" releases…";
                 var release=await Task.Run(()=>mod.Latest());
-                if(mod.Installed(root,build)==release.tag_name){status.Text="Kerosene is up to date for "+BuildCaption(build);return;}
-                if(Storage.AnyRuntime()){status.Text="close the game before installing Kerosene";return;}
-                if(MessageBox.Show(this,"Install Kerosene "+release.tag_name+" from "+mod.Repository+" for "+BuildCaption(build)+"? This downloads third-party code into a separate runtime copy.","optional Kerosene download",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes){status.Text="download cancelled";return;}
-                status.Text="downloading and verifying Kerosene…";
+                if(mod.Installed(root,build)==release.tag_name){status.Text=mod.Name+" is up to date for "+BuildCaption(build);return;}
+                if(Storage.AnyRuntime()){status.Text="close the game before installing "+mod.Name;return;}
+                if(MessageBox.Show(this,"Install "+mod.Name+" "+release.tag_name+" from "+mod.Repository+" for "+BuildCaption(build)+"? This downloads third-party code into a separate runtime copy."+mod.DependencyNote(build),"optional mod download",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes){status.Text="download cancelled";return;}
+                status.Text="downloading and verifying "+mod.Name+"…";
                 await Task.Run(()=>mod.Install(root,build,release,Storage.AnyRuntime));
-                status.Text="Kerosene ready · right-click a preset to choose its mod";
+                status.Text=mod.Name+" ready · right-click a preset to choose its mod";
             }catch(Exception ex){status.Text=ex.Message;}
             finally{busy=false;EnabledState();refreshMod();}
         };
-        Actions("install mods",modUpdate,keroseneButton);
+        Actions("Menyoo",modUpdate);Row(PlayerLabels.Get("more mods"),modCatalog,keroseneButton);modCatalog.SelectedIndexChanged+=delegate{refreshMod();};
         Row("shader cache",privateCache);
         Describe(privateCache,"Applies to the selected build, including presets pinned to it. Starts an empty cache on first use. Uncheck to use the existing shared cache again. Saves use the same location.");
         version.SelectedIndexChanged+=delegate{privateCache.Enabled=version.SelectedIndex>=0;privateCache.Checked=separateCaches.Contains(version.Text);};
@@ -789,7 +793,7 @@ sealed partial class Launcher : LauncherWindow {
                 InputBindings.EditForkBindings(root,version.Text,file,game.Text);
                 status.Text="editing DILIH controls · save the file before your next launch";return;
             }
-            string data;overrides.TryGetValue("LARP_DATA_DIR",out data);
+            string data=ActiveDataRoot();
             string saved=InputBindings.Edit(this,root,version.Text,game.Text,file,data);
             if(saved!=null){overrides["LARP_CONTROLS_INI"]=saved;SaveProfile();status.Text="bindings saved · applies on next launch";}
         }catch(Exception ex){status.Text=ex.Message;}};
@@ -819,7 +823,7 @@ sealed partial class Launcher : LauncherWindow {
         export.Click+=delegate {
             using(var dialog=new SaveFileDialog {Filter="zip archive (*.zip)|*.zip",FileName="larp-crashes-"+DateTime.Now.ToString("yyyyMMdd-HHmm")+".zip"}) {
                 if(dialog.ShowDialog(this)!=DialogResult.OK)return;
-                try {int count=Support.Export(dialog.FileName,Support.DataRoot(overrides),Path.GetDirectoryName(game.Text));
+                try {int count=Support.Export(dialog.FileName,ActiveDataRoot(),Path.GetDirectoryName(game.Text));
                     status.Text="saved "+count+" crash log(s). review the zip before sharing.";
                     Process.Start("explorer.exe","/select,\""+dialog.FileName+"\"");}
                 catch(Exception ex){status.Text=ex.Message;}
@@ -827,7 +831,7 @@ sealed partial class Launcher : LauncherWindow {
         };
         var titleSettings=Btn("game settings");
         titleSettings.Click+=delegate {try{
-            string title=SaveImport.TitleFolder(game.Text,Support.DataRoot(overrides));
+            string title=SaveImport.TitleFolder(game.Text,ActiveDataRoot());
             var info=Packages.LaunchInfo(root,version.Text,game.Text,resolution.Text,mode.Text,input.Text,console.Text);
             foreach(var option in overrides)info.EnvironmentVariables[option.Key]=option.Value;
             bool known=version.Text=="1.0.10" || File.Exists(Path.Combine(root,version.Text,"larp-input-v1.txt"));
@@ -847,13 +851,13 @@ sealed partial class Launcher : LauncherWindow {
         };
         var importSaves=Btn("import saves");var bundled=Btn("debug saves");var exportSaves=Btn("export saves");
         var restore=Btn("restore previous saves");
-        grid=savesPage;
+        grid=playersPage;PlayerControls();grid=savesPage;Row(PlayerLabels.Get("active player"),savePlayerName);
         Actions("your saves",importSaves,exportSaves);
         Actions("debug saves",bundled,restore);
         Describe(restore,"Return to the progress you had before trying debug saves.");
         restore.Click+=delegate{try{
             if(Storage.AnyRuntime())throw new IOException("save and close the game first");
-            string title=SaveImport.TitleFolder(game.Text,Support.DataRoot(overrides));
+            string title=SaveImport.TitleFolder(game.Text,ActiveDataRoot());
             if(!SaveImport.HasPrevious(title))throw new IOException("no progress was set aside by this feature for this game yet. for an older backup, choose import saves.");
             if(MessageBox.Show(this,"Return to your progress from before the first debug checkpoint? Your current saves will be backed up.","restore previous saves",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
             SaveImport.RestorePrevious(title,Storage.AnyRuntime);
@@ -863,7 +867,7 @@ sealed partial class Launcher : LauncherWindow {
         importSaves.Click+=async delegate{try{await ChooseSave(false);}catch(Exception ex){MessageBox.Show(this,ex.Message,"import saves");}};
         exportSaves.Click+=delegate{try{
             if(Storage.AnyRuntime())throw new IOException("save and close the game before exporting");
-            string title=SaveImport.TitleFolder(game.Text,Support.DataRoot(overrides));
+            string title=SaveImport.TitleFolder(game.Text,ActiveDataRoot());
             if(!Directory.Exists(Path.Combine(title,"saves")))throw new IOException("no saves found for this game yet");
             using(var pick=new SaveFileDialog{Title="export your saves",Filter="save backup (*.zip)|*.zip",DefaultExt="zip",FileName="larp-saves-"+Path.GetFileName(title)+"-"+DateTime.Now.ToString("yyyyMMdd-HHmmss")+".zip"}){
                 if(pick.ShowDialog(this)!=DialogResult.OK)return;
@@ -894,7 +898,7 @@ sealed partial class Launcher : LauncherWindow {
             try{Process.Start("https://github.com/ughhlarpers/larp-launcher/releases");}
             catch(System.ComponentModel.Win32Exception ex){status.Text=ex.Message;}
         };
-        Row("launcher "+LauncherVersion,titleDetails,history);
+        Row("launcher "+LauncherVersion,titleDetails,history);grid=pointerPage;AddPointerControls();
         Describe(titleDetails,"Keep the game's original window title and FPS counter. Applies to games started here.");
         titleDetails.CheckedChanged+=delegate{PlayHistory.ShowTitleDetails=titleDetails.Checked;};
         grid=updates;
@@ -911,15 +915,13 @@ sealed partial class Launcher : LauncherWindow {
         saveSource.Click+=async delegate{
             try{
                 string id=Packages.CommunityRepo(repo.Text);
-                int i=provider.FindStringExact(id);
-                if(id.Equals("larpcity/larp",StringComparison.OrdinalIgnoreCase))i=0;
-                if(id.Equals("RicerBoy/DropItLikeItsHot",StringComparison.OrdinalIgnoreCase))i=2;
+                int i=SourceIndex(id);
                 if(i<0)i=provider.Items.Add(id);
                 provider.SelectedIndex=i;SaveProfile();buildSection(DownloadPage);await CheckReleases("");
             }catch(Exception ex){status.Text=ex.Message;}
         };
         var mouseBuild=Btn("install prewarm + mouse runtime");Actions("optional runtime",mouseBuild);
-        foreach(var table in new[]{settings,settingsMore,savesPage,installedPage,updates,importPage}){
+        foreach(var table in new[]{settings,settingsMore,savesPage,playersPage,pointerPage,installedPage,updates,importPage}){
             table.RowCount++;table.RowStyles.Add(new RowStyle(SizeType.Percent,100));
         }
         mouseBuild.Click+=async delegate {if(busy)return;
@@ -951,7 +953,7 @@ sealed partial class Launcher : LauncherWindow {
             if(file.ShowDialog(this)==DialogResult.OK)await Import(file.FileName);}};
         overrides["LARP_DATA_DIR"]=Path.Combine(root,"profile","game-data");
         overrides["LARP_CACHE_DIR"]=Path.Combine(root,"profile","cache");
-        LoadProfile();
+        LoadProfile();RefreshPlayers();
         SelectLatestInstalled();
         privateCache.Enabled=version.SelectedIndex>=0;privateCache.Checked=separateCaches.Contains(version.Text);
         latestInstalled.CheckedChanged+=delegate {SelectLatestInstalled();EnabledState();};
@@ -984,7 +986,7 @@ sealed partial class Launcher : LauncherWindow {
         storage.Click+=delegate {try{
             string cwd=File.Exists(game.Text)?Path.GetDirectoryName(Path.GetFullPath(game.Text)):root;
             string cache=CacheFor(version.Text);
-            if(Storage.Dialog(this,Storage.Resolve(cache,cwd),Storage.Resolve(Support.DataRoot(overrides),cwd),game.Text,
+            if(Storage.Dialog(this,Storage.Resolve(cache,cwd),Storage.Resolve(ActiveDataRoot(),cwd),game.Text,
                 version.SelectedIndex<0?null:Path.Combine(root,version.Text),!busy && version.SelectedIndex>=0 && File.Exists(game.Text)))Launch(true,null,true);
         }catch(Exception ex){status.Text=ex.Message;}};
         FormClosing += delegate(object sender,FormClosingEventArgs e) { if(busy){e.Cancel=true; return;} try {SaveProfile();} catch(IOException) {} catch(UnauthorizedAccessException) {}
@@ -1029,7 +1031,8 @@ sealed partial class Launcher : LauncherWindow {
                 DateTime launch=DateTime.UtcNow.AddSeconds(-2);
                 string launchMod=warming?null:(preset==null?null:preset.Mod)??BuildMod(root,build);
                 if(!warming)ApplyLaunchMod(root,build,info,launchMod);
-                int pid=Warmup.Start(info,warming,SessionFinished);observed[pid]=launch;details.Visible=false;
+                if(launchMod=="Account Name")info.EnvironmentVariables["IGNITION_ACCOUNT_NAME"]=PlayerName(playerId);
+                int pid=Warmup.Start(info,warming,SessionFinished);observed[pid]=launch;details.Visible=false;if(!warming)WatchPointer(pid);
                 if(firstRebuild){try{File.WriteAllText(notice,"shown");}catch(IOException){}catch(UnauthorizedAccessException){}}
                 NoticeDuringGame();
                 if(warming){monitoredPid=pid;menuWasReady=false;status.Text="warm-up started · pid "+pid;}
@@ -1063,12 +1066,17 @@ sealed partial class Launcher : LauncherWindow {
         } catch(Exception ex){status.Text=ex.Message;} finally{busy=false;EnabledState();}
     }
     void SaveProfile() {
-        var values=new[]{game.Text,version.Text,resolution.Text,mode.Text,input.Text,console.Text,channel.Text,repo.Text,new JavaScriptSerializer().Serialize(overrides),provider.Text,latestInstalled.Checked.ToString(),new JavaScriptSerializer().Serialize(provider.Items.Cast<string>().Skip(4).ToArray()),new JavaScriptSerializer().Serialize(separateCaches.OrderBy(s=>s).ToArray()),titleDetails.Checked.ToString()};
+        var values=new[]{game.Text,version.Text,resolution.Text,mode.Text,input.Text,console.Text,channel.Text,repo.Text,new JavaScriptSerializer().Serialize(overrides),provider.Text,latestInstalled.Checked.ToString(),new JavaScriptSerializer().Serialize(provider.Items.Cast<string>().Skip(4).ToArray()),new JavaScriptSerializer().Serialize(separateCaches.OrderBy(s=>s).ToArray()),titleDetails.Checked.ToString(),playerId,lockPointer.Checked.ToString(),quitKey.Text,hideKey.Text};
         Directory.CreateDirectory(Path.GetDirectoryName(profile));
         string temp=profile+"."+Guid.NewGuid().ToString("N")+".tmp";
         File.WriteAllText(temp,new JavaScriptSerializer().Serialize(values));
         try { if(File.Exists(profile)) File.Replace(temp,profile,null); else File.Move(temp,profile); }
         finally { if(File.Exists(temp)) File.Delete(temp); }
+    }
+    int SourceIndex(string id){
+        if(String.Equals(id,"larpcity/larp",StringComparison.OrdinalIgnoreCase) || String.Equals(id,"gamingwithhomie/larp",StringComparison.OrdinalIgnoreCase))return 0;
+        if(String.Equals(id,"RicerBoy/DropItLikeItsHot",StringComparison.OrdinalIgnoreCase))return 2;
+        return provider.FindStringExact(id);
     }
     void LoadProfile() {
         if(!File.Exists(profile)) return;
@@ -1078,10 +1086,12 @@ sealed partial class Launcher : LauncherWindow {
             latestInstalled.Checked=v.Length>=11?String.Equals(v[10],"True",StringComparison.OrdinalIgnoreCase):
                 !(v[1].StartsWith("import-") && version.Items.Contains(v[1]) && !IsPrewarm(v[1]));
             if(v.Length>=12){foreach(string id in new JavaScriptSerializer().Deserialize<string[]>(v[11])??new string[0]){
-                if(provider.FindStringExact(id)<0 && Packages.CommunityRepo("https://github.com/"+id)==id)provider.Items.Add(id);
+                if(SourceIndex(id)<0 && Packages.CommunityRepo("https://github.com/"+id)==id)provider.Items.Add(id);
             }}
+            if(v.Length>=18){lockPointer.Checked=v[15]=="True";SelectValue(quitKey,v[16]);SelectValue(hideKey,v[17]);}
+            Guid savedId;if(v.Length>=15 && Guid.TryParseExact(v[14],"N",out savedId) && Directory.Exists(PlayerFolder(v[14])))playerId=v[14];
             if(v.Length>=14)titleDetails.Checked=String.Equals(v[13],"True",StringComparison.OrdinalIgnoreCase);
-            if(v.Length>=10)SelectValue(provider,v[9]);
+            if(v.Length>=10){int source=SourceIndex(v[9]);if(source>=0)provider.SelectedIndex=source;}
             if(v.Length>=9){repo.Text=v[7];overrides=new JavaScriptSerializer().Deserialize<Dictionary<string,string>>(v[8])??new Dictionary<string,string>();}
             if(v.Length>=13)foreach(string id in new JavaScriptSerializer().Deserialize<string[]>(v[12])??new string[0])if(Packages.IsVersion(id))separateCaches.Add(id);
         } catch(Exception) {}

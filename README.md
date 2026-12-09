@@ -8,6 +8,15 @@ A Windows launcher for LARP. Use it to install a compatible runtime, launch your
 
 ![Home with three editable presets and the last-used play configuration](docs/release-gallery/02-play.png)
 
+## Development preview: players, mods and mouse controls
+
+- **Settings → Players.** The original player uses your existing save location. Add a named player to start with a separate save and game-settings folder. Choose a picture, switch back to your original player, or archive and restore a player. **Settings → Saves** shows whose progress you are editing. Shader caches and installed builds remain shared according to your build preferences. The external Series X package script manages its own data and is available with the original player.
+- **Builds → Installed → More mods.** Choose the build first, then a mod and **Install**. Right-click a home preset to play with that mod. Menyoo, Kerosene, x3Vice, x3GPS, Meritline, Modmee Character Editor, Account Name, Window Title and Protagonist Swap are available. Each installation uses a separate runtime copy and disk space. The menu supports one managed mod per preset. LarpCity 1.3.0 and newer can load supported native mods directly; other packages may require VISE. The launcher verifies the release assets and pins the fallback DLL bridge by revision and hash. [Ignition and its MIT-licensed bridge](https://github.com/zro-zro-zro-zro/Ignition) · [VISE](https://github.com/letilav0/VISE)
+- **Settings → Mouse.** Optionally keep the pointer inside a focused game window after clicking. Choose shortcuts for cursor visibility and the normal close-game confirmation. The launcher releases the pointer and shortcuts when the game loses focus. These controls start off. The play session must be started by this launcher.
+- New player and mouse control labels follow the Windows display language for English, German, Spanish, French, Italian, Polish, Portuguese, Russian and Turkish. The rest of the launcher retains its existing language.
+
+This is a Windows LARP development build. Installer checks used isolated 1.2.4 and 1.3.0 test folders; they do not establish in-game compatibility for every fork, title update or mod. The published 0.6.1 download predates these features.
+
 ## Why use this launcher?
 
 Keep one preset for your working build and use another to try a fork. Each tile shows the build it will launch. Give the test build its own shader cache, then compare playtime and sampled FPS on your own PC. All three presets can share your progress. If you try a debug checkpoint, one button returns you to the saves you had before testing.

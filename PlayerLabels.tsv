@@ -1,0 +1,25 @@
+en|de|es|fr|it|pl|pt|ru|tr
+players|Spieler|jugadores|joueurs|giocatori|gracze|jogadores|игроки|oyuncular
+mouse|Maus|ratón|souris|mouse|mysz|mouse|мышь|fare
+active player|Aktiver Spieler|jugador activo|joueur actif|giocatore attivo|aktywny gracz|jogador ativo|активный игрок|etkin oyuncu
+original player|Ursprünglicher Spieler|jugador original|joueur d’origine|giocatore originale|pierwotny gracz|jogador original|исходный игрок|ilk oyuncu
+new player|Neuer Spieler|nuevo jugador|nouveau joueur|nuovo giocatore|nowy gracz|novo jogador|новый игрок|yeni oyuncu
+rename|Umbenennen|renombrar|renommer|rinomina|zmień nazwę|renomear|переименовать|yeniden adlandır
+archive|Archivieren|archivar|archiver|archivia|archiwizuj|arquivar|в архив|arşivle
+manage player|Spieler verwalten|gestionar jugador|gérer le joueur|gestisci giocatore|zarządzaj graczem|gerenciar jogador|управление игроком|oyuncuyu yönet
+picture|Bild|imagen|image|immagine|obraz|imagem|картинка|resim
+choose picture|Bild wählen|elegir imagen|choisir une image|scegli immagine|wybierz obraz|escolher imagem|выбрать картинку|resim seç
+restore archived player|Spieler wiederherstellen|restaurar jugador archivado|restaurer un joueur archivé|ripristina giocatore archiviato|przywróć gracza z archiwum|restaurar jogador arquivado|вернуть игрока из архива|arşivlenen oyuncuyu geri yükle
+backups|Sicherungen|copias de seguridad|sauvegardes|backup|kopie zapasowe|cópias de segurança|резервные копии|yedekler
+player name|Spielername|nombre del jugador|nom du joueur|nome giocatore|nazwa gracza|nome do jogador|имя игрока|oyuncu adı
+save|Speichern|guardar|enregistrer|salva|zapisz|salvar|сохранить|kaydet
+restore|Wiederherstellen|restaurar|restaurer|ripristina|przywróć|restaurar|восстановить|geri yükle
+restore player|Spieler wiederherstellen|restaurar jugador|restaurer un joueur|ripristina giocatore|przywróć gracza|restaurar jogador|восстановить игрока|oyuncuyu geri yükle
+enter a player name|Spielernamen eingeben|escribe un nombre|saisissez un nom|inserisci un nome|wpisz nazwę gracza|digite um nome|введите имя игрока|oyuncu adı girin
+no archived players|Keine archivierten Spieler|no hay jugadores archivados|aucun joueur archivé|nessun giocatore archiviato|brak zarchiwizowanych graczy|nenhum jogador arquivado|в архиве нет игроков|arşivde oyuncu yok
+keep mouse inside game after clicking|Maus nach Klick im Spiel halten|mantener el ratón en el juego al hacer clic|garder la souris dans le jeu après un clic|blocca il mouse nel gioco dopo il clic|zatrzymaj mysz w grze po kliknięciu|prender o mouse no jogo após clicar|удерживать мышь в игре после щелчка|tıkladıktan sonra fareyi oyunda tut
+ask to close game|Spielende bestätigen|confirmar cierre|confirmer la fermeture|conferma chiusura|potwierdź zamknięcie|confirmar saída|подтвердить выход|çıkışı onayla
+show or hide cursor|Zeiger ein-/ausblenden|mostrar u ocultar cursor|afficher ou masquer le curseur|mostra o nascondi il cursore|pokaż lub ukryj kursor|mostrar ou ocultar cursor|показать или скрыть курсор|imleci göster veya gizle
+more mods|Weitere Mods|más mods|autres mods|altre mod|więcej modów|mais mods|другие моды|diğer modlar
+install|Installieren|instalar|installer|installa|zainstaluj|instalar|установить|kur
+update|Aktualisieren|actualizar|mettre à jour|aggiorna|aktualizuj|atualizar|обновить|güncelle

@@ -20,12 +20,13 @@ static class Imports {
         using (var stream=File.OpenRead(path))
         using (var sha=SHA256.Create()) return BitConverter.ToString(sha.ComputeHash(stream)).Replace("-","").ToLowerInvariant();
     }
-    internal static void Extract(string file,string dest) {
+    internal static void Extract(string file,string dest,string folderPrefix=null) {
         long total=0;
         using(var zip=ZipFile.OpenRead(file)) {
             if(zip.Entries.Count>50000) throw new IOException("too many files in zip");
             foreach(var entry in zip.Entries) {
                 string name=entry.FullName.Replace('\\','/');
+                if(folderPrefix!=null && !name.StartsWith(folderPrefix+"/",StringComparison.Ordinal))continue;
                 var parts=name.TrimEnd('/').Split('/');
                 if(parts.Any(s=>s.Length==0 || s.EndsWith(".") || s.EndsWith(" ") || s.IndexOfAny(Path.GetInvalidFileNameChars())>=0 ||
                     Regex.IsMatch(s,@"^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)",RegexOptions.IgnoreCase)))

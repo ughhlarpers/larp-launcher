@@ -3,17 +3,44 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
-using System.Threading.Tasks;
+
 using System.Web.Script.Serialization;
-using System.Windows.Forms;
-using System.Drawing;
+
+
 
 sealed class StoryMod {
-    internal static readonly StoryMod Swap=new StoryMod("protagonist swap","Sweet-Victory/protagonist-swap-mod");
-    internal static readonly StoryMod Kerosene=new StoryMod("kerosene","ACDevkit/Kerosene");
+    internal static readonly StoryMod Swap=new StoryMod("protagonist swap","Sweet-Victory/protagonist-swap-mod",@"ProtagonistSwapMod-[\w.-]+\.zip","winmm.dll");
+    internal static readonly StoryMod Kerosene=new StoryMod("kerosene","ACDevkit/Kerosene",@"Kerosene-[\w.-]+-larp\.zip","xinput1_4.dll");
+    static readonly StoryMod Vice=new StoryMod("x3Vice","Alexr03/x3Vice",@"x3Vice-v[\w.-]+\.zip","../mods/x3Vice.dll");
+    static readonly StoryMod Gps=new StoryMod("x3GPS","Alexr03/x3GPS",@"x3GPS-v[\w.-]+\.zip","../mods/x3GPS.dll");
+    static readonly StoryMod Merit=new StoryMod("Meritline","iamdopamine/Meritline",@"Achievements\.dll","../mods/Achievements.dll");
+    static readonly StoryMod Editor=new StoryMod("Modmee Character Editor","Modmee/modmee-character-editor",@"ModmeeCharacterEditor-[\w.-]+\.zip","plugins/modmee.asi");
+    static readonly StoryMod Account=new StoryMod("Account Name","zro-zro-zro-zro/Account-Name",@"account-name\.asi","plugins/account-name.asi");
+    static readonly StoryMod Title=new StoryMod("Window Title","zro-zro-zro-zro/Window-Title",@"window-title\.asi","plugins/window-title.asi");
+    static readonly StoryMod Vise=new StoryMod("VISE","letilav0/VISE",@"VISE-Runner-Bundle-[\w.-]+-windows-x64\.zip","vise_core.dll");
+    internal static readonly StoryMod[] Catalog={Kerosene,Vice,Gps,Merit,Editor,Account,Title,Swap};
+    internal static StoryMod Find(string name){return Catalog.FirstOrDefault(m=>m.Name==name);}
     internal readonly string Name,Repository;
-    StoryMod(string name,string repo){Name=name;Repository=repo;}
-
+    readonly string pattern,entry;
+    StoryMod(string name,string repo,string asset,string file){Name=name;Repository=repo;pattern=asset;entry=file;}
+    public override string ToString(){return Name;}
+    bool NeedsVise {get{return this==Editor || this==Account || this==Title;}}
+    bool NativeMods(string build){
+        Version v;return Version.TryParse(build,out v) && v>=new Version(1,3,0);
+    }
+    string EntryFor(string build){
+        if(NativeMods(build))return entry;
+        if(this==Vice)return "dxgi.dll";
+        if(this==Gps || this==Merit)return Path.Combine("plugins","dlls",Path.GetFileName(entry));
+        return entry;
+    }
+    internal string DependencyNote(string build){
+        bool bridge=!NativeMods(build) && (this==Gps || this==Merit);
+        if(bridge)return " It also downloads VISE and Ignition's pinned DLL bridge for this runtime.";
+        if(NeedsVise)return " It also downloads the VISE loader from letilav0/VISE.";
+        if(this==Merit)return " Meritline v1.0.0 is an upstream prerelease.";
+        return "";
+    }
     static string Home(string root,string build){
         if(!Packages.IsVersion(build))throw new IOException("choose an installed build first");
         return Path.Combine(root,"profile","story-mods",build);
@@ -29,7 +56,7 @@ sealed class StoryMod {
     internal static StoryMod Selected(string root,string build){
         if(!Packages.IsVersion(build))return null;
         string name=Read(Path.Combine(Home(root,build),"selected"));
-        return name==Kerosene.Name?Kerosene:null;
+        return Find(name);
     }
     internal string Installed(string root,string build){
         string tag=Read(Path.Combine(Folder(root,build),"installed"));
@@ -42,10 +69,9 @@ sealed class StoryMod {
     }
     internal Release Latest(){
         using(var client=Packages.Client()){
-            var r=new JavaScriptSerializer().Deserialize<Release>(client.DownloadString("https://api.github.com/repos/"+Repository+"/releases/latest"));
+            var r=new JavaScriptSerializer().Deserialize<Release>(client.DownloadString("https://api.github.com/repos/"+Repository+(this==Merit?"/releases/tags/v1.0.0":"/releases/latest")));
             if(r==null || r.draft || !ValidTag(r.tag_name))throw new IOException("no supported release found");
-            string pattern=this==Swap?@"\AProtagonistSwapMod-[A-Za-z0-9._-]+\.zip\z":@"\AKerosene-[A-Za-z0-9._-]+-larp\.zip\z";
-            r.communityAsset=(r.assets??new Asset[0]).SingleOrDefault(a=>Regex.IsMatch(a.name??"",pattern) &&
+            r.communityAsset=(r.assets??new Asset[0]).SingleOrDefault(a=>Regex.IsMatch(a.name??"",@"\A(?:"+pattern+@")\z") &&
                 a.browser_download_url=="https://github.com/"+Repository+"/releases/download/"+r.tag_name+"/"+a.name &&
                 a.size>0 && a.size<256L*1024*1024 && Regex.IsMatch(a.digest??"",@"\Asha256:[0-9a-fA-F]{64}\z"));
             if(r.communityAsset==null)throw new IOException("no verified CNF package found");
@@ -63,11 +89,10 @@ sealed class StoryMod {
             string temp=Directory.CreateDirectory(Path.Combine(folder,".stage-"+Guid.NewGuid().ToString("N"))).FullName;
             try{
                 string zip=Path.Combine(temp,"download.zip"),unpack=Path.Combine(temp,"unpack"),ready=Path.Combine(temp,"ready");
-                var asset=release.communityAsset;
-                using(var client=Packages.Client())client.DownloadFile(asset.browser_download_url,zip);
-                if(new FileInfo(zip).Length!=asset.size || !asset.digest.Equals("sha256:"+Imports.Hash(zip),StringComparison.OrdinalIgnoreCase))
-                    throw new IOException("mod download failed verification");
-                Imports.Extract(zip,unpack);
+                string plugin=EntryFor(build);
+                Download(release,zip);
+                bool archive=release.communityAsset.name.EndsWith(".zip",StringComparison.OrdinalIgnoreCase);
+                if(archive)Imports.Extract(zip,unpack,this==Editor?"plugins":null);
                 string runtime=Path.Combine(ready,build),bin=Path.Combine(runtime,"bin");
                 Menyoo.CopyFolder(original,IceAmd.IsBuild(build)?runtime:bin,File.Copy);
                 if(this==Swap){
@@ -76,7 +101,7 @@ sealed class StoryMod {
                         string ini=Path.Combine(folder,old,build,"bin","protagonist-swap.ini");
                         if(File.Exists(ini))File.Copy(ini,Path.Combine(bin,"protagonist-swap.ini"),true);
                     }
-                }else{
+                }else if(this==Kerosene){
                     string mods=Path.Combine(runtime,"mods"),payload=Path.Combine(unpack,"mods");
                     if(Directory.Exists(mods) || !File.Exists(Path.Combine(payload,"ViceHook.dll")) || !File.Exists(Path.Combine(payload,"Kerosene.asi")) || !Directory.Exists(Path.Combine(payload,"Kerosene")))
                         throw new IOException("incompatible mods folder or incomplete Kerosene package");
@@ -87,6 +112,34 @@ sealed class StoryMod {
                         if(File.Exists(settings))File.Copy(settings,Path.Combine(mods,"Kerosene","settings.ini"),true);
                     }
                 }
+                if(this==Vice || this==Gps || this==Merit){
+                    string mods=Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(bin,plugin))).FullName;
+                    File.Copy(archive?Path.Combine(unpack,Path.GetFileName(entry)):zip,Path.Combine(bin,plugin));
+                    if(this==Vice)Menyoo.CopyFolder(Path.Combine(unpack,"x3viceStuff"),Path.Combine(mods,"x3viceStuff"),File.Copy);
+                    if(this==Gps){
+                        string ini=Path.Combine(folder,old,build,"bin",Path.GetDirectoryName(plugin),"x3gps.ini");
+                        File.Copy(old!="" && File.Exists(ini)?ini:Path.Combine(unpack,"x3gps.ini"),Path.Combine(mods,"x3gps.ini"));
+                    }
+                }
+                bool bridge=!NativeMods(build) && (this==Gps || this==Merit);
+                if(NeedsVise || bridge){
+                    string bundle=Path.Combine(temp,"vise.zip"),files=Path.Combine(Path.GetTempPath(),"lv-"+Guid.NewGuid().ToString("N"));
+                    try{
+                        var dep=Vise.Latest();Download(dep,bundle);Imports.Extract(bundle,files);
+                        string source=Path.Combine(files,Path.GetFileNameWithoutExtension(dep.communityAsset.name));
+                        foreach(string name in new[]{"xinput1_4.dll","vise_core.dll","vise.ini"})File.Copy(Path.Combine(source,name),Path.Combine(bin,name));
+                        foreach(string name in new[]{"profiles","licenses"})Menyoo.CopyFolder(Path.Combine(source,name),Path.Combine(bin,name),File.Copy);
+                        string plugins=Directory.CreateDirectory(Path.Combine(bin,"plugins")).FullName;
+                        if(this==Editor)Menyoo.CopyFolder(Path.Combine(unpack,"plugins"),plugins,File.Copy);
+                        else if(bridge){
+                            string bridgeFile=Path.Combine(plugins,"dll-bridge.asi");
+                            using(var client=Packages.Client())client.DownloadFile("https://raw.githubusercontent.com/zro-zro-zro-zro/Ignition/3f27a0917be9a16be9ec8f4808205b393fc6641f/bridge/dll-bridge.asi",bridgeFile);
+                            if(new FileInfo(bridgeFile).Length!=105472 || !String.Equals(Imports.Hash(bridgeFile),"3226212267e97a1c0b9a9f773161a49c43a40de301fbe66ccf8745f05d7dcbf4",StringComparison.OrdinalIgnoreCase))
+                                throw new IOException("VISE bridge download failed verification");
+                        }else File.Copy(zip,Path.Combine(bin,plugin));
+                    }finally{Imports.CleanInstallDirectory(files);}
+                }
+                if(!File.Exists(Path.Combine(bin,EntryFor(build))))throw new IOException("the release is missing its expected mod file");
                 if(running())throw new IOException("close the game before finishing installation");
                 const string marker=".story-mod-complete";
                 File.WriteAllText(Path.Combine(runtime,marker),tag);
@@ -95,48 +148,17 @@ sealed class StoryMod {
             }finally{Imports.CleanInstallDirectory(temp);}
         }
     }
+    static void Download(Release release,string file){
+        var asset=release.communityAsset;
+        using(var client=Packages.Client())client.DownloadFile(asset.browser_download_url,file);
+        if(new FileInfo(file).Length!=asset.size || !asset.digest.Equals("sha256:"+Imports.Hash(file),StringComparison.OrdinalIgnoreCase))
+            throw new IOException("mod download failed verification");
+    }
     internal void Apply(string root,string build,ProcessStartInfo info){
         string tag=Installed(root,build);
         string bin=Path.Combine(Folder(root,build),tag,build,"bin"),exe=Path.Combine(bin,"larp.exe");
-        if(tag==""||!File.Exists(exe)||!File.Exists(Path.Combine(bin,this==Swap?"winmm.dll":"xinput1_4.dll")))
+        if(tag==""||!File.Exists(exe)||!File.Exists(Path.Combine(bin,EntryFor(build))))
             throw new IOException("the mod runtime is incomplete. open story mods and turn it off");
         info.FileName=exe;
-    }
-}
-
-sealed partial class Launcher {
-    async Task KeroseneSettings(string build){
-        using(var sheet=new LauncherWindow{Text="kerosene",Font=Font,BackColor=Color.Black,ForeColor=Color.WhiteSmoke}){
-            var panel=new FlowLayoutPanel{Dock=DockStyle.Fill,FlowDirection=FlowDirection.TopDown,WrapContents=false,Padding=new Padding(12)};
-            sheet.Controls.Add(panel);
-            panel.Controls.Add(new Label{AutoSize=true,MaximumSize=new Size(540,0),Text="Kerosene for "+BuildCaption(build)+". Install it here, then choose it for this build or a preset."});
-            var m=StoryMod.Kerosene;
-            var state=new Label{AutoSize=true,MaximumSize=new Size(530,0)};
-            Button installMod=Btn("check release"),use=Btn("use mod");
-            panel.Controls.AddRange(new Control[]{state,installMod,use});
-
-            Action refresh=()=>{
-                string tag=m.Installed(root,build);bool active=StoryMod.Selected(root,build)==m;
-                state.Text=(tag==""?"not installed":tag)+(active?" · selected for play":"");
-                installMod.Text=tag==""?"install mod":"check for update";
-                use.Enabled=tag!="";use.Text=active?"turn off":"use for play";
-            };
-
-            use.Click+=delegate{try{m.Select(root,build,StoryMod.Selected(root,build)!=m);refresh();}catch(Exception ex){state.Text=ex.Message;}};
-            bool working=false;
-            sheet.FormClosing+=delegate(object sender,FormClosingEventArgs e){if(working)e.Cancel=true;};
-            installMod.Click+=async delegate{
-                if(working)return;
-                working=true;panel.Enabled=false;
-                try{
-                    state.Text="checking GitHub…";
-                    var release=await Task.Run(()=>m.Latest());
-                    if(m.Installed(root,build)==release.tag_name){refresh();state.Text+=" · up to date";return;}
-                    if(MessageBox.Show(sheet,"Install "+m.Name+" "+release.tag_name+" from "+m.Repository+" for "+BuildCaption(build)+"? This downloads third-party code and makes a separate runtime copy.","install mod",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes){refresh();return;}
-                    state.Text="downloading and verifying…";await Task.Run(()=>m.Install(root,build,release,Storage.AnyRuntime));refresh();
-                }catch(Exception ex){state.Text=ex.Message;}finally{panel.Enabled=true;working=false;}
-            };
-            refresh();await Inline(sheet);
-        }
     }
 }
