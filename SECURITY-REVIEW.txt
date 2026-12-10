@@ -1,8 +1,8 @@
-LARP Launcher 0.8.1 | Windows security notes
+LARP Launcher 0.8.2 | Release security notes
 
 The Windows executable is unsigned. For the SHA-256 hashes of the release
 assets, the Defender version used and the tests performed, see:
-https://github.com/ughhlarpers/larp-launcher/releases/download/v0.8.1/VERIFICATION.txt
+https://github.com/ughhlarpers/larp-launcher/releases/download/v0.8.2/VERIFICATION.txt
 
 Discord Rich Presence is opt-in. The launcher connects to the local Discord
 client to publish the enabled activity fields. Custom Home artwork is
@@ -10,6 +10,23 @@ processed locally. Guided Setup can offer Windows Package Manager to install
 NVIDIA Profile Inspector. Applying the driver profile is a separate action.
 Installing or enabling a third-party runtime or mod introduces code from
 its publisher. Check the package source before enabling it.
+
+0.8.2 package and mod checks
+The Windows release is a single portable executable. Optional runtimes and
+mods have their own publishers. The Windows catalog identifies the reviewed
+downloads by exact version, size and SHA-256. A local runtime import checks
+the required files against that package's manifest. The catalog separates
+installation checks from gameplay results on particular hardware.
+
+The optional VISE Menu trainer targets single-player game version 1.0.2.1.
+Its installer verifies the original VISE 0.3.2 Windows package and copies
+the selected components into a separate modded runtime. An add-on can use
+the VISE loader without enabling the trainer. The launcher checks for file
+conflicts, including VISE and Kerosene's incompatible XInput libraries.
+
+The optional Linux preview has its own contents. It includes the earlier
+Proton runtime and can open an already-installed VIctory-xmem Flatpak.
+See the release verification record for the checks on each platform.
 
 Historical review and detection history follow.
 

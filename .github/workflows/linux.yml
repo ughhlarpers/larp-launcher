@@ -9,6 +9,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install desktop test tools
         run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends python3-tk xvfb xauth wine64 imagemagick
+      - name: Test launcher runtime selection
+        run: /usr/bin/python3 -m unittest discover -s linux -p test_xmem.py
       - name: Build and test Linux distribution
         run: |
           curl -fsSL --retry 3 https://github.com/ughhlarpers/larp-launcher/releases/download/v0.4.0/larp-1.0.10-prewarm.zip -o "$RUNNER_TEMP/runtime.zip"
