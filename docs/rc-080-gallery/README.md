@@ -16,6 +16,10 @@ These screens were captured from the [public Windows prerelease](https://github.
 
 ## Library
 
+During setup you can choose a GPU and compare available builds. This example shows how to reveal packages with installation tests when no gameplay recommendation is available.
+
+[![Choose a build with Show builds with installation tests only selected](choose-build.png)](choose-build.png)
+
 | Installed builds | Mods |
 | --- | --- |
 | [![Library with the installed builds screen open](library.png)](library.png) | [![Menyoo selected for a build, with download, default shortcut and import mod ZIP](mods.png)](mods.png) |
@@ -39,3 +43,15 @@ These screens were captured from the [public Windows prerelease](https://github.
 | Library and mods | Settings and customization |
 | --- | --- |
 | [![Tour step two explaining where to find builds and mods](quick-tour-library.png)](quick-tour-library.png) | [![Tour step three pointing to artwork and Discord settings](quick-tour-settings.png)](quick-tour-settings.png) |
+
+## Players, tools and sessions
+
+| Player profiles | Tools |
+| --- | --- |
+| [![Manage player profiles in More settings](players.png)](players.png) | [![Tools screen for crash reports, storage and session options](tools.png)](tools.png) |
+
+| Warm-up and statistics | Running session |
+| --- | --- |
+| [![Warm up, prepare pipelines and view cache counts and play history](warm-up.png)](warm-up.png) | [![Home showing Close game and Return to game during a test session](running.png)](running.png) |
+
+The running-session screenshot uses a stand-in process to show how to return to or close a game. The warm-up screen shows an empty example cache.
