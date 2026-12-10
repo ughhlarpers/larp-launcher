@@ -253,7 +253,14 @@ static class CuratedCatalog {
     }
     internal static void Download(Release release,string file) {
         var b=Verify(release);
-        DownloadExact(new Uri(release.assets[0].browser_download_url),file,b.Bytes,b.Sha);
+        try {
+            DownloadExact(new Uri(release.assets[0].browser_download_url),file,b.Bytes,b.Sha);
+        } catch(WebException ex) {
+            var response=ex.Response as HttpWebResponse;
+            if(response==null || (response.StatusCode!=HttpStatusCode.NotFound && response.StatusCode!=HttpStatusCode.Gone))throw;
+            response.Dispose();
+            throw new IOException("The publisher no longer serves this reviewed file ("+b.Name+"). Check for a launcher update or choose another build.",ex);
+        }
     }
     static IEnumerable<string[]> Libraries(CuratedBuild b){return Rows("RuntimeLibraries.tsv").Where(v=>v.Length==9 && v[0]==b.Sha);}
     internal static void InstallLibraries(CuratedBuild b,string temp,string bin){

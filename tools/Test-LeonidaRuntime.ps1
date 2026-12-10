@@ -12,11 +12,26 @@ $game=Join-Path $root 'game-test.exe'
 [IO.File]::WriteAllText($game,'This test checks launch settings without starting a game.')
 function Check($ok,$message){if(!$ok){throw $message};Write-Output "PASS $message"}
 function Field($obj,$name){$obj.GetType().GetField($name,$flags).GetValue($obj)}
-$origin=[Uri]'https://git.gtahub.st/LeonidaLarpCity/Leonida-Larp-City-Launcher/releases/download/v1.1/package.zip'
-$cdn=[Uri]'https://lucia.best/git/LeonidaLarpCity/Leonida-Larp-City-Launcher/v1.1/3982/package.zip'
+function OutsideCatalog($release){
+    try { $null=$catalog.GetMethod('Verify',$flags).Invoke($null,@($release));return $false }
+    catch {
+        $reason=$_.Exception.GetBaseException()
+        if($reason -isnot [IO.IOException] -or $reason.Message -ne 'This package is outside the tested build catalog.'){throw}
+        return $true
+    }
+}
+$currentName='LEONIDA-LARP-CITY-ALL-IN-ONE-v1.3-.zip'
+$previousName='LEONIDA-LARP-CITY-ALL-IN-ONE-v1.3.zip'
+$origin=[Uri]("https://git.gtahub.st/LeonidaLarpCity/Leonida-Larp-City-Launcher/releases/download/v1.1/"+$currentName)
+$cdn=[Uri]("https://lucia.best/git/LeonidaLarpCity/Leonida-Larp-City-Launcher/v1.1/4037/"+$currentName)
 $redirect=$catalog.GetMethod('ForgeAssetRedirect',$flags)
 Check ($redirect.Invoke($null,@($origin,$cdn))) 'Published Forgejo CDN path is accepted'
 Check (!$redirect.Invoke($null,@($origin,[Uri]($cdn.AbsoluteUri.Replace('v1.1','v2.0'))))) 'Mismatched CDN tag is rejected'
+Check (!$redirect.Invoke($null,@($origin,[Uri]::new($cdn,$previousName)))) 'A same-tag redirect to the retired filename is rejected'
+$previousEngine=@{
+    nvidia='b1ebf31f7537b27e30b5d0bfaa7c0b0e06067b092e0ed440eaee34dc047679d4'
+    amd='a518714a7881a8f1da3930502d8c5be4e959688ff4de4bea4102b7313cf647a1'
+}
 foreach($gpu in 'nvidia','amd'){
     $adapter=[Activator]::CreateInstance($assembly.GetType('AdapterInfo'),$true)
     $adapter.GetType().GetField('Vendor',$flags).SetValue($adapter,$gpu)
@@ -31,6 +46,19 @@ foreach($gpu in 'nvidia','amd'){
     $catalog.GetMethod('ConfirmInstallOnly',$flags).Invoke($null,@($r,$pc,$adapter))
     $review=$catalog.GetMethod('Verify',$flags).Invoke($null,@($r))
     Check ((Field $review Gpu) -eq $gpu) "$gpu engine has its own reviewed receipt"
+    Check ($r.assets[0].name -ceq $currentName -and $r.assets[0].browser_download_url -ceq $origin.AbsoluteUri) "$gpu uses the reviewed replacement attachment"
+    Check ((Field $review BinSha) -eq $previousEngine[$gpu]) "$gpu keeps the previously released engine in the same preset folder"
+    $candidate=$review.GetType().GetMethod('Release',$flags).Invoke($review,@())
+    $catalog.GetMethod('ConfirmInstallOnly',$flags).Invoke($null,@($candidate,$pc,$adapter))
+    $candidate.assets[0].digest='sha256:'+('0'*64)
+    Check (OutsideCatalog $candidate) "$gpu rejects a different digest at the same URL"
+    $candidate.assets[0].digest=$r.assets[0].digest
+    $candidate.assets[0].name=$previousName
+    $candidate.assets[0].browser_download_url=[Uri]::new($origin,$previousName).AbsoluteUri
+    Check (OutsideCatalog $candidate) "$gpu rejects a different attachment even with the reviewed size and digest"
+    $candidate.assets[0].size=232519358
+    $candidate.assets[0].digest='sha256:763be92f5676c2dc80623cf72ed88692202080b6f6c3cac3a474b63ce0ecd631'
+    Check (OutsideCatalog $candidate) "$gpu rejects the retired 0.8.2 download receipt"
     if(!$Download){continue}
     $assembly.GetType('Packages').GetMethod('Install',$flags).Invoke($null,@($root,$r))
     $dir=Join-Path $root $folder
@@ -41,6 +69,7 @@ foreach($gpu in 'nvidia','amd'){
     Check (!(Test-Path -LiteralPath (Join-Path $dir 'dxgi.dll'))) "$gpu installation excludes the bundled mod"
     $path=Join-Path $dir $engine
     Check ((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -eq (Field $review BinSha)) "$gpu published engine bytes match"
+    Check ($catalog.GetMethod('SameInstalledBinary',$flags).Invoke($null,@($root,$r))) "$gpu accepts the installed engine for selection without a second download"
     $local=$assembly.GetType('LocalRuntime').GetMethod('Locate',$flags).Invoke($null,@([string]$path))
     $copy=[IO.Directory]::CreateDirectory((Join-Path $root ("local-"+$gpu))).FullName
     $copied=$local.GetType().GetMethod('CopyInto',$flags).Invoke($local,@([string]$copy))

@@ -11,8 +11,8 @@ static class LeonidaRuntime {
         return Regex.IsMatch(id??"", @"\Aleonida-(?:amd|nvidia)-[0-9]+(?:\.[0-9]+){1,3}\z");
     }
     internal static string Version(string asset) {
-        // The publisher reused tag v1.1 for the v1.3 package.
-        var m=Regex.Match(asset??"", @"\ALEONIDA-LARP-CITY-ALL-IN-ONE-v([0-9]+(?:\.[0-9]+){1,3})\.zip\z");
+        // The replacement v1.3 attachment adds a dash before .zip; existing presets use the numeric version.
+        var m=Regex.Match(asset??"", @"\ALEONIDA-LARP-CITY-ALL-IN-ONE-v([0-9]+(?:\.[0-9]+){1,3})-?\.zip\z");
         if(!m.Success)throw new InvalidDataException("Unknown Leonida package.");
         return m.Groups[1].Value;
     }
