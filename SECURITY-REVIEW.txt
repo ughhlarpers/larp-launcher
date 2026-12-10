@@ -1,8 +1,8 @@
-LARP Launcher 0.8.2 | Release security notes
+LARP Launcher 0.8.3 | Release security notes
 
 The Windows executable is unsigned. For the SHA-256 hashes of the release
 assets, the Defender version used and the tests performed, see:
-https://github.com/ughhlarpers/larp-launcher/releases/download/v0.8.2/VERIFICATION.txt
+https://github.com/ughhlarpers/larp-launcher/releases/download/v0.8.3/VERIFICATION.txt
 
 Discord Rich Presence is opt-in. The launcher connects to the local Discord
 client to publish the enabled activity fields. Custom Home artwork is
@@ -11,7 +11,22 @@ NVIDIA Profile Inspector. Applying the driver profile is a separate action.
 Installing or enabling a third-party runtime or mod introduces code from
 its publisher. Check the package source before enabling it.
 
-0.8.2 package and mod checks
+0.8.3 publisher update checks
+While the game is closed the Windows launcher requests public release metadata
+from seven publishers on GitHub or their listed Forgejo servers. These checks
+read release names, tags, filenames, lengths and available hashes. They send
+no saves or local game paths. An upstream notice links to the publisher's
+release page. A download offered by the catalog still requires the reviewed
+file's byte count and SHA-256. The optional automatic runtime upgrade also
+requires a gameplay record for the new version in the installed build family
+and GPU channel.
+
+The publisher replaced the Leonida v1.3 ZIP under tag v1.1. The current
+attachment and both engine digests are recorded in TestedBuilds.tsv. The
+181 NVIDIA files and 168 AMD files installed by the launcher matched the
+earlier per-file receipts. Existing engine installations can keep their files.
+
+Package and mod checks
 The Windows release is a single portable executable. Optional runtimes and
 mods have their own publishers. The Windows catalog identifies the reviewed
 downloads by exact version, size and SHA-256. A local runtime import checks

@@ -6,6 +6,12 @@ During first-time setup, **Show install-tested builds for this graphics card** l
 
 **Use an existing runtime** accepts a local engine executable (larp.exe, larp-nv.exe, MiniXS.exe or vodka.exe) from a reviewed release, including on a system with no matching GPU evidence. Setup checks the executable, then copies only the files in the exact reviewed package manifest into a new launcher-managed build folder. Existing managed versions are kept in place. Extra local files, mods, saves, and shader caches are outside the copy list. If a required file changed, setup reports the affected filename and drops the incomplete copy.
 
+## Publisher update notices
+
+The Windows launcher's **Library → Publisher updates** checks the release feeds for the seven catalog publishers. LarpCity and Leonida each have separate NVIDIA and AMD entries. The first check runs when the launcher is idle. Checks repeat every six hours, or after fifteen minutes if a publisher could not be reached. **Refresh publishers** runs a manual check. While a game is running, these checks pause.
+
+When a publisher replaces its reviewed download or publishes a new stable Windows version, the player can open its release notes. Installing a newly published file requires a reviewed catalog entry. The package checker verifies the full SHA-256 at download time even when the publisher feed provides only a filename and length. Automatic installation uses the selected build family, GPU channel and gameplay records. The publisher a player last browsed has no effect on that choice.
+
 ## Review a package
 
 Confirm the canonical repository with the maintainer. Add or update its stable source ID in [SourceCatalog.tsv](../SourceCatalog.tsv). An ordinary release on a known host still needs an exact package review. Windows also supports single-executable MiniXS releases, VODKA ZIPs and individual engines from the Leonida bundle. Add and test a small installer for a new layout before admitting the first release using it.
@@ -41,7 +47,7 @@ MiniXS, VODKA and both Leonida engines each get a cache for that specific build.
 - **VODKA** uses the upstream runtime, license and replacement shaders, plus verified Direct3D and SDL3 files. Its publisher supports GeForce RTX. Optional frame-generation libraries require their own setup. [VODKA release](https://github.com/skuza-oss/vodka/releases/tag/v0.5.2)
 - **Leonida** v1.3 ships two engines in the same ZIP under upstream tag v1.1. The NVIDIA engine has its own executable, shaders and graphics libraries. Each engine uses its executable digest as its local file and gameplay receipt key. The launcher installs only the selected engine's reviewed files and disables the NVIDIA engine's automatic driver-profile changes. [Leonida releases](https://git.gtahub.st/LeonidaLarpCity/Leonida-Larp-City-Launcher/releases)
 
-**Leonida downloads on launcher 0.8.2.** The publisher replaced the original ZIP under the same tag. If the download returns 404, extract `LEONIDA-LARP-CITY-ALL-IN-ONE-v1.3-.zip` from the [v1.1 release](https://git.gtahub.st/LeonidaLarpCity/Leonida-Larp-City-Launcher/releases/tag/v1.1). In Guided Setup choose **Use an existing runtime…** and browse to `LEONIDA LARP CITY ALL-IN-ONE\larp\bin`. Select `larp-nv.exe` for NVIDIA or `larp.exe` for AMD. Already-installed Leonida v1.3 builds need no action. The replacement ZIP has a new SHA-256, but every file the launcher installs still matches the original manifest (181 NVIDIA files and 168 AMD files).
+**Leonida downloads.** Launcher 0.8.3 installs the replacement directly from **Library → Download builds**. For anyone still using 0.8.2, the publisher replaced the original ZIP under the same tag. If the download returns 404, extract `LEONIDA-LARP-CITY-ALL-IN-ONE-v1.3-.zip` from the [v1.1 release](https://git.gtahub.st/LeonidaLarpCity/Leonida-Larp-City-Launcher/releases/tag/v1.1). In Guided Setup choose **Use an existing runtime…** and browse to `LEONIDA LARP CITY ALL-IN-ONE\larp\bin`. Select `larp-nv.exe` for NVIDIA or `larp.exe` for AMD. Already-installed Leonida v1.3 builds need no action. The replacement ZIP has a new SHA-256, but every file the launcher installs still matches the original manifest (181 NVIDIA files and 168 AMD files).
 
 ### Development verification, December 10, 2026
 
@@ -62,6 +68,7 @@ The launcher reads the tables from its executable. Downloads go to the pinned up
 Run the regression checks against the exact native build:
 
 ```powershell
+.\tools\Test-RuntimeFeed.ps1 -Launcher .\dist\LarpLauncher.exe
 .\tools\Test-CuratedBuilds.ps1 -Launcher .\dist\LarpLauncher.exe
 .\tools\Test-CuratedBuilds.ps1 -Launcher .\dist\LarpLauncher.exe -DownloadForGpu nvidia
 .\tools\Test-CuratedBuilds.ps1 -Launcher .\dist\LarpLauncher.exe -LocalRuntime "C:\path\to\installed\larp.exe"
