@@ -1,17 +1,125 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 class LauncherWindow : Form {
+    Control titleSurface;
+    Button maximizeCaption;
+    bool HasCustomCaption {get{return TopLevel && FormBorderStyle!=FormBorderStyle.None;}}
+    bool CanSizeWindow {get{return FormBorderStyle==FormBorderStyle.Sizable || FormBorderStyle==FormBorderStyle.SizableToolWindow;}}
+    [StructLayout(LayoutKind.Sequential)] struct WindowPoint {public int X,Y;}
+    [StructLayout(LayoutKind.Sequential)] struct WindowRect {public int Left,Top,Right,Bottom;}
+    [StructLayout(LayoutKind.Sequential)] struct Limits {public WindowPoint Reserved,MaxSize,MaxPosition,MinTrackSize,MaxTrackSize;}
+    [StructLayout(LayoutKind.Sequential)] struct MonitorWork {public int Size;public WindowRect Monitor,Work;public int Flags;}
+    [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr window,uint flags);
+    [DllImport("user32.dll")] static extern bool GetMonitorInfo(IntPtr monitor,ref MonitorWork info);
+    [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr hwnd,int msg,IntPtr wp,IntPtr lp);
+    int frameDpi=96;
+    int WindowScale(int pixels){return Math.Max(1,(int)Math.Round(pixels*frameDpi/96.0));}
+    [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr mode);
+    internal static void EnableWindowScaling(){try{SetProcessDpiAwarenessContext(new IntPtr(-4));}catch(EntryPointNotFoundException){}}
+    internal float DisplayScale {get{return frameDpi/96f;}}
+    internal void AttachCaptionSurface(Control header){titleSurface=header;}
+    internal FlowLayoutPanel CaptionActions(){
+        var group=new FlowLayoutPanel{AutoSize=true,Anchor=AnchorStyles.Right,WrapContents=false,Margin=Padding.Empty,Padding=Padding.Empty,BackColor=System.Drawing.Color.Transparent};
+        if(MinimizeBox)group.Controls.Add(WindowCommand("Minimize","minimize",delegate{WindowState=FormWindowState.Minimized;}));
+        if(MaximizeBox){maximizeCaption=WindowCommand("Maximize","maximize",ToggleWindowSize);group.Controls.Add(maximizeCaption);}
+        if(ControlBox)group.Controls.Add(WindowCommand("Close","close",Close));
+        group.Name="windowCommands";return group;
+    }
+    void ToggleWindowSize(){if(MaximizeBox)WindowState=WindowState==FormWindowState.Maximized?FormWindowState.Normal:FormWindowState.Maximized;}
+    Button WindowCommand(string title,string symbol,Action click){
+        var b=new ChromeButton(symbol){AccessibleName=title,AccessibleRole=AccessibleRole.PushButton,TabStop=true,Margin=Padding.Empty,Size=new System.Drawing.Size(39,30)};
+        b.Click+=delegate{click();};Describe(b,title);return b;
+    }
+    void SyncMaximizeCaption(){
+        if(maximizeCaption==null)return;
+        var current=WindowState==FormWindowState.Maximized?"Restore":"Maximize";
+        if(maximizeCaption.AccessibleName!=current){maximizeCaption.AccessibleName=current;Describe(maximizeCaption,current);maximizeCaption.Invalidate();}
+    }
+    void InstallDialogHeader(){
+        if(!HasCustomCaption || titleSurface!=null)return;
+        var header=new TableLayoutPanel{Dock=DockStyle.Top,Height=WindowScale(38),Margin=Padding.Empty,BackColor=System.Drawing.Color.FromArgb(20,20,20),ColumnCount=2};
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        var title=new Label{Text=Text,AutoSize=true,Anchor=AnchorStyles.Left,Margin=new Padding(15,0,0,0),ForeColor=System.Drawing.Color.WhiteSmoke};
+        header.Controls.Add(title,0,0);header.Controls.Add(CaptionActions(),1,0);
+        header.Name="dialogTitle";AttachCaptionSurface(header);Controls.Add(header);header.SendToBack();
+    }
+    int CaptionHit(System.Drawing.Point screen){
+        if(!HasCustomCaption || !IsHandleCreated)return 1;
+        var p=PointToClient(screen);int border=WindowState==FormWindowState.Normal && CanSizeWindow?WindowScale(6):0;
+        if(border!=0){
+            bool left=p.X<border,right=p.X>=ClientSize.Width-border,top=p.Y<border,bottom=p.Y>=ClientSize.Height-border;
+            if(top)return left?13:right?14:12;
+            if(bottom)return left?16:right?17:15;
+            if(left)return 10;if(right)return 11;
+        }
+        if(titleSurface==null || !titleSurface.IsHandleCreated || !titleSurface.RectangleToScreen(titleSurface.ClientRectangle).Contains(screen))return 1;
+        Control deepest=titleSurface;
+        while(true){
+            var child=deepest.GetChildAtPoint(deepest.PointToClient(screen),GetChildAtPointSkip.Invisible);
+            if(child==null)break;deepest=child;
+        }
+        if(maximizeCaption!=null && deepest==maximizeCaption)return 9;
+        return deepest is ButtonBase?1:2;
+    }
+    static System.Drawing.Point ScreenPoint(IntPtr value){long xy=value.ToInt64();return new System.Drawing.Point((short)xy,(short)(xy>>16));}
+    // Child HWNDs covering the client area must pass frame hits to Windows for native resize, drag and Snap.
+    sealed class CaptionRelay : NativeWindow {
+        readonly LauncherWindow owner;
+        internal CaptionRelay(LauncherWindow window,Control child){
+            owner=window;child.HandleCreated+=delegate{AssignHandle(child.Handle);};
+            child.HandleDestroyed+=delegate{ReleaseHandle();};if(child.IsHandleCreated)AssignHandle(child.Handle);
+        }
+        protected override void WndProc(ref Message msg){
+            if(msg.Msg==0x84 && owner.CaptionHit(ScreenPoint(msg.LParam))!=1){msg.Result=new IntPtr(-1);return;}
+            base.WndProc(ref msg);
+        }
+    }
+    protected override void WndProc(ref Message msg){
+        if(msg.Msg==0x02e0)frameDpi=(int)(msg.WParam.ToInt64() & 65535);
+        if(HasCustomCaption){
+            if(msg.Msg==0x83){msg.Result=IntPtr.Zero;return;} // Keep window commands/styles, draw the complete frame in the client.
+            if(msg.Msg==0x84){int hit=CaptionHit(ScreenPoint(msg.LParam));if(hit!=1){msg.Result=(IntPtr)hit;return;}msg.Result=(IntPtr)1;return;}
+            if(msg.Msg==0xa2 && (int)msg.WParam==9){ToggleWindowSize();msg.Result=IntPtr.Zero;return;}
+            if(msg.Msg==0x24 && IsHandleCreated){
+                base.WndProc(ref msg);var mon=new MonitorWork{Size=Marshal.SizeOf(typeof(MonitorWork))};
+                if(GetMonitorInfo(MonitorFromWindow(Handle,2),ref mon)){
+                    var bounds=(Limits)Marshal.PtrToStructure(msg.LParam,typeof(Limits));
+                    bounds.MaxPosition.X=mon.Work.Left-mon.Monitor.Left;bounds.MaxPosition.Y=mon.Work.Top-mon.Monitor.Top;
+                    bounds.MaxSize.X=mon.Work.Right-mon.Work.Left;bounds.MaxSize.Y=mon.Work.Bottom-mon.Work.Top;
+                    Marshal.StructureToPtr(bounds,msg.LParam,false);
+                }return;
+            }
+        }
+        base.WndProc(ref msg);
+    }
+    sealed class ChromeButton:Button {
+        readonly string symbol;
+        internal ChromeButton(string value){symbol=value;FlatStyle=FlatStyle.Flat;FlatAppearance.BorderSize=0;UseVisualStyleBackColor=false;BackColor=System.Drawing.Color.FromArgb(20,20,20);Name="window"+value;}
+        protected override void OnPaint(PaintEventArgs e){
+            var r=ClientRectangle;bool hover=Enabled && r.Contains(PointToClient(Cursor.Position));var bg=hover?(symbol=="close"?System.Drawing.Color.FromArgb(154,40,40):System.Drawing.Color.FromArgb(56,56,56)):BackColor;
+            e.Graphics.Clear(bg);float s=e.Graphics.DpiX/96f,x=r.Width/2f,y=r.Height/2f,a=4.5f*s;
+            using(var pen=new System.Drawing.Pen(System.Drawing.Color.Gainsboro,Math.Max(1,s))){
+                if(symbol=="minimize")e.Graphics.DrawLine(pen,x-a,y,x+a,y);
+                else if(symbol=="close"){e.Graphics.DrawLine(pen,x-a,y-a,x+a,y+a);e.Graphics.DrawLine(pen,x-a,y+a,x+a,y-a);}
+                else if(AccessibleName=="Restore"){e.Graphics.DrawRectangle(pen,x-a+2*s,y-a,2*a-2*s,2*a-2*s);using(var fill=new System.Drawing.SolidBrush(bg))e.Graphics.FillRectangle(fill,x-a,y-a+2*s,2*a-2*s,2*a-2*s);e.Graphics.DrawRectangle(pen,x-a,y-a+2*s,2*a-2*s,2*a-2*s);}
+                else e.Graphics.DrawRectangle(pen,x-a,y-a,2*a,2*a);
+            }
+            if(Focused && ShowFocusCues)ControlPaint.DrawFocusRectangle(e.Graphics,System.Drawing.Rectangle.Inflate(r,-2,-2));
+        }
+    }
+
     static readonly System.Drawing.Icon Badge=new System.Drawing.Icon(typeof(LauncherWindow),"larp.ico");
     public LauncherWindow(){Icon=Badge;}
     readonly ToolTip help=new ToolTip{InitialDelay=450,ReshowDelay=100,AutoPopDelay=16000,ShowAlways=true};
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd,int attribute,ref int value,int size);
     protected override void OnHandleCreated(EventArgs e){
-        base.OnHandleCreated(e);
+        base.OnHandleCreated(e);using(var g=CreateGraphics())frameDpi=(int)Math.Round(g.DpiX);
         if(TopLevel){
-            int yes=1,black=0;
+            int yes=1,black=0,rounded=2;
+            DwmSetWindowAttribute(Handle,33,ref rounded,4);
             DwmSetWindowAttribute(Handle,20,ref yes,4);
             DwmSetWindowAttribute(Handle,35,ref black,4);
         }
@@ -31,30 +139,50 @@ class LauncherWindow : Form {
     }
     System.Drawing.Bitmap menuBackground;
     System.Drawing.Bitmap artworkSource;
+    ArtworkChoice homeArt;
     int loadedArtwork;
+    int renderedArtTop;
+    protected virtual int ArtworkTop {get{return 0;}}
     string artworkScreen;
     internal void SelectArtwork(string screen){
         artworkScreen=screen;
         FitArtwork();
     }
+    internal void ReloadArtwork(){
+        homeArt=null;loadedArtwork=0;FitArtwork();
+    }
     void FitArtwork(){
-        int number=MenuArtwork.Number(artworkScreen ?? Text);
+        if(!String.Equals(artworkScreen,"home",StringComparison.OrdinalIgnoreCase)){
+            BackgroundImage=null;
+            if(menuBackground!=null){menuBackground.Dispose();menuBackground=null;}
+            if(artworkSource!=null){artworkSource.Dispose();artworkSource=null;}
+            loadedArtwork=0;
+            return;
+        }
+        if(homeArt==null)homeArt=HomeArtwork.Load(AppDomain.CurrentDomain.BaseDirectory);
+        int number=homeArt.Scene;
         if(!IsHandleCreated || IsDisposed || Disposing || ClientSize.Width<=0 || ClientSize.Height<=0 ||
-            (menuBackground!=null && menuBackground.Size==ClientSize && number==loadedArtwork))return;
+            (menuBackground!=null && menuBackground.Size==ClientSize && number==loadedArtwork && renderedArtTop==ArtworkTop))return;
         var previous=menuBackground;
         if(number!=loadedArtwork){
-            var next=MenuArtwork.Load(number);
+            System.Drawing.Bitmap next;
+            try{next=homeArt.Image();}
+            catch(Exception ex){
+                if(!(ex is ArgumentException) && !(ex is FormatException) && !(ex is System.Runtime.InteropServices.ExternalException) && !(ex is OutOfMemoryException))throw;
+                homeArt=new ArtworkChoice();number=homeArt.Scene;next=homeArt.Image();
+            }
             if(artworkSource!=null)artworkSource.Dispose();
             artworkSource=next;
             loadedArtwork=number;
         }
-        menuBackground=MenuArtwork.Render(artworkSource,ClientSize);
+        renderedArtTop=ArtworkTop;
+        menuBackground=HomeArtwork.Banner(ClientSize,renderedArtTop,artworkSource,homeArt);
         BackgroundImageLayout=ImageLayout.None;BackgroundImage=menuBackground;
         if(previous!=null)previous.Dispose();
     }
-    protected override void OnResize(EventArgs e){base.OnResize(e);FitArtwork();}
+    protected override void OnResize(EventArgs e){base.OnResize(e);SyncMaximizeCaption();FitArtwork();}
     protected override void OnLoad(EventArgs e){
-        DoubleBuffered=true;FitArtwork();
+        InstallDialogHeader();DoubleBuffered=true;FitArtwork();
         base.OnLoad(e);Watch(this);
         if(TopLevel && MinimumSize.IsEmpty){
             var area=Screen.FromControl(this).WorkingArea;
@@ -90,7 +218,7 @@ class LauncherWindow : Form {
         {"finish setup","Use the displayed runtime, downloading and verifying it if needed, and save the launcher configuration."},
         {"optional tools and driver setup","Review optional system installs and NVIDIA driver changes."},
         {"create desktop shortcut","Add LARP Launcher to your Windows desktop. The shortcut opens this copy of the launcher."},
-        {"save source","Save the public GitHub repository from the URL field in your release-source list and check its releases."},
+        {"save source","Add this repository to your build sources and check its published releases."},
         {"remove source","Remove this saved repository from the list. Its installed runtimes remain available."},
         {"nvidia profile inspector","Install NVIDIA Profile Inspector using Windows Package Manager after confirmation."},
         {"open cnf profile in inspector","Import the cnf driver setting for both executable names. It affects matching copies across installations."},
@@ -118,6 +246,7 @@ class LauncherWindow : Form {
     };
     void Watch(Control c){
         if(c!=this && c is Form)return;
+        if(c!=this && TopLevel)new CaptionRelay(this,c);
         StyleControl(c);
         ApplyHelp(c);
         if(c is ButtonBase)c.TextChanged+=delegate{ApplyHelp(c);};
@@ -126,6 +255,7 @@ class LauncherWindow : Form {
     }
     protected void Describe(Control c,string tip){if(help.GetToolTip(c)!=tip){help.SetToolTip(c,tip);c.AccessibleDescription=tip;}}
     static void StyleControl(Control c){
+        if(c is ChromeButton)return;
         var label=c as Label;
         if(label!=null && (label.Dock==DockStyle.Top || label.Dock==DockStyle.Bottom) && !label.AutoSize){
             Action fit=()=>{
@@ -139,7 +269,7 @@ class LauncherWindow : Form {
         }
         var surface=LauncherStyle.Surface;
         if(c is Form)c.BackColor=LauncherStyle.Canvas;
-        if(c is Panel){
+        if(c is Panel && !(c is GlassPanel)){
             if(c is TabPage)((TabPage)c).UseVisualStyleBackColor=false;
             c.BackColor=System.Drawing.Color.Transparent;
         }
@@ -148,8 +278,8 @@ class LauncherWindow : Form {
             label.ForeColor=LauncherStyle.Muted;
         var edge=LauncherStyle.Edge;
         var button=c as Button;
-        if(button!=null && !(button is PresetTile)){
-            if(button.Parent is FlowLayoutPanel && button.Image==null){
+        if(button!=null){
+            if(button.Parent is FlowLayoutPanel && button.Image==null && button.MinimumSize.IsEmpty){
                 button.AutoSize=true;button.AutoSizeMode=AutoSizeMode.GrowAndShrink;
                 button.MinimumSize=new System.Drawing.Size(0,button.PreferredSize.Height);
             }
@@ -212,7 +342,6 @@ class LauncherWindow : Form {
         string key=c.Text??"",tip=null;
         if(c is ButtonBase){
             if(key=="guided setup" && Object.Equals(c.Tag,true))tip="Ready to launch: the selected game executable, runtime, Direct3D library and shaders were found. Click to review setup.";
-            else if(c is PresetTile)tip=key+Environment.NewLine+"Left-click to launch. Right-click to rename, edit settings or choose a build.";
             else if(key.StartsWith("launcher v")||key.StartsWith("launcher update"))tip="Open the latest launcher release in your browser.";
             else if(key=="save")tip=Text.StartsWith("edit preset")?"Save only this preset. The game stays closed.":"Write these edits for future launches.";
             else if(key.StartsWith("use "))tip="Apply the suggested resolution for the next launch.";

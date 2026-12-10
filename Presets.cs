@@ -16,22 +16,6 @@ public sealed class RecentLaunch {
     public string Build;
     public LaunchPreset Preset;
 }
-sealed class PresetTile : LauncherButton {
-    protected override void OnPaint(PaintEventArgs e){
-        if(Width<5 || Height<5)return;
-        PaintButtonSurface(e.Graphics);
-        string[] lines=Text.Split(new[]{Environment.NewLine},StringSplitOptions.None);
-        var fmt=TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis|TextFormatFlags.SingleLine|TextFormatFlags.NoPrefix;
-        int inset=Font.Height;
-        int row=(ClientSize.Height-2*inset)/3;
-        TextRenderer.DrawText(e.Graphics,lines[0],Font,new Rectangle(inset,inset,Width-2*inset,row),ForeColor,fmt);
-        using(var small=LauncherStyle.Font(Font.Size*0.96f)){
-            for(int i=1;i<lines.Length && i<3;i++)
-                TextRenderer.DrawText(e.Graphics,lines[i],small,new Rectangle(inset,inset+i*row,Width-2*inset,row),i==1?LauncherStyle.Text:LauncherStyle.Muted,fmt);
-        }
-
-    }
-}
 sealed partial class Launcher {
     const string Recommended = "recommended";
     readonly LaunchPreset[] slots = new LaunchPreset[3];
@@ -75,9 +59,9 @@ sealed partial class Launcher {
         return story!=null?story.Name:Menyoo.Enabled(root,build)?"Menyoo":"no mod";
     }
     void UpdatePlaySummary(){
-        string build=PlayBuild;
-        if(!Packages.IsVersion(build)){summary.Text="choose set up game to get started";return;}
-        var p=lastPlay==null?null:lastPlay.Preset;
+        string build=HomeBuild();
+        if(!Packages.IsVersion(build)){summary.Text="No runtime selected";return;}
+        var p=homePreset.SelectedIndex>0?slots[homePreset.SelectedIndex-1]:lastPlay==null?null:lastPlay.Preset;
         string name=p==null?"play defaults":p.Name;
         var values=p==null?new[]{resolution.Text,mode.Text,console.Text,input.Text}:new[]{p.Resolution,p.Display,p.Console,p.Input};
         var settings=String.Join(" · ",values.Where(v=>!String.IsNullOrEmpty(v)).ToArray());
@@ -90,7 +74,7 @@ sealed partial class Launcher {
         var saved=new RecentLaunch{Build=build};
         if(preset!=null)saved.Preset=new LaunchPreset{Build=build,Mod=mod,AddOns=preset.AddOns,Name=preset.Name,Resolution=preset.Resolution,
             Display=preset.Display,Console=preset.Console,Input=preset.Input};
-        lastPlay=saved;UpdatePlaySummary();
+        lastPlay=saved;RefreshHomePresets(0);UpdatePlaySummary();
         string tmp=RecentPath+"."+Guid.NewGuid().ToString("N")+".tmp";
         Directory.CreateDirectory(Path.GetDirectoryName(tmp));
         try{
@@ -105,56 +89,28 @@ sealed partial class Launcher {
         }
         if(choice=="no mod")return;
         if(choice=="Menyoo"){
-            if(Menyoo.Installed(root,build)==null)throw new IOException("install Menyoo for "+BuildCaption(build)+" under builds → installed first");
+            if(Menyoo.Installed(root,build)==null)throw new IOException("install Menyoo for "+BuildCaption(build)+" in Library → Mods first");
             Menyoo.Apply(root,build,info);return;
         }
         var story=StoryMod.Find(choice);
-        if(story==null)throw new IOException("unknown preset mod. right-click the preset to choose another.");
-        if(story.Installed(root,build)=="")throw new IOException("install "+story.Name+" for "+BuildCaption(build)+" under builds → installed first");
+        if(story==null)throw new IOException("unknown preset mod. open Edit preset to choose another.");
+        if(story.Installed(root,build)=="")throw new IOException("install "+story.Name+" for "+BuildCaption(build)+" in Library → Mods first");
         story.Apply(root,build,info);
     }
-    string SlotLabel(int index, LaunchPreset preset) {
-        var choices=new[]{preset.Resolution,preset.Console,preset.Display,preset.Input}.Where(v=>!String.IsNullOrWhiteSpace(v)).ToList();
-        string build=String.IsNullOrEmpty(preset.Build)?"auto · "+BuildCaption(version.Text):BuildCaption(preset.Build);
-        if(!String.IsNullOrEmpty(preset.Mod))choices.Insert(0,preset.Mod);
-        if(preset.AddOns!=null)choices.AddRange(preset.AddOns);
-        string title=String.IsNullOrWhiteSpace(preset.Name)?"preset "+(index+1):preset.Name.Trim();
-        return title+Environment.NewLine+build+Environment.NewLine+(choices.Count==0?"recommended - default":String.Join(" · ",choices));
-    }
-    void AddPresetButtons(FlowLayoutPanel parent) {
+    void LoadPresetSlots() {
         try {
             if(File.Exists(PresetPath)){
                 var saved=new JavaScriptSerializer().Deserialize<LaunchPreset[]>(File.ReadAllText(PresetPath));
                 if(saved!=null)Array.Copy(saved,slots,Math.Min(saved.Length,slots.Length));
             }
         }catch(Exception ex){status.Text="could not read presets: "+ex.Message;}
-        for(int i=0;i<slots.Length;i++){
-            int slot=i;
-            slots[i]=slots[i]??new LaunchPreset();
-
-            var button=new PresetTile{Text=SlotLabel(i,slots[i]),FlatStyle=FlatStyle.Flat,BackColor=LauncherStyle.Surface,ForeColor=LauncherStyle.Text,Cursor=Cursors.Hand,Margin=new Padding(5)};
-            button.FlatAppearance.BorderSize=0;
-            button.UseMnemonic=false;button.AutoSize=false;button.Size=new Size(195,100);button.AutoEllipsis=true;
-            parent.Controls.Add(button);
-            version.SelectedIndexChanged+=delegate{if(String.IsNullOrEmpty(slots[slot].Build))button.Text=SlotLabel(slot,slots[slot]);};
-            button.Click+=delegate {
-                if(busy)return;
-                if((version.SelectedIndex<0 && String.IsNullOrEmpty(slots[slot].Build)) || !File.Exists(game.Text)){ShowGuidedSetup();return;}
-                Launch(false,slots[slot]);
-            };
-            button.MouseUp+=delegate(object sender,MouseEventArgs e){if(e.Button==MouseButtons.Right&&!busy)EditPreset(slot,button);};
-            button.KeyDown+=delegate(object sender,KeyEventArgs e){
-                if(e.KeyCode==Keys.Apps || (e.Shift && e.KeyCode==Keys.F10)){
-                    e.SuppressKeyPress=true;if(!busy)EditPreset(slot,button);
-                }
-            };
-        }
+        for(int i=0;i<slots.Length;i++)slots[i]=slots[i]??new LaunchPreset();
     }
 
     ProcessStartInfo PresetInfo(LaunchPreset preset) {
         string build=String.IsNullOrEmpty(preset.Build)?version.Text:preset.Build;
         if(!String.IsNullOrEmpty(preset.Build) && (!Packages.IsVersion(build) || !File.Exists(Path.Combine(IceAmd.Bin(Path.Combine(root,build)),"larp.exe"))))
-            throw new IOException("preset build is unavailable. right-click the preset to choose an installed build or follow launcher.");
+            throw new IOException("preset build is unavailable. open Edit preset to choose an installed build or follow launcher.");
         var info=Packages.LaunchInfo(root,build,game.Text,"Game setting","windowed","auto","series-x");
         // Keep the selected data and cache locations, including the preview's isolated profile.
         foreach(var key in new[]{"LARP_DATA_DIR","LARP_CACHE_DIR","LARP_CONTROLS_INI"})
@@ -170,13 +126,21 @@ sealed partial class Launcher {
         return info;
     }
 
+    string PreviousSlotPath(int slot){return Path.Combine(Path.GetDirectoryName(PresetPath),"previous-preset-"+(slot+1)+".json");}
+    LaunchPreset PreviousSlot(int slot){
+        string path=PreviousSlotPath(slot);
+        if(!File.Exists(path))return null;
+        var previous=new JavaScriptSerializer().Deserialize<LaunchPreset[]>(File.ReadAllText(path));
+        if(previous==null || slot>=previous.Length)throw new IOException("the previous preset could not be read");
+        return previous[slot]??new LaunchPreset();
+    }
     void StoreSlot(int slot, LaunchPreset value) {
         var updated=(LaunchPreset[])slots.Clone();updated[slot]=value;
         Directory.CreateDirectory(Path.GetDirectoryName(PresetPath));
         string temp=PresetPath+"."+Guid.NewGuid().ToString("N")+".tmp";
         try{
             File.WriteAllText(temp,new JavaScriptSerializer().Serialize(updated));
-            if(File.Exists(PresetPath))File.Replace(temp,PresetPath,null);else File.Move(temp,PresetPath);
+            if(File.Exists(PresetPath))File.Replace(temp,PresetPath,PreviousSlotPath(slot));else{File.WriteAllText(PreviousSlotPath(slot),new JavaScriptSerializer().Serialize(slots));File.Move(temp,PresetPath);}
             slots[slot]=value;
         }finally{if(File.Exists(temp))File.Delete(temp);}
     }
@@ -192,10 +156,10 @@ sealed partial class Launcher {
         if(MessageBox.Show(owner,prompt,"mod download",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)throw new OperationCanceledException("download cancelled");
         await System.Threading.Tasks.Task.Run(()=>{if(item==null)Menyoo.Install(root,build,release);else item.Install(root,build,release,Storage.AnyRuntime);});
     }
-    async void EditPreset(int slot, Button button) {
+    async void EditPreset(int slot) {
         using(var dialog=new LauncherWindow{Text="edit preset "+(slot+1),Font=Font,BackColor=Color.Black,ForeColor=Color.WhiteSmoke,
                 ClientSize=new Size(475,355),StartPosition=FormStartPosition.CenterParent,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false}){
-            var grid=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,Padding=new Padding(14),AutoScroll=false};
+            var grid=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,Padding=new Padding(14),AutoScroll=true};
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));dialog.Controls.Add(grid);
             Action<string,Control> row=(label,field)=>{int r=grid.RowCount++;grid.Controls.Add(new Label{Text=label,AutoSize=true,Anchor=AnchorStyles.Left},0,r);field.Dock=DockStyle.Fill;grid.Controls.Add(field,1,r);};
             var initial=slots[slot];
@@ -226,11 +190,26 @@ sealed partial class Launcher {
             var machine=choice("console",console,initial.Console);var controls=choice("controls",input,initial.Input);
             var note=new Label{AutoSize=true,MaximumSize=new Size(435,0),Text="Choose one menu and tick any add-ons. Download your choices for this build before playing."};
             int line=grid.RowCount++;grid.Controls.Add(note,0,line);grid.SetColumnSpan(note,2);
-            var bar=new FlowLayoutPanel{AutoSize=true,WrapContents=false};
+            var bar=new FlowLayoutPanel{AutoSize=true,WrapContents=true,Dock=DockStyle.Fill};
             line=grid.RowCount++;grid.Controls.Add(bar,0,line);grid.SetColumnSpan(bar,2);
             var download=Btn("download selected");bar.Controls.Add(download);
             var reset=Btn("reset");var save=Btn("save");var start=Btn("save & launch");var cancel=Btn("cancel");
             start.UseMnemonic=false;bar.Controls.AddRange(new Control[]{reset,save,start,cancel});cancel.DialogResult=DialogResult.Cancel;dialog.CancelButton=cancel;cancel.Click+=delegate{dialog.Close();};
+            var undo=Btn("previous preset");undo.Visible=File.Exists(PreviousSlotPath(slot));bar.Controls.Add(undo);
+            Describe(undo,"Load the previous settings for this slot. Choose save to keep them or cancel to discard.");
+            undo.Click+=delegate{
+                try{
+                    var previous=PreviousSlot(slot);if(previous==null)return;
+                    name.Text=previous.Name??"";
+                    build.SelectedIndex=0;if(!String.IsNullOrEmpty(previous.Build)){if(!build.Items.Contains(previous.Build))build.Items.Add(previous.Build);build.SelectedItem=previous.Build;}
+                    var oldExtra=StoryMod.AddOns.FirstOrDefault(m=>m.Name==previous.Mod);
+                    mod.SelectedItem=oldExtra!=null?"no mod":previous.Mod??"use build setting";
+                    for(int i=0;i<extras.Items.Count;i++)extras.SetItemChecked(i,StoryMod.AddOns[i]==oldExtra || (previous.AddOns??new string[0]).Contains(StoryMod.AddOns[i].Name));
+                    var boxes=new[]{res,display,machine,controls};var values=new[]{previous.Resolution,previous.Display,previous.Console,previous.Input};
+                    for(int i=0;i<boxes.Length;i++){boxes[i].SelectedIndex=0;SelectValue(boxes[i],values[i]);}
+                    note.Text="previous settings loaded · save to keep them";
+                }catch(Exception ex){note.Text=ex.Message;}
+            };
             download.Click+=async delegate{
                 string id=build.SelectedIndex==0?version.Text:build.Text;
                 try{
@@ -252,11 +231,11 @@ sealed partial class Launcher {
             Action<bool> finish=launch=>{
                 try{
                     StoreSlot(slot,new LaunchPreset{Name=name.Text.Trim(),Build=selected(build),AddOns=checkedNames(),Mod=mod.SelectedIndex==0?null:(string)mod.SelectedItem,Resolution=selected(res),Display=selected(display),Console=selected(machine),Input=selected(controls)});
-                    button.Text=SlotLabel(slot,slots[slot]);dialog.DialogResult=launch?DialogResult.Yes:DialogResult.OK;dialog.Close();
+                    RefreshHomePresets(slot+1);dialog.DialogResult=launch?DialogResult.Yes:DialogResult.OK;dialog.Close();
                 }catch(Exception ex){note.Text=ex.Message;}
             };
             save.Click+=delegate{finish(false);};start.Click+=delegate{finish(true);};
-            if(await Inline(dialog)==DialogResult.Yes)button.PerformClick();
+            if(await Inline(dialog)==DialogResult.Yes)PlayHomeChoice();
         }
     }
 }

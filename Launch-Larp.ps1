@@ -1,4 +1,4 @@
-# LARP Launcher 0.5.6 | Windows PowerShell 5.1 or PowerShell 7
+# LARP Launcher | Windows PowerShell 5.1 or PowerShell 7
 [CmdletBinding()]
 param(
     [string]$GameFolder,
@@ -23,18 +23,51 @@ if (!$Gpu) {
 }
 if ($Version -and $Version -notmatch '^v?\d+\.\d+\.\d+$') { throw 'Use a numeric runtime version.' }
 [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12
-$rows=Invoke-RestMethod 'https://api.github.com/repos/larpcity/larp/releases?per_page=100' -Headers @{'User-Agent'='LarpLauncherScript/0.5.6'}
-foreach ($release in $rows) {
-    if ($release.draft -or [bool]$release.prerelease -ne [bool]$AmdTest) { continue }
-    $pattern=if ($Gpu -eq 'amd') { '^v\d+\.\d+\.\d+(?:-amd(?:-test\.\d+)?)?$' } else { '^v\d+\.\d+\.\d+$' }
-    if ($release.tag_name -notmatch $pattern -or ($AmdTest -and $release.tag_name -notmatch '-amd')) { continue }
-    $tag=$release.tag_name
-    if ($Version -and $tag.Split('-')[0].TrimStart('v') -ne $Version.TrimStart('v')) { continue }
-    $names=if ($Gpu -eq 'amd') { @("larp-$tag-windows-amd-FULL.zip","larp-$($tag.Split('-')[0])-windows-amd-FULL.zip") } else { @("larp-$tag-windows-FULL.zip","larp-$tag-windows-nvidia-FULL.zip") }
-    $asset=$release.assets | Where-Object { $names -ccontains $_.name -and $_.digest -match '^sha256:[a-f0-9]{64}$' -and $_.browser_download_url -ceq "https://github.com/larpcity/larp/releases/download/$tag/$($_.name)" } | Select-Object -First 1
-    if ($asset) { break }
+$repo='https://git.larpcity.xyz/larpcity/larp'
+$api='https://git.larpcity.xyz/api/v1/repos/larpcity/larp/releases'
+$headers=@{'User-Agent'='LarpLauncherScript'}
+function Get-ReleaseChecksum($Release,$Asset) {
+    $name=[regex]::Escape($Asset.name)
+    $hashes=@(
+        if ($Asset.digest -match '^sha256:([a-f0-9]{64})$') { $Matches[1].ToLowerInvariant() }
+        foreach ($line in $Release.body -split '\r?\n') {
+            if (($line -match ('^\s*'+$name+'\s+([a-f0-9]{64})\s*$')) -or
+                ($line -match ('^\s*\|\s*`?'+$name+'`?\s*\|[^|]*\|\s*`?([a-f0-9]{64})`?\s*\|\s*$'))) {
+                $Matches[1].ToLowerInvariant()
+            }
+        }
+    )
+    if (!$hashes.Count) {
+        $sums=@($Release.assets | Where-Object { $_.name -ceq 'SHA256SUMS.txt' -and $_.size -gt 0 -and $_.size -le 64KB -and $_.browser_download_url -ceq "$repo/releases/download/$($Release.tag_name)/SHA256SUMS.txt" })
+        if ($sums.Count -eq 1) {
+            $body=(Invoke-WebRequest -UseBasicParsing $sums[0].browser_download_url -Headers $headers).Content
+            if ($body -is [byte[]]) { $body=[Text.Encoding]::UTF8.GetString($body) }
+            $hashes=@(foreach ($line in ($body -split '\r?\n')) {
+                if ($line -match ('^\s*([a-f0-9]{64})\s+\*?'+$name+'\s*$')) { $Matches[1].ToLowerInvariant() }
+            })
+        }
+    }
+    $unique=@($hashes | Select-Object -Unique)
+    if ($unique.Count -ne 1) { throw "Missing or conflicting SHA-256 for $($Asset.name) in the official release." }
+    return $unique[0]
 }
-if (!$asset) { throw 'No matching verified Windows full package in the latest 100 release records.' }
+$pattern=if ($AmdTest) { '^v\d+\.\d+\.\d+-amd-(?:rc|test)\.\d+$' } elseif ($Gpu -eq 'amd') { '^v\d+\.\d+\.\d+(?:-amd)?$' } else { '^v\d+\.\d+\.\d+$' }
+$asset=$null
+for ($page=1;!$asset;$page++) {
+    $rows=Invoke-RestMethod ("${api}?limit=50&page=$page") -Headers $headers
+    foreach ($release in $rows) {
+        if ($release.draft -or [bool]$release.prerelease -ne [bool]$AmdTest -or $release.tag_name -cnotmatch $pattern) { continue }
+        $tag=$release.tag_name
+        $base=$tag.Split('-')[0]
+        if ($Version -and $base.TrimStart('v') -ne $Version.TrimStart('v')) { continue }
+        $names=if ($Gpu -eq 'amd') { @("larp-$tag-windows-amd-FULL.zip","larp-$base-amd-windows-amd-FULL.zip","larp-$base-windows-amd-FULL.zip") } else { @("larp-$tag-windows-FULL.zip","larp-$tag-windows-nvidia-FULL.zip") }
+        $asset=$release.assets | Where-Object { $names -ccontains $_.name -and $_.size -gt 0 -and $_.size -le 4GB -and $_.browser_download_url -ceq "$repo/releases/download/$tag/$($_.name)" } | Select-Object -First 1
+        if ($asset) { break }
+    }
+    if ($rows.Count -lt 50) { break }
+}
+if (!$asset) { throw 'No matching Windows full package in the official LarpCity releases.' }
+$checksum=Get-ReleaseChecksum $release $asset
 $root=Join-Path $PSScriptRoot 'runtimes'
 $dest=Join-Path $root "$tag-$Gpu"
 $exe=Join-Path $dest 'larp.exe'
@@ -45,7 +78,7 @@ if (!(Test-Path -LiteralPath $dest)) {
     try {
         $zip=Join-Path $stage 'package.zip'
         Invoke-WebRequest -UseBasicParsing $asset.browser_download_url -OutFile $zip
-        if ((Get-Item $zip).Length -ne $asset.size -or ('sha256:'+(Get-FileHash $zip -Algorithm SHA256).Hash) -ne $asset.digest) { throw 'Download verification failed.' }
+        if ((Get-Item $zip).Length -ne $asset.size -or (Get-FileHash $zip -Algorithm SHA256).Hash -ne $checksum) { throw 'Download verification failed.' }
         Add-Type -AssemblyName System.IO.Compression.FileSystem
         $unpack=Join-Path $stage 'package'
         $archive=[IO.Compression.ZipFile]::OpenRead($zip)

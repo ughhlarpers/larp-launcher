@@ -1,4 +1,11 @@
 # Guided setup for Windows
+
+## Development preview
+
+Open **Set up game** and follow **Game files → Choose a build → Review and finish** inside the launcher. On the last step, **Optional graphics setup** can find or install NVIDIA Profile Inspector. Choose **Finish setup** when you’re ready to play. [Preview setup and NVIDIA steps](docs/black-glass-preview.md#first-launch-and-upgrades)
+
+## Released launcher
+
 Place the launcher in its own writable folder (extract the entire ZIP for 0.5.6) and open LarpLauncher.exe. Choose **guided setup**, pick the folder containing your own game_scarlett_master.exe, confirm the graphics card, and select **check setup**. Review the download and click **finish setup**, then **play**. Runtimes install alongside the launcher. This version keeps its launcher profile, game data and shader cache in its own profile folder by default. An existing save can be imported through Settings.
 
 **Optional tools and driver setup** opens a separate screen. Choosing a tool and confirming starts Windows Package Manager with the named package. Rustup and the Visual Studio C++ workload are only needed when building a runtime from source. For a machine with Build Tools already installed, use Modify in Visual Studio Installer to add missing components. The source build instructions show how to check the x64 shader compiler.

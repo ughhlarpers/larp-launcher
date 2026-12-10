@@ -2,7 +2,11 @@
 
 **Windows 0.7.2** · [Downloads](https://github.com/ughhlarpers/larp-launcher/releases/tag/v0.7.2) · [Release scan record](docs/SCAN-RESULTS-0.7.2.txt)
 
+**Try the Windows 0.8.0 release candidate.** The redesigned launcher adds a three-step setup, automatic NVIDIA Profile Inspector discovery and opt-in Discord activity. To try it alongside 0.7.2, put the executable in a fresh writable folder or replace the executable in a **copy** of your portable installation. [Prerelease download](https://github.com/ughhlarpers/larp-launcher/releases/tag/v0.8.0-rc.1) · [Setup and upgrade guide](docs/black-glass-preview.md)
+
 A Windows launcher for LARP. Use it to install a compatible runtime, launch your own game files, manage saves, prepare pipelines and inspect crashes. **You must supply the complete game folder yourself.** The launcher and runtime are separate downloads.
+
+**LarpCity moved its releases.** LarpCity now publishes on its own server. The development launcher and script use the new source. The 0.7.2 downloads above still use the old feed. If you’re playing on a working installation, the host move alone requires no change to your files. [Official announcement](https://larpcity.xyz/) · [Current runtime releases](https://git.larpcity.xyz/larpcity/larp/releases)
 
 [Start here](#first-launch-on-windows) · [Upgrade](#upgrading-an-existing-installation) · [PowerShell](#script-only-setup) · [Troubleshooting](#when-something-goes-wrong) · [Screenshots](#screen-guide) · [Security review](SECURITY-REVIEW.txt)
 
@@ -53,22 +57,24 @@ Keep the existing **profile** and runtime folders in place. Replacing the execut
 
 ## Project-listed Windows builds
 
-Open **Builds → Download a build**. Choose a publisher to see what its build is for. Release ZIPs are checked against the size and SHA-256 published by GitHub. That check establishes that the bytes match the publisher’s asset. Antivirus results and gameplay compatibility are separate questions.
+Open **Builds → Download a build**. Choose a publisher to see what its build is for. A download’s byte count and SHA-256 identify exactly which package you received. LarpCity publishes checksums in its release records. GitHub supplies digests for supported assets from other publishers. For Defender results on the LarpCity Windows packages, see the [v1.3.0 runtime scan](docs/SCAN-RESULTS-larpcity-v1.3.0.txt).
 
 | Build | Why choose it? |
 | --- | --- |
-| [LarpCity 1.3.0](https://github.com/larpcity/larp/releases/tag/v1.3.0) | A starting point for NVIDIA and AMD. Its scoped shader cache lets compatible updates reuse shaders that have not changed. |
+| [LarpCity 1.3.0](https://git.larpcity.xyz/larpcity/larp/releases/tag/v1.3.0) | A starting point for NVIDIA and AMD. Its scoped shader cache lets compatible updates reuse shaders that have not changed. |
 | [DILIH 1.2.4.2](https://github.com/RicerBoy/DropItLikeItsHot/releases/tag/v1.2.4.2) | Addresses DualSense controllers connected after startup, keyboard and mouse issues, and Skodar frame-generation selection on supported RTX 20/30 configurations. |
 | [larp-amd 4.6.1](https://github.com/iceboerg00/larp-amd/releases/tag/amd-4.6.1) | A Radeon-focused choice for FSR frame-generation flicker, certain page-fault crashes, or ultrawide on Series S. Upstream says its Windows cache carries over from 4.6. |
 | [DelusionFix 1.7.2](https://github.com/DelusionalWizard/DelusionFix/releases/tag/v1.7.2) | Targets unnecessary texture trimming and low-memory notices on 8 GB cards. The standard ZIP uses game defaults. For the 8 GB configuration, set Series S and 1920×1080 in a launcher preset; managed Play does not run the upstream wrapper. |
 
 ## Community Windows builds in the GUI
 
-**Save your own GitHub source.** Open **builds → import & sources**, paste a public GitHub repository or release-page URL into **source url**, and click **save source**. The launcher saves the repository in your local profile and lists ZIP assets from its stable releases with published SHA-256 digests. Choose the Windows runtime ZIP by filename, review **release notes**, then click **install build**. For future updates select that repository in **release source** and click **check releases**. Choosing an asset is manual because a fork may publish separate Windows, Linux, debug and source ZIPs under the same tag. **Remove source** removes the dropdown entry and keeps installed builds.
+**Save a fork.** Open **builds → import & sources**, paste its public HTTPS repository URL into **source url** and click **save source**. The development build accepts GitHub, Codeberg, LarpCity’s official host and git.gtahub.st. On 0.7.2, use a GitHub source or a compatible local ZIP.
+
+Choose the saved publisher under **release source**, then **check releases**. Pick the Windows ZIP for your GPU, read **release notes** and click **install build**. Prefer a **FULL** package for a first installation. A single release can also contain Linux, update-only and source archives. For future updates, select the same publisher. **Remove source** removes its dropdown entry and keeps installed builds.
 
 **Already have a ZIP?** Choose **builds → import & sources → import zip**. A binary package can have a nested folder such as `d/bin/`. The importer looks for one `larp.exe`, checks its Windows x64 executable header, and validates the Direct3D core and replacement shaders. For a first install use a complete package. A compatible LARP Cargo workspace follows the separate source-build flow with confirmation. Ambiguous packages with several files named `larp.exe` should be split before import. Imported binary builds start directly through the launcher. Wrapper-specific scripts, environment presets, cache migrations and optional driver tools require their own setup if needed. Package checks verify layout and integrity; gameplay compatibility depends on the fork.
 
-Open **builds → download a build → release source → GitHub · RicerBoy / DropItLikeItsHot → check releases**. Choose a version, read **release notes**, then click **install build**. You can also paste the repository, releases page or a version link into **source url** and select **import url**. A version link selects that exact release for review. The fork publishes one Windows runtime ZIP. The launcher verifies its size and GitHub SHA-256 and installs it separately, for example as `1.2.3-dilih`. You can select that build under Builds → Installed or pin it to a preset. Guided setup and the standalone script continue to use official LARP releases. [Community release notes](https://github.com/RicerBoy/DropItLikeItsHot/releases/tag/v1.2.3)
+Open **builds → download a build**, select the DILIH source and click **check releases**. Choose a version, read **release notes**, then click **install build**. You can also paste the repository, releases page or a version link into **source url** and select **import url**. A version link selects that exact release for review. The fork publishes one Windows runtime ZIP. The launcher verifies its size and GitHub SHA-256 and installs it separately, for example as `1.2.3-dilih`. You can select that build under Builds → Installed or pin it to a preset. Guided setup and the standalone script continue to use official LARP releases. [Community release notes](https://github.com/RicerBoy/DropItLikeItsHot/releases/tag/v1.2.3)
 
 ### Radeon community fork (iceboerg00)
 
@@ -91,11 +97,11 @@ Download **larp-launcher-script.zip** from the same release and extract it. This
 .\Launch-Larp.ps1 -GameFolder 'X:\Games\MyTitle' -Gpu nvidia
 ```
 
-3. For stable Radeon builds use `-Gpu amd`. To explicitly choose a Radeon test build, use `-AmdTest`. To launch when ready, repeat the same command with `-Play` at the end. To request a specific stable version, add a parameter such as `-Version 1.2.1`. The script checks GitHub even when reusing an installation. If your device policy blocks the script, use your administrator's approved installation process.
+3. For stable Radeon builds use `-Gpu amd`. To choose a Radeon preview, use `-AmdTest`. To launch when ready, repeat the same command with `-Play` at the end. To request a specific stable version, add a parameter such as `-Version 1.3.0`. The script checks the release feed even when reusing an installation. The development script requires a matching publisher checksum for the selected Windows FULL ZIP. If your device policy blocks the script, use your administrator's approved installation process.
 
 ## Ultrawide and runtime compatibility
 
-- For ultrawide, right-click a preset and open **resolution**, choose **3440x1440**, and select **fullscreen** or **borderless**. Choose **custom size…** to enter another width and height. Each preset also has these choices. To use the saved game resolution, choose **Game setting** in Launch and set **3440x1440** in **game settings → picture**. Actual output depends on the runtime and title. [Upstream ultrawide support](https://github.com/larpcity/larp/pull/182)
+- For ultrawide, right-click a preset and open **resolution**, choose **3440x1440**, and select **fullscreen** or **borderless**. Choose **custom size…** to enter another width and height. Each preset also has these choices. To use the saved game resolution, choose **Game setting** in Launch and set **3440x1440** in **game settings → picture**. Actual output depends on the runtime and title. [Upstream ultrawide support](https://git.larpcity.xyz/larpcity/larp/pulls/182)
 
   ![3440×1440 gameplay showing a player at the docks, with the minimap at the lower left and wanted stars at the upper right](https://github.com/user-attachments/assets/fc9f9f0d-67e2-4749-8acd-5cc76cc49c98)
 
@@ -113,7 +119,7 @@ Download **larp-launcher-script.zip** from the same release and extract it. This
 **Compare your builds.** Choose **show stats and warm-up** on the home screen to see the highest average sampled FPS and the longest completed session. The launcher counts regular Play and preset launches. It samples the runtime's window title once per second and requires at least 60 FPS readings for each of two builds before ranking them. Scenes, settings, loading screens and menus affect the results. Earlier sessions without a recorded build still contribute to lifetime playtime.
 
 - **Left-click a preset to launch. Right-click to edit and save it.** Keyboard users can focus a slot and press Shift+F10. Its name appears on the tile above a short settings summary. Hover for the full summary. Leave **build for this preset** on **follow launcher**, or select an installed build for this slot. If that build is removed, edit the preset to choose another. Choose console, resolution, display mode and controls, then **save** or **save & launch**. For 1080p choose 1920×1080 in the slot. To return to recommended, reset the slot and save. A game's own previously saved options can still affect play.
-- **Settings → Launch** selects the game folder and exposes play defaults. **Builds → Installed** manages runtimes and mods. The tools page contains the advanced overrides, picture editor, input bindings and crash reports. Use the picture editor for the next launch or F10 for supported live changes. For keyboard icons on larpcity 1.2.3, open **advanced settings**, set **LARP_PROMPTS** to **keys**, save, then restart. The runtime draws supported icons at startup. Animated prompts keep their original artwork, and some bindings have no displayable key label. Other forks can behave differently. [Runtime prompt implementation](https://github.com/larpcity/larp/blob/v1.2.3/crates/larp-game/src/prompts.rs)
+- **Settings → Launch** selects the game folder and exposes play defaults. **Builds → Installed** manages runtimes and mods. The tools page contains the advanced overrides, picture editor, input bindings and crash reports. Use the picture editor for the next launch or F10 for supported live changes. For keyboard icons on larpcity 1.2.3, open **advanced settings**, set **LARP_PROMPTS** to **keys**, save, then restart. The runtime draws supported icons at startup. Animated prompts keep their original artwork, and some bindings have no displayable key label. Other forks can behave differently. [Runtime prompt implementation](https://git.larpcity.xyz/larpcity/larp/src/tag/v1.2.3/crates/larp-game/src/prompts.rs)
 - **Warm up** starts the actual game. **Show** brings it forward. The progress display uses the runtime's queue counts and ready signal when available. **Prepare pipelines** uses recordings produced on your machine with a compatible runtime. New scenes can still introduce shaders, textures and stutter. Some runtimes support different sets of features.
 - **Storage** lists cache locations and sizes. **Clear + warm up** removes recognized cached work after confirmation and starts a fresh session. Several builds can share a cache. Session time includes loading and menus. FPS highs and lows are window-title samples, so short frame-time spikes can fall between readings.
 - **Import saves** accepts compatible LARP saves while the game is closed and keeps a backup when replacing them. **Debug saves** are optional community checkpoints for testing. See [save credits and license](saves/CREDITS.md).
@@ -134,7 +140,7 @@ Save and close the game, then open **settings → saves**. Choose **export saves
 | Defender quarantines a file | Leave it quarantined. Look under **Windows Security → Virus & threat protection → Protection history** for the file, detection name and action. Compare your download's SHA-256 with the release manifest. Share the release version, file basename, hash and detection name through the issue tracker, omitting personal paths. |
 | You need the previous stable launcher | [v0.5.0 downloads and scan records](https://github.com/ughhlarpers/larp-launcher/releases/tag/v0.5.0). |
 
-[Upstream troubleshooting](https://github.com/larpcity/larp/blob/v1.2.3/docs/troubleshooting-and-crashes.md) · [Runtime releases](https://github.com/larpcity/larp/releases) · [Launcher issues](https://github.com/ughhlarpers/larp-launcher/issues)
+[Upstream troubleshooting](https://git.larpcity.xyz/larpcity/larp/src/tag/v1.2.3/docs/troubleshooting-and-crashes.md) · [Runtime releases](https://git.larpcity.xyz/larpcity/larp/releases) · [Launcher issues](https://github.com/ughhlarpers/larp-launcher/issues)
 
 ## Source, imports and verification
 
@@ -144,7 +150,7 @@ The release tag includes the WinForms source, build command, settings tables, as
 Get-FileHash .\LarpLauncher.exe -Algorithm SHA256
 ```
 
-The GUI supports GitHub, Codeberg and compatible local ZIP imports. Review custom sources before importing. Building a runtime can execute third-party Cargo build scripts. The script-only download supports the official GitHub stable Windows packages. For the separate Linux preview see the [Linux preview release](https://github.com/ughhlarpers/larp-launcher/releases/tag/v0.5.0-linux-preview.1).
+The GUI supports GitHub, Codeberg and compatible local ZIP imports. Building a runtime from source can execute third-party Cargo build scripts. Maintainers can review a Windows fork or add it to the dev catalog using the [runtime source guide](docs/runtime-sources.md). The standalone script supports LarpCity Windows packages. For Linux see the [Linux preview release](https://github.com/ughhlarpers/larp-launcher/releases/tag/v0.5.0-linux-preview.1).
 
 The 0.5.1 Windows ZIP was withdrawn after Defender detected Trojan:Script/Wacatac.B!ml. The triggering component remains unknown. Each release has its own scan report. Read the [security review](SECURITY-REVIEW.txt) for scan scope, optional privileged actions, limitations and the earlier Defender report. The stable 0.5.6 source is available at its [release tag](https://github.com/ughhlarpers/larp-launcher/tree/v0.5.6).
 

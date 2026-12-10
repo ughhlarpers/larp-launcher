@@ -24,7 +24,7 @@ static class IceAmd {
     }
     internal static List<Release> Releases(){
         var list=new List<Release>();
-        foreach(var row in Packages.CommunityReleases(Repo)){
+        foreach(var row in Packages.CommunityReleases(RuntimeSource.ByAdapter("ice-amd"))){
             var tag=Regex.Match(row.tag_name,@"\A(?:v[0-9]{4}\.[0-9]{2}\.[0-9]{2}-)?amd-([0-9]{1,4}(?:\.[0-9]{1,4}){1,3})\z");
             if(!tag.Success)continue;
             string v=tag.Groups[1].Value;
@@ -34,14 +34,12 @@ static class IceAmd {
         return list.OrderByDescending(r=>new Version(r.iceBuild.Substring(Prefix.Length))).ToList();
     }
     internal static void Install(string root,Release release){
-        if(!IsBuild(release.iceBuild) || release.communityRepo!=Repo)throw new IOException("unknown AMD package");
+        if(!IsBuild(release.iceBuild) || release.source!=RuntimeSource.ByAdapter("ice-amd"))throw new IOException("unknown AMD package");
         var dir=Directory.CreateDirectory(Path.Combine(root,".install-"+Guid.NewGuid().ToString("N"))).FullName;
         try{
             var asset=release.communityAsset;
             string zip=Path.Combine(dir,"download.zip"), unpack=Path.Combine(dir,"package");
-            using(var client=Packages.Client())client.DownloadFile(asset.browser_download_url,zip);
-            if(new FileInfo(zip).Length!=asset.size || !String.Equals("sha256:"+Imports.Hash(zip),asset.digest,StringComparison.OrdinalIgnoreCase))
-                throw new IOException("AMD package verification failed");
+            var reviewed=CuratedCatalog.Verify(release);CuratedCatalog.Download(release,zip);
             Imports.Extract(zip,unpack);
             var bins=Directory.GetFiles(unpack,"larp.exe",SearchOption.AllDirectories);
             if(bins.Length!=1)throw new IOException("expected one Windows runtime");
@@ -50,6 +48,7 @@ static class IceAmd {
                !File.Exists(Path.Combine(bin.FullName,"D3D12","D3D12Core.dll")) || !Directory.GetFiles(Path.Combine(bin.FullName,"shader-replace"),"*.dxil").Any())
                 throw new IOException("incomplete Radeon package");
             Imports.CheckWindowsBinary(bins[0]);
+            if(!String.Equals(Imports.Hash(bins[0]),reviewed.BinSha,StringComparison.OrdinalIgnoreCase))throw new IOException("AMD runtime does not match the reviewed executable.");
             Directory.Move(bin.Parent.FullName,Path.Combine(root,release.iceBuild));
         }finally{Imports.CleanInstallDirectory(dir);}
     }

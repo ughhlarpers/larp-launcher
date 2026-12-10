@@ -116,7 +116,7 @@ internal static class Menyoo {
             catch(UnauthorizedAccessException ex) { Trace.WriteLine(ex.Message); }
         }
     }
-    internal static void Install(string root,string build,Release release) {
+    internal static void Install(string root,string build,Release release,LocalModPackage local=null) {
         string home=Home(root,build), prior=Installed(root,build), tag=release.tag_name;
         if(!NeedsUpdate(prior,tag)) return;
         if(Storage.AnyRuntime()) throw new IOException("close the game before installing Menyoo");
@@ -129,7 +129,8 @@ internal static class Menyoo {
         try {
             string zip=Path.Combine(temp,"release.zip"), unpack=Path.Combine(temp,"package");
             Asset asset=release.communityAsset;
-            using(var client=Packages.Client()) client.DownloadFile(asset.browser_download_url,zip);
+            if(local!=null)local.CopyPayload(zip);
+            else using(var client=Packages.Client()) client.DownloadFile(asset.browser_download_url,zip);
             if(new FileInfo(zip).Length!=asset.size || !asset.digest.Equals("sha256:"+Imports.Hash(zip),StringComparison.OrdinalIgnoreCase))
                 throw new IOException("Menyoo download verification failed");
             Imports.Extract(zip,unpack);

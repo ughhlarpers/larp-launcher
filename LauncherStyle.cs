@@ -1,6 +1,5 @@
-using System;
+﻿using System;
 using System.Drawing;
-using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
@@ -10,8 +9,7 @@ static class ControlShape {
     internal static System.Drawing.Drawing2D.GraphicsPath Outline(Control control,int inset){
         var size=control.ClientSize;
         int w=Math.Max(1,size.Width-1-inset*2),h=Math.Max(1,size.Height-1-inset*2);
-        int d=Math.Min(w,h);
-        if(control is PresetTile)d=Math.Min(d,Math.Max(12,control.Font.Height*2));
+        int d=Math.Min(Math.Min(w,h),Math.Max(10,control.Font.Height));
         var path=new System.Drawing.Drawing2D.GraphicsPath();
         path.AddArc(inset,inset,d,d,180,90);
         path.AddArc(inset+w-d,inset,d,d,270,90);
@@ -23,9 +21,12 @@ static class ControlShape {
     internal static void PaintSurface(Graphics g,Control control,Color edge,bool hover,bool down){
         var state=g.Save();
         var surface=control.Parent;
-        while(surface!=null && surface.BackgroundImage==null && surface.BackColor.A==0)
+        while(surface!=null && !(surface is GlassPanel) && surface.BackgroundImage==null && surface.BackColor.A==0)
             surface=surface.Parent;
-        if(surface!=null && surface.BackgroundImage!=null){
+        if(surface is GlassPanel){
+            var origin=surface.PointToClient(control.PointToScreen(Point.Empty));
+            var before=g.Save();g.TranslateTransform(-origin.X,-origin.Y);((GlassPanel)surface).PaintGlass(g);g.Restore(before);
+        }else if(surface!=null && surface.BackgroundImage!=null){
             var origin=surface.PointToClient(control.PointToScreen(Point.Empty));
             g.DrawImage(surface.BackgroundImage,control.ClientRectangle,new Rectangle(origin,control.ClientSize),GraphicsUnit.Pixel);
         }else g.Clear(surface==null?LauncherStyle.Canvas:surface.BackColor);
@@ -36,6 +37,7 @@ static class ControlShape {
             g.TranslateTransform(0,-1.5f);
             var top=Color.FromArgb(hover?196:181,down?0:10,down?0:10,down?0:10);
             var bottom=Color.FromArgb(hover?224:212,3,3,3);
+            if(control.Name=="primaryLaunch"){top=Color.FromArgb(245,hover?65:53,hover?65:53,hover?65:53);bottom=Color.FromArgb(245,20,20,20);}
             using(var fill=new System.Drawing.Drawing2D.LinearGradientBrush(control.ClientRectangle,top,bottom,90f))
                 g.FillPath(fill,shape);
             using(var stroke=new Pen(edge,1f))g.DrawPath(stroke,shape);
@@ -46,6 +48,7 @@ static class ControlShape {
 
 class LauncherButton : Button {
     bool pressed;
+    internal bool NavigationItem;
     public LauncherButton(){Cursor=Cursors.Hand;DoubleBuffered=true;}
     protected override void OnMouseDown(MouseEventArgs e){base.OnMouseDown(e);pressed=e.Button==MouseButtons.Left;Invalidate();}
     protected override void OnMouseUp(MouseEventArgs e){pressed=false;base.OnMouseUp(e);Invalidate();}
@@ -62,6 +65,15 @@ class LauncherButton : Button {
     }
     protected override void OnPaint(PaintEventArgs e){
         if(Width<5 || Height<5)return;
+        if(NavigationItem){
+            bool selected=FlatAppearance.BorderColor==LauncherStyle.Accent;
+            e.Graphics.Clear(Color.FromArgb(19,19,19));
+            var navFlags=TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.NoPrefix;
+            TextRenderer.DrawText(e.Graphics,Text,Font,ClientRectangle,selected?Color.White:LauncherStyle.Muted,navFlags);
+            if(selected)using(var line=new Pen(Color.Gainsboro,2))e.Graphics.DrawLine(line,Width/2-9,Height-5,Width/2+9,Height-5);
+            if(Focused && ShowFocusCues)ControlPaint.DrawFocusRectangle(e.Graphics,Rectangle.Inflate(ClientRectangle,-2,-2),Color.White,Color.Black);
+            return;
+        }
         PaintButtonSurface(e.Graphics);
         var bounds=Rectangle.Inflate(ClientRectangle,-6,-2);
         if(Image!=null){
@@ -120,21 +132,12 @@ static class LauncherStyle {
     internal static readonly Color Field = Color.FromArgb(9,9,9);
     internal static readonly Color Hover = Color.FromArgb(33,33,33);
     internal static readonly Color Edge = Color.FromArgb(83,83,83);
-    internal static readonly Color Accent = Color.FromArgb(255,182,37);
-    internal static readonly Color AccentHover = Color.FromArgb(255,203,98);
+    internal static readonly Color Accent = Color.FromArgb(214,214,214);
+    internal static readonly Color AccentHover = Color.FromArgb(242,242,242);
     internal static readonly Color Ink = Color.FromArgb(23,19,12);
     internal static readonly Color Text = Color.FromArgb(245,243,238);
     internal static readonly Color Muted = Color.FromArgb(193,190,185);
-    [DllImport("gdi32.dll")]
-    static extern IntPtr AddFontMemResourceEx(byte[] bytes,uint length,IntPtr reserved,out uint count);
-    static LauncherStyle(){
-        using(var stream=typeof(LauncherStyle).Assembly.GetManifestResourceStream("Lato-Regular.ttf"))
-        using(var reader=new BinaryReader(stream)){
-            byte[] bytes=reader.ReadBytes((int)stream.Length);
-            uint count;AddFontMemResourceEx(bytes,(uint)bytes.Length,IntPtr.Zero,out count);
-        }
-    }
-    public static Font Font(float size){return new Font("Lato",size);}
+    public static Font Font(float size){return new Font("Segoe UI",size);}
     public static void Icon(Button button,string name, bool light, Color? tint=null){
         using(var stream=typeof(LauncherStyle).Assembly.GetManifestResourceStream(name+".png"))
         using(var source=new Bitmap(stream)){
@@ -175,14 +178,18 @@ static class LauncherStyle {
 }
 
 sealed partial class Launcher {
-    async Task<DialogResult> Inline(Form sheet){
-        Control previous=Controls.Cast<Control>().First(c=>c.Visible);
+    internal async Task<DialogResult> Inline(Form sheet,bool showHeaderBack=true){
+        Control previous=pages.Controls.Cast<Control>().First(c=>c.Visible);
+        bool homeEnabled=homeTab.Enabled,libraryEnabled=updatesTab.Enabled,settingsEnabled=settingsTab.Enabled;
         var done=new TaskCompletionSource<DialogResult>();
         var oldAccept=AcceptButton;var oldCancel=CancelButton;AcceptButton=null;CancelButton=null;
         sheet.TopLevel=false;sheet.FormBorderStyle=FormBorderStyle.None;sheet.Dock=DockStyle.Fill;
         var header=new FlowLayoutPanel{Dock=DockStyle.Fill,AutoSize=true,WrapContents=true};
-        var back=Btn("← back");back.Click+=delegate{sheet.Close();};
-        header.Controls.Add(back);header.Controls.Add(new Label{Text=sheet.Text,AutoSize=true,Anchor=AnchorStyles.Left,Margin=new Padding(12,0,0,0)});
+        Button back=null;
+        if(showHeaderBack){
+            back=Btn("← back");back.Click+=delegate{sheet.Close();};header.Controls.Add(back);
+        }
+        header.Controls.Add(new Label{Text=sheet.Text,AutoSize=true,Anchor=AnchorStyles.Left,Margin=new Padding(showHeaderBack?12:0,0,0,0)});
         var body=sheet.Controls[0];
         var frame=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=2,Margin=Padding.Empty};
         frame.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
@@ -192,13 +199,17 @@ sealed partial class Launcher {
         sheet.FormClosed+=delegate{
             var result=sheet.DialogResult;
             if(!Disposing && !IsDisposed)ChangeView(delegate{
-                Controls.Remove(sheet);previous.Visible=true;previous.BringToFront();
+                pages.Controls.Remove(sheet);previous.Visible=true;previous.BringToFront();
+                homeTab.Enabled=homeEnabled;updatesTab.Enabled=libraryEnabled;settingsTab.Enabled=settingsEnabled;
                 AcceptButton=oldAccept;CancelButton=oldCancel;
             });
             if(!IsDisposed && IsHandleCreated)BeginInvoke(new Action(()=>done.TrySetResult(result)));
             else done.TrySetResult(result);
         };
-        ChangeView(delegate{Controls.Add(sheet);sheet.BringToFront();sheet.Show();previous.Visible=false;back.Focus();});
+        ChangeView(delegate{
+            pages.Controls.Add(sheet);sheet.BringToFront();sheet.Show();previous.Visible=false;homeTab.Enabled=updatesTab.Enabled=settingsTab.Enabled=false;
+            if(back!=null)back.Focus();else sheet.SelectNextControl(null,true,true,true,false);
+        });
         return await done.Task;
     }
 }
