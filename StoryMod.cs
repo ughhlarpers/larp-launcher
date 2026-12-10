@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Text.RegularExpressions;
 
@@ -17,34 +18,74 @@ sealed class StoryMod {
     static readonly StoryMod Editor=new StoryMod("Modmee Character Editor","Modmee/modmee-character-editor",@"ModmeeCharacterEditor-[\w.-]+\.zip","plugins/modmee.asi");
     static readonly StoryMod Account=new StoryMod("Account Name","zro-zro-zro-zro/Account-Name",@"account-name\.asi","plugins/account-name.asi");
     static readonly StoryMod Title=new StoryMod("Window Title","zro-zro-zro-zro/Window-Title",@"window-title\.asi","plugins/window-title.asi");
-    static readonly StoryMod Vise=new StoryMod("VISE","letilav0/VISE",@"VISE-Runner-Bundle-[\w.-]+-windows-x64\.zip","vise_core.dll");
-    internal static readonly StoryMod[] Catalog={Kerosene,Vice,Gps,Merit,Editor,Account,Title,Swap};
+    internal static readonly StoryMod ViseMenu=new StoryMod("VISE Menu","letilav0/VISE",@"VISE-Runner-Bundle-[\w.-]+-windows-x64\.zip","plugins/vise-menu.asi");
+    const string ViseVersion="0.3.2";
+    static Release ViseBundle(){
+        string name="VISE-Runner-Bundle-"+ViseVersion+"-windows-x64.zip";
+        var asset=new Asset{name=name,size=3768827,digest="sha256:0041315ed9634add93ee2ebeb27105f3e9d0e62cf5c114d355ac969be8e21c42",
+            browser_download_url="https://github.com/letilav0/VISE/releases/download/v"+ViseVersion+"/"+name};
+        return new Release{tag_name="v"+ViseVersion,assets=new[]{asset},communityAsset=asset};
+    }
+    internal static readonly StoryMod[] Catalog={Kerosene,Vice,ViseMenu,Gps,Merit,Editor,Account,Title,Swap};
     internal static StoryMod Find(string name){return Catalog.FirstOrDefault(m=>m.Name==name);}
     internal readonly string Name,Repository;
     readonly string pattern,entry;
     StoryMod(string name,string repo,string asset,string file){Name=name;Repository=repo;pattern=asset;entry=file;}
     public override string ToString(){return Name;}
     bool NeedsVise {get{return this==Editor || this==Account || this==Title;}}
-    bool NativeMods(string build){
-        Version v;return Version.TryParse(build,out v) && v>=new Version(1,3,0);
+    bool NativeDll {get{return this==Vice || this==Gps || this==Merit;}}
+    string FallbackEntry {
+        get{return this==Vice?"dxgi.dll":Path.Combine("plugins","dlls",Path.GetFileName(entry));}
     }
     string EntryFor(string build){
-        if(NativeMods(build))return entry;
-        if(this==Vice)return "dxgi.dll";
-        if(this==Gps || this==Merit)return Path.Combine("plugins","dlls",Path.GetFileName(entry));
-        return entry;
+        if(!NativeDll)return entry;
+        switch(CuratedCatalog.NativeModLayout(build)){
+            case "package": return entry;
+            case "adjacent": return Path.Combine("mods",Path.GetFileName(entry));
+            default: return FallbackEntry;
+        }
+    }
+    string InstalledEntry(string build,string bin){
+        string preferred=EntryFor(build);
+        if(!NativeDll)return preferred;
+        // Older installs can use the bridge even on a now-reviewed native runtime.
+        if((this==Gps || this==Merit) && File.Exists(Path.Combine(bin,"plugins","dll-bridge.asi")) &&
+           File.Exists(Path.Combine(bin,FallbackEntry)))return FallbackEntry;
+        if(File.Exists(Path.Combine(bin,preferred)))return preferred;
+        if(File.Exists(Path.Combine(bin,entry)))return entry;
+        return File.Exists(Path.Combine(bin,FallbackEntry))?FallbackEntry:preferred;
+    }
+    bool NeedsBridge(string plugin){return (this==Gps || this==Merit) && plugin==FallbackEntry;}
+    string LegacyEntry(string build){
+        Version version;
+        return !NativeDll || (Version.TryParse(build,out version) && version>=new Version(1,3,0))?entry:FallbackEntry;
+    }
+    string LoaderForEntry(string plugin){
+        if(NeedsBridge(plugin))return "VISE + DLL bridge";
+        return NeedsVise?"VISE":"";
+    }
+    internal string LoaderFor(string root,string build){
+        string tag=NativeDll?Installed(root,build):"";
+        return LoaderForEntry(tag==""?EntryFor(build):InstalledEntry(build,Path.Combine(Folder(root,build),tag,build,"bin")));
+    }
+    internal static void CheckLoaders(string root,string build,string menu,string[] extras){
+        if(menu!=Kerosene.Name)return;
+        foreach(var name in Extras(extras)){
+            if(Find(name).LoaderFor(root,build)!="")
+                throw new IOException("Use "+name+" in a separate preset from Kerosene. They need different versions of xinput1_4.dll.");
+        }
     }
     internal string DependencyNote(string build){
-        bool bridge=!NativeMods(build) && (this==Gps || this==Merit);
-        if(bridge)return " It also downloads VISE and Ignition's pinned DLL bridge for this runtime.";
-        if(NeedsVise)return " It also downloads the VISE loader from letilav0/VISE.";
+        string loader=LoaderForEntry(EntryFor(build));
+        if(loader!="")return " Includes "+loader+" for this mod copy. VISE targets game version 1.0.2.1 for single-player.";
         if(this==Merit)return " Meritline v1.0.0 is an upstream prerelease.";
         return "";
     }
     internal static readonly StoryMod[] AddOns={Gps,Merit,Editor,Account,Title,Swap};
-    internal static readonly string[] Menus={"Menyoo",Kerosene.Name,Vice.Name};
+    internal static readonly string[] Menus={"Menyoo",Kerosene.Name,Vice.Name,ViseMenu.Name};
     internal static string Description(string name){
         switch(name){
+            case "VISE Menu": return "Single-player trainer for game 1.0.2.1. Spawn vehicles, switch characters and teleport.";
             case "Menyoo": return "Spawn vehicles and arrange objects in the world.";
             case "kerosene": return "Change outfits, characters and vehicles in game.";
             case "x3Vice": return "Teleport, change weapons and manage NPC squads.";
@@ -60,6 +101,7 @@ sealed class StoryMod {
     }
     internal static string Shortcut(string name){
         switch(name){
+            case "VISE Menu": return "F4 or Insert · RB + D-pad Left";
             case "Menyoo": return "F7 · RB / R1 + D-pad Down";
             case "kerosene": return "F5 on LARP · RB / R1 + D-pad Left";
             case "x3Vice": return "Page Down";
@@ -82,6 +124,7 @@ sealed class StoryMod {
         return AddOns.Select(m=>m.Name).Where(names.Contains).ToArray();
     }
     internal static void Combine(string root,string build,ProcessStartInfo info,string primary,string[] names){
+        CheckLoaders(root,build,primary,names);
         var extras=Extras(names).Where(n=>n!=primary).ToArray();
         if(extras.Length==0)return;
         // A lone add-on already has a complete, independently installed runtime.
@@ -95,6 +138,11 @@ sealed class StoryMod {
             var mod=Find(name);string tag=mod.Installed(root,build);
             if(tag=="")throw new IOException("download "+name+" for "+build+" in the preset editor first");
             fingerprint.Append('|').Append(name).Append('|').Append(tag);
+            if(mod.NativeDll){
+                string source=Path.Combine(mod.Folder(root,build),tag,build,"bin");
+                string plugin=mod.InstalledEntry(build,source);
+                if(plugin!=mod.LegacyEntry(build))fingerprint.Append('|').Append(plugin);
+            }
         }
         string key;
         using(var sha=System.Security.Cryptography.SHA256.Create())
@@ -112,11 +160,11 @@ sealed class StoryMod {
                 Menyoo.Commit(stage,home,key,build,marker);
             }finally{Imports.CleanInstallDirectory(stage);}
         }
-        info.FileName=Path.Combine(result,"bin","larp.exe");
+        info.FileName=Path.Combine(result,"bin",RuntimeLayout.FileName(build));
     }
     void Overlay(string root,string build,string dest){
         string source=Path.Combine(Folder(root,build),Installed(root,build),build,"bin");
-        string plugin=EntryFor(build);
+        string plugin=InstalledEntry(build,source);
         Action<string,string> merge=(from,to)=>{
             if(File.Exists(to)){
                 if(Imports.Hash(from)!=Imports.Hash(to))throw new IOException(Name+" needs a different "+Path.GetFileName(to)+". Choose another combination.");
@@ -130,7 +178,7 @@ sealed class StoryMod {
         copy(plugin);
         if(this==Gps)copy(Path.Combine(Path.GetDirectoryName(plugin),"x3gps.ini"));
         if(this==Swap && File.Exists(Path.Combine(source,"protagonist-swap.ini")))copy("protagonist-swap.ini");
-        bool bridge=!NativeMods(build) && (this==Gps || this==Merit);
+        bool bridge=NeedsBridge(plugin);
         if(NeedsVise || bridge){
             foreach(var part in new[]{"xinput1_4.dll","vise_core.dll","vise.ini","profiles","licenses"})copy(part);
             if(bridge)copy("plugins/dll-bridge.asi");
@@ -165,6 +213,7 @@ sealed class StoryMod {
     }
     internal bool Recognizes(string file){return Regex.IsMatch(file??"", @"\A(?:"+pattern+@")\z");}
     internal Release Latest(){
+        if(this==ViseMenu)return ViseBundle();
         using(var client=Packages.Client()){
             var r=new JavaScriptSerializer().Deserialize<Release>(client.DownloadString("https://api.github.com/repos/"+Repository+(this==Merit?"/releases/tags/v1.0.0":"/releases/latest")));
             if(r==null || r.draft || !ValidTag(r.tag_name))throw new IOException("no supported release found");
@@ -175,10 +224,27 @@ sealed class StoryMod {
             return r;
         }
     }
+    static void InstallViseFiles(string bundle,string bin,bool menu){
+        if(File.Exists(Path.Combine(bin,"xinput1_4.dll")))
+            throw new IOException("This runtime already has an XInput loader. Choose a clean build for VISE.");
+        var asset=ViseBundle().communityAsset;
+        string prefix=Path.GetFileNameWithoutExtension(asset.name)+"/";
+        string[] files={"xinput1_4.dll","vise_core.dll","vise.ini","profiles/1.0.2.1.json",
+            "profiles/natives.1.0.2.1.json","profiles/natives.example.json","licenses/VISE.txt","licenses/Luau.txt"};
+        using(var zip=ZipFile.OpenRead(bundle)){
+            foreach(string name in menu?files.Concat(new[]{"plugins/vise-menu.asi"}):files){
+                var entry=zip.GetEntry(prefix+name);
+                if(entry==null)throw new InvalidDataException("The VISE package is missing "+name+".");
+                string path=Path.Combine(bin,name);
+                Directory.CreateDirectory(Path.GetDirectoryName(path));
+                entry.ExtractToFile(path);
+            }
+        }
+    }
     internal void Install(string root,string build,Release release,Func<bool> running,LocalModPackage local=null){
         string folder=Folder(root,build),original=Path.Combine(root,build);
         if(running())throw new IOException("close the game before installing a mod");
-        if(!File.Exists(Path.Combine(IceAmd.Bin(original),"larp.exe")))throw new IOException("the selected runtime is missing");
+        if(!File.Exists(RuntimeLayout.Executable(root,build)))throw new IOException("the selected runtime is missing");
         Directory.CreateDirectory(folder);
         using(new FileStream(Path.Combine(folder,"install.lock"),FileMode.OpenOrCreate,FileAccess.Write,FileShare.None)){
             string old=Installed(root,build),tag=release.tag_name;
@@ -189,10 +255,11 @@ sealed class StoryMod {
                 string plugin=EntryFor(build);
                 if(local!=null)local.CopyPayload(zip);else Download(release,zip);
                 bool archive=release.communityAsset.name.EndsWith(".zip",StringComparison.OrdinalIgnoreCase);
-                if(archive)Imports.Extract(zip,unpack,this==Editor?"plugins":null);
+                if(archive && this!=ViseMenu)Imports.Extract(zip,unpack,this==Editor?"plugins":null);
                 string runtime=Path.Combine(ready,build),bin=Path.Combine(runtime,"bin");
                 Menyoo.CopyFolder(original,IceAmd.IsBuild(build)?runtime:bin,File.Copy);
-                if(this==Swap){
+                if(this==ViseMenu)InstallViseFiles(zip,bin,true);
+                else if(this==Swap){
                     File.Copy(Path.Combine(unpack,"for-CNF","winmm.dll"),Path.Combine(bin,"winmm.dll"));
                     if(old!=""){
                         string ini=Path.Combine(folder,old,build,"bin","protagonist-swap.ini");
@@ -214,29 +281,26 @@ sealed class StoryMod {
                     File.Copy(archive?Path.Combine(unpack,Path.GetFileName(entry)):zip,Path.Combine(bin,plugin));
                     if(this==Vice)Menyoo.CopyFolder(Path.Combine(unpack,"x3viceStuff"),Path.Combine(mods,"x3viceStuff"),File.Copy);
                     if(this==Gps){
-                        string ini=Path.Combine(folder,old,build,"bin",Path.GetDirectoryName(plugin),"x3gps.ini");
+                        string oldBin=Path.Combine(folder,old,build,"bin");
+                        string ini=Path.Combine(oldBin,Path.GetDirectoryName(InstalledEntry(build,oldBin)),"x3gps.ini");
                         File.Copy(old!="" && File.Exists(ini)?ini:Path.Combine(unpack,"x3gps.ini"),Path.Combine(mods,"x3gps.ini"));
                     }
                 }
-                bool bridge=!NativeMods(build) && (this==Gps || this==Merit);
+                bool bridge=NeedsBridge(plugin);
                 if(NeedsVise || bridge){
-                    string bundle=Path.Combine(temp,"vise.zip"),files=Path.Combine(Path.GetTempPath(),"lv-"+Guid.NewGuid().ToString("N"));
-                    try{
-                        var dep=Vise.Latest();Download(dep,bundle);Imports.Extract(bundle,files);
-                        string source=Path.Combine(files,Path.GetFileNameWithoutExtension(dep.communityAsset.name));
-                        foreach(string name in new[]{"xinput1_4.dll","vise_core.dll","vise.ini"})File.Copy(Path.Combine(source,name),Path.Combine(bin,name));
-                        foreach(string name in new[]{"profiles","licenses"})Menyoo.CopyFolder(Path.Combine(source,name),Path.Combine(bin,name),File.Copy);
-                        string plugins=Directory.CreateDirectory(Path.Combine(bin,"plugins")).FullName;
-                        if(this==Editor)Menyoo.CopyFolder(Path.Combine(unpack,"plugins"),plugins,File.Copy);
-                        else if(bridge){
-                            string bridgeFile=Path.Combine(plugins,"dll-bridge.asi");
-                            using(var client=Packages.Client())client.DownloadFile("https://raw.githubusercontent.com/zro-zro-zro-zro/Ignition/3f27a0917be9a16be9ec8f4808205b393fc6641f/bridge/dll-bridge.asi",bridgeFile);
-                            if(new FileInfo(bridgeFile).Length!=105472 || !String.Equals(Imports.Hash(bridgeFile),"3226212267e97a1c0b9a9f773161a49c43a40de301fbe66ccf8745f05d7dcbf4",StringComparison.OrdinalIgnoreCase))
-                                throw new IOException("VISE bridge download failed verification");
-                        }else File.Copy(zip,Path.Combine(bin,plugin));
-                    }finally{Imports.CleanInstallDirectory(files);}
+                    string bundle=Path.Combine(temp,"vise.zip");
+                    Download(ViseBundle(),bundle);
+                    InstallViseFiles(bundle,bin,false);
+                    string plugins=Directory.CreateDirectory(Path.Combine(bin,"plugins")).FullName;
+                    if(this==Editor)Menyoo.CopyFolder(Path.Combine(unpack,"plugins"),plugins,File.Copy);
+                    else if(bridge){
+                        string bridgeFile=Path.Combine(plugins,"dll-bridge.asi");
+                        using(var client=Packages.Client())client.DownloadFile("https://raw.githubusercontent.com/zro-zro-zro-zro/Ignition/3f27a0917be9a16be9ec8f4808205b393fc6641f/bridge/dll-bridge.asi",bridgeFile);
+                        if(new FileInfo(bridgeFile).Length!=105472 || !String.Equals(Imports.Hash(bridgeFile),"3226212267e97a1c0b9a9f773161a49c43a40de301fbe66ccf8745f05d7dcbf4",StringComparison.OrdinalIgnoreCase))
+                            throw new IOException("VISE bridge download failed verification");
+                    }else File.Copy(zip,Path.Combine(bin,plugin));
                 }
-                if(!File.Exists(Path.Combine(bin,EntryFor(build))))throw new IOException("the release is missing its expected mod file");
+                if(!File.Exists(Path.Combine(bin,plugin)))throw new IOException("the release is missing its expected mod file");
                 if(running())throw new IOException("close the game before finishing installation");
                 const string marker=".story-mod-complete";
                 File.WriteAllText(Path.Combine(runtime,marker),tag);
@@ -253,8 +317,8 @@ sealed class StoryMod {
     }
     internal void Apply(string root,string build,ProcessStartInfo info){
         string tag=Installed(root,build);
-        string bin=Path.Combine(Folder(root,build),tag,build,"bin"),exe=Path.Combine(bin,"larp.exe");
-        if(tag==""||!File.Exists(exe)||!File.Exists(Path.Combine(bin,EntryFor(build))))
+        string bin=Path.Combine(Folder(root,build),tag,build,"bin"),exe=Path.Combine(bin,RuntimeLayout.FileName(build));
+        if(tag==""||!File.Exists(exe)||!File.Exists(Path.Combine(bin,InstalledEntry(build,bin))))
             throw new IOException("the mod runtime is incomplete. open story mods and turn it off");
         info.FileName=exe;
     }

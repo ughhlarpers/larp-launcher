@@ -38,7 +38,20 @@ public class Release {
     internal Asset communityAsset;
     internal string iceBuild;
     internal string RepositoryUrl {get{return (source??RuntimeSource.Official).Repository;}}
-    internal string Folder { get { return iceBuild!=null?iceBuild:communityAsset!=null?"import-"+communityAsset.digest.Substring(7,16).ToLowerInvariant():tag_name.Substring(1) + (prerelease && amdChannel ? "-preview" : "") + (dilih?"-dilih":amdChannel && !tag_name.Contains("-amd") ? "-amd" : ""); } }
+    internal string DisplayTag {get{return source!=null && source.Adapter=="leonida"?"v"+LeonidaRuntime.Version(assets[0].name):tag_name;}}
+    internal string Folder {
+        get {
+            if(source!=null && source.Adapter=="leonida")return LeonidaRuntime.Folder(this);
+            if(source!=null && source.Adapter=="standalone")return source.Id+"-"+tag_name.Substring(1);
+            if(iceBuild!=null)return iceBuild;
+            if(communityAsset!=null)return "import-"+communityAsset.digest.Substring(7,16).ToLowerInvariant();
+            string version=tag_name.Substring(1);
+            if(prerelease && amdChannel)version+="-preview";
+            if(dilih)return version+"-dilih";
+            if(amdChannel && !tag_name.Contains("-amd"))return version+"-amd";
+            return version;
+        }
+    }
     internal string PageUrl { get { return RepositoryUrl + "/releases/tag/" + Uri.EscapeDataString(tag_name); } }
     public bool draft, prerelease;
     public Asset[] assets;
@@ -46,7 +59,7 @@ public class Release {
 }
 
 static class Packages {
-    internal static readonly Regex DilihTag=new Regex(@"\Av[0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+)?\z");
+    internal static readonly Regex DilihTag=new Regex(@"\Av[0-9]+(?:\.[0-9]+){1,3}\z");
     internal static List<Release> CommunityReleases(RuntimeSource source) {
         var found=new List<Release>();
         foreach(var row in source.PublishedReleases()){
@@ -94,9 +107,9 @@ static class Packages {
         return hashes.Count==1?"sha256:"+hashes[0].Groups[1].Value:null;
     }
     static readonly Regex Tag = new Regex(@"^v[0-9]+\.[0-9]+\.[0-9]+(?:-amd(?:-(?:test|rc)\.[0-9]+)?)?$");
-    public static bool IsVersion(string folder) { return IceAmd.IsBuild(folder) || Tag.IsMatch("v" + folder) || Regex.IsMatch(folder ?? "", @"\A(?:[0-9]+\.[0-9]+\.[0-9]+-amd(?:-(?:test|rc)\.[0-9]+)?-preview|import-[a-f0-9]{16}|[0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+)?-dilih)\z"); }
+    public static bool IsVersion(string folder) { return RuntimeLayout.IsStandalone(folder) || IceAmd.IsBuild(folder) || LeonidaRuntime.IsBuild(folder) || Tag.IsMatch("v" + folder) || Regex.IsMatch(folder ?? "", @"\A(?:[0-9]+\.[0-9]+\.[0-9]+-amd(?:-(?:test|rc)\.[0-9]+)?-preview|import-[a-f0-9]{16}|[0-9]+(?:\.[0-9]+){1,3}-dilih)\z"); }
     public static string Display(string id) {
-        if(IceAmd.IsBuild(id))return Launcher.BuildCaption(id);
+        if(IceAmd.IsBuild(id) || RuntimeLayout.RequiresOwnCache(id))return Launcher.BuildCaption(id);
         if(id==null || !id.StartsWith("import-") || !IsVersion(id))return id;
         if(File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,id,"larp-prewarm-v1.txt")))return "1.0.10 · offline warm-up";
         if(File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,id,"larp-input-v1.txt")))return "1.0.10 · mouse bindings";
@@ -157,16 +170,21 @@ static class Packages {
     }
     public static void Install(string root, Release release) {
         var reviewed=CuratedCatalog.Verify(release);
-        if (!(release.dilih?DilihTag:Tag).IsMatch(release.tag_name)) throw new IOException("Unsupported release tag.");
+        if(release.source.Adapter=="standalone"){RuntimeLayout.InstallStandalone(root,reviewed,release);return;}
+        if (!(release.dilih || release.source.Adapter=="leonida"?DilihTag:Tag).IsMatch(release.tag_name)) throw new IOException("Unsupported release tag.");
         string dest = Path.Combine(root, release.Folder);
         if (Directory.Exists(dest)) throw new IOException("This version is already installed.");
-        Asset asset = release.source.Adapter=="zip"?release.assets[0]:WindowsAsset(release);
+        Asset asset = release.source.Adapter=="zip" || release.source.Adapter=="leonida"?release.assets[0]:WindowsAsset(release);
         if (asset == null) throw new IOException("No verified Windows package for this release.");
         string temp = Directory.CreateDirectory(Path.Combine(root, ".install-" + Guid.NewGuid().ToString("N"))).FullName;
         try {
             string file = Path.Combine(temp, asset.name);
             CuratedCatalog.Download(release,file);
             string stage = Directory.CreateDirectory(Path.Combine(temp, "runtime")).FullName;
+            if(release.source.Adapter=="leonida"){
+                LeonidaRuntime.Extract(reviewed,file,stage);
+                Directory.Move(stage,dest);return;
+            }
             if (asset.name == "larp.exe") File.Move(file, Path.Combine(stage, "larp.exe"));
             else {
                 Imports.Extract(file, stage);
@@ -191,7 +209,7 @@ static class Packages {
         if (!IsVersion(ver) || !File.Exists(file) || !String.Equals(Path.GetExtension(file), ".exe", StringComparison.OrdinalIgnoreCase))
             throw new IOException("Choose an installed release and an existing game executable.");
         file = Path.GetFullPath(file);
-        var info = new ProcessStartInfo(Path.Combine(IceAmd.Bin(Path.Combine(root,ver)),"larp.exe"),
+        var info = new ProcessStartInfo(RuntimeLayout.Executable(root,ver),
             "run \"" + file + "\" --console " + console + " --execute") {
             WorkingDirectory = Path.GetDirectoryName(file), UseShellExecute = false
         };
@@ -522,14 +540,15 @@ sealed partial class Launcher : LauncherWindow {
     readonly CheckBox titleDetails=new CheckBox{Text="show runtime details in game title",AutoSize=true};
     readonly HashSet<string> separateCaches=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     string CacheFor(string build){
-        if(Packages.IsVersion(build) && separateCaches.Contains(build))
+        if(Packages.IsVersion(build) && (separateCaches.Contains(build) || RuntimeLayout.RequiresOwnCache(build)))
             return Path.Combine(Path.GetDirectoryName(profile),"build-caches",build);
         string shared;if(!overrides.TryGetValue("LARP_CACHE_DIR",out shared))shared=Environment.GetEnvironmentVariable("LARP_CACHE_DIR");
         return String.IsNullOrWhiteSpace(shared)?Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"larp","cache"):shared;
     }
     void ApplyCache(ProcessStartInfo info,string build){
         if(playerId.Length!=0)info.EnvironmentVariables["LARP_DATA_DIR"]=ActiveDataRoot();
-        if(separateCaches.Contains(build))info.EnvironmentVariables["LARP_CACHE_DIR"]=CacheFor(build);
+        if(separateCaches.Contains(build) || RuntimeLayout.RequiresOwnCache(build))info.EnvironmentVariables["LARP_CACHE_DIR"]=CacheFor(build);
+        LeonidaRuntime.Configure(info,root,build);
     }
     bool IsPrewarm(string id) {
         return File.Exists(Path.Combine(root,id,"larp-prewarm-v1.txt"));
@@ -566,7 +585,7 @@ sealed partial class Launcher : LauncherWindow {
             string target=release.Folder;
             if(Directory.Exists(Path.Combine(root,target)) || Warmup.Active || GameSession.Find(game.Text,HasPackage()?PackageExe:null).Count!=0)return;
             // Available orders stable, hash-pinned versions from this exact source newest first.
-            installing=busy=true;EnabledState();status.Text="updating runtime to "+release.tag_name+"…";
+            installing=busy=true;EnabledState();status.Text="updating runtime to "+release.DisplayTag+"…";
             await Task.Run(()=>InstallBuild(release));
             Versions(target);SelectLatestInstalled();SaveProfile();status.Text="updated runtime · available in builds";
         } catch(Exception ex){if(!IsDisposed)status.Text="automatic update: "+ex.Message;}
@@ -577,14 +596,14 @@ sealed partial class Launcher : LauncherWindow {
         version.Items.Clear();
         foreach (var dir in Directory.GetDirectories(root).OrderByDescending(x => x)) {
             var v = Path.GetFileName(dir);
-            if (Packages.IsVersion(v) && File.Exists(Path.Combine(IceAmd.Bin(dir),"larp.exe"))) version.Items.Add(v);
+            if (Packages.IsVersion(v) && File.Exists(RuntimeLayout.Executable(root,v))) version.Items.Add(v);
         }
         if (version.Items.Count > 0) version.SelectedIndex = 0;
         SelectValue(version, selected);
     }
     void EnabledState() {
         var r = releases.SelectedItem as Release;
-        bool installed=r!=null && File.Exists(Path.Combine(IceAmd.Bin(Path.Combine(root,r.Folder)),"larp.exe"));
+        bool installed=r!=null && File.Exists(RuntimeLayout.Executable(root,r.Folder));
         install.Text=installed?(version.Text==r.Folder?"in use":"use this build"):"install build";
         install.Enabled = !busy && r != null && !(installed && version.Text==r.Folder);
         notes.Enabled = !busy && r != null;
@@ -621,6 +640,7 @@ sealed partial class Launcher : LauncherWindow {
         game.TextChanged+=delegate{RefreshSetupStatus();};version.SelectedIndexChanged+=delegate{RefreshSetupStatus();};
         if(HasPackage())packagePlay.Click+=delegate{LaunchPackage();};
         prepare.Click+=async delegate{if(busy)return;
+            if(RuntimeLayout.RequiresOwnCache(version.Text)){status.Text="this engine builds its own shader cache. choose warm up to start it.";return;}
             string prepareVersion=IsPrewarm(version.Text)?version.Text:version.Items.Cast<string>().FirstOrDefault(IsPrewarm);
             if(prepareVersion==null){status.Text="offline preparation needs a compatible installed runtime. use warm up to compile while the game starts.";return;}
             try{
@@ -672,8 +692,15 @@ sealed partial class Launcher : LauncherWindow {
             if(n==null)return;
             string tag=valid?(n=="Menyoo"?Menyoo.Installed(root,id):StoryMod.Find(n).Installed(root,id)):null;
             modDownload.Text=String.IsNullOrEmpty(tag)?"download":"check update";
+            if(n==StoryMod.ViseMenu.Name && !String.IsNullOrEmpty(tag)){
+                bool current=tag==StoryMod.ViseMenu.Latest().tag_name;
+                modDownload.Text=current?"installed":"update";
+                modDownload.Enabled=!busy && valid && !current;
+            }
             if(n=="Menyoo" && tag!=null && knownMenyoo!=null && Menyoo.NeedsUpdate(tag,knownMenyoo.tag_name))modDownload.Text="update to "+knownMenyoo.tag_name;
-            catalogDescription.Text=StoryMod.Description(n)+(String.IsNullOrEmpty(tag)?"":" · installed "+tag)+Environment.NewLine+"Default: "+StoryMod.Shortcut(n);
+            var addOn=StoryMod.Find(n);
+            string loader=valid && addOn!=null?addOn.LoaderFor(root,id):"";
+            catalogDescription.Text=StoryMod.Description(n)+(loader.Length==0?"":" · Includes "+loader)+(String.IsNullOrEmpty(tag)?"":" · installed "+tag)+Environment.NewLine+"Default: "+StoryMod.Shortcut(n);
         };
         Action checkMenuUpdate=async ()=>{
             if(!modDownload.Visible || modCatalog.Text!="Menyoo" || !Packages.IsVersion(LibraryModBuild) ||
@@ -735,7 +762,7 @@ sealed partial class Launcher : LauncherWindow {
         Row("mod library",modGroup);Row("download",modCatalog,modDownload);Row("",catalogDescription);
         Actions("your package",localMods);grid=installedPage;Row("shader cache",privateCache);
         Describe(privateCache,"Applies to the selected build, including presets pinned to it. Starts an empty cache on first use. Uncheck to use the existing shared cache again. Saves use the same location.");
-        version.SelectedIndexChanged+=delegate{privateCache.Enabled=version.SelectedIndex>=0;privateCache.Checked=separateCaches.Contains(version.Text);};
+        version.SelectedIndexChanged+=delegate{privateCache.Enabled=version.SelectedIndex>=0 && !RuntimeLayout.RequiresOwnCache(version.Text);privateCache.Checked=separateCaches.Contains(version.Text) || RuntimeLayout.RequiresOwnCache(version.Text);};
         privateCache.Click+=delegate{
             string id=version.Text;if(!Packages.IsVersion(id))return;
             bool wasSeparate=separateCaches.Contains(id);
@@ -873,17 +900,17 @@ sealed partial class Launcher : LauncherWindow {
         if(real.Any(g=>Regex.IsMatch(g,"Radeon|AMD",RegexOptions.IgnoreCase)) && !real.Any(g=>g.Contains("NVIDIA"))) channel.SelectedIndex=1;
         provider.Items.AddRange(CuratedCatalog.Sources);
         provider.SelectedItem=RuntimeSource.Official;
-        Row("publisher",provider);
+        provider.AccessibleName="Build publisher";releases.AccessibleName="Build release";Row("publisher",provider);
         var reason=new Label{AutoSize=true,MaximumSize=new Size(460,0),ForeColor=Color.WhiteSmoke};
-        Row("why choose it",reason);
+        Row("gpu channel",channel);Row("release",releases);Row("details",reason);
         Action describePublisher=()=>{
-            reason.Text=provider.SelectedIndex>=0?SelectedSource.Description:
-                provider.Items.Count>0?"Choose a tested publisher to browse its releases.":"Use game setup to choose an install-tested package for your GPU or bring over a reviewed runtime you already have.";
+            var selected=releases.SelectedItem as Release;
+            reason.Text=provider.SelectedIndex>=0?SelectedSource.Description:"Choose a publisher to see its builds.";
+            if(selected!=null)reason.Text+=Environment.NewLine+CuratedCatalog.Receipt(selected);
         };
         describePublisher();
-        provider.SelectedIndexChanged+=delegate{describePublisher();};
         Describe(provider,"Choose a publisher with a reviewed release in the catalog.");
-        Row("gpu channel",channel);Row("release",releases);Actions("",install,notes,check);
+        Actions("",install,notes,check);
         foreach(var table in new[]{settings,settingsMore,savesPage,playersPage,pointerPage,installedPage,updates,modPage}){
             table.RowCount++;table.RowStyles.Add(new RowStyle(SizeType.Percent,100));
         }
@@ -892,33 +919,33 @@ sealed partial class Launcher : LauncherWindow {
         LoadProfile();RefreshPlayers();
         SelectLatestInstalled();
         effectiveProfile=ReadControlValues();
-        privateCache.Enabled=version.SelectedIndex>=0;privateCache.Checked=separateCaches.Contains(version.Text);
+        privateCache.Enabled=version.SelectedIndex>=0 && !RuntimeLayout.RequiresOwnCache(version.Text);privateCache.Checked=separateCaches.Contains(version.Text) || RuntimeLayout.RequiresOwnCache(version.Text);
         latestInstalled.CheckedChanged+=delegate {SelectLatestInstalled();EnabledState();};
         version.SelectionChangeCommitted+=delegate {latestInstalled.Checked=false;SaveProfile();EnabledState();};
         Page(home);
-        provider.SelectedIndexChanged += delegate { releases.Items.Clear(); EnabledState(); SaveProfile(); };
-        channel.SelectedIndexChanged += delegate { releases.Items.Clear(); SelectLatestInstalled(); EnabledState(); };
+        provider.SelectedIndexChanged += delegate { releases.Items.Clear();describePublisher();EnabledState();SaveProfile(); };
+        channel.SelectedIndexChanged += delegate { releases.Items.Clear();describePublisher();SelectLatestInstalled();EnabledState(); };
         provider.SelectionChangeCommitted+=async delegate{await Task.Yield();if(!busy)await CheckReleases("");};
         channel.SelectionChangeCommitted+=async delegate{SaveProfile();await Task.Yield();if(!busy)await CheckReleases("");};
-        releases.SelectedIndexChanged += delegate { EnabledState(); };
+        releases.SelectedIndexChanged += delegate { describePublisher();EnabledState(); };
         check.Click += async delegate {await CheckReleases("");};
         notes.Click += delegate { var r=(Release)releases.SelectedItem;
             Process.Start(r.PageUrl); };
         install.Click += async delegate {
-            var r=(Release)releases.SelectedItem;
-            if(File.Exists(Path.Combine(IceAmd.Bin(Path.Combine(root,r.Folder)),"larp.exe"))){
-                busy=true;EnabledState();
-                try{
+            var r=releases.SelectedItem as Release;if(busy || r==null)return;
+            busy=true;EnabledState();
+            try{
+                CuratedCatalog.ConfirmLibraryChoice(r,await LocalHardware());
+                if(File.Exists(RuntimeLayout.Executable(root,r.Folder))){
                     if(!await Task.Run(()=>CuratedCatalog.SameInstalledBinary(root,r))){
                         status.Text="Your installed copy has a different runtime. Choose it under Installed to keep using it.";return;
                     }
                     latestInstalled.Checked=false;Versions(r.Folder);SaveProfile();buildSection(InstalledPage);status.Text="selected "+BuildCaption(r.Folder);
-                }catch(Exception ex){status.Text=ex.Message;}finally{busy=false;EnabledState();}
-                return;
-            }
-            busy=true; EnabledState(); status.Text="Downloading and verifying "+r.tag_name+"…";
-            try { await Task.Run(()=>InstallBuild(r)); Versions(r.Folder); SelectLatestInstalled(); SaveProfile(); buildSection(InstalledPage);status.Text="installed "+r.tag_name; }
-            catch(Exception ex) {status.Text=ex.Message;} finally {busy=false; EnabledState();}
+                }else{
+                    status.Text="Downloading and verifying "+r.DisplayTag+"…";
+                    await Task.Run(()=>InstallBuild(r));Versions(r.Folder);SelectLatestInstalled();SaveProfile();buildSection(InstalledPage);status.Text="installed "+r.DisplayTag;
+                }
+            }catch(Exception ex){status.Text=ex.Message;}finally{busy=false;EnabledState();}
         };
         warm.Click+=delegate {Launch(true);};
         play.Click+=delegate{
@@ -993,12 +1020,15 @@ sealed partial class Launcher : LauncherWindow {
         busy=true; EnabledState(); releases.Items.Clear(); status.Text="Checking "+provider.Text+"…";
         try {
             var source=SelectedSource;
-            bool amd=channel.SelectedIndex>0 && source.HasChannels, test=channel.SelectedIndex==2;
-            await Task.Yield();
-            var rows=provider.SelectedIndex<0?new List<Release>():CuratedCatalog.Available(source,amd,test);
+            bool amd=channel.SelectedIndex>0 && source.HasChannels, test=channel.SelectedIndex==2 && source.HasChannels;
+            var pc=await LocalHardware();
+            var rows=provider.SelectedIndex<0?new List<Release>():CuratedCatalog.LibraryPackages(source,amd,test,pc);
             foreach(var row in rows)if(String.IsNullOrEmpty(tag) || String.Equals(row.tag_name,tag,StringComparison.OrdinalIgnoreCase))releases.Items.Add(row);
             if(releases.Items.Count>0)releases.SelectedIndex=0;
-            status.Text=releases.Items.Count==0?"No gameplay-tested release here yet. Choose a build in setup for more options.":"Choose a tested release. The launcher checks the package size and SHA-256 before installing.";
+            if(releases.Items.Count>0)status.Text="";
+            else if(provider.SelectedIndex<0)status.Text="Choose a publisher to browse its releases.";
+            else if(pc.Adapters.Count==0)status.Text="Windows could not identify a graphics card for this catalog.";
+            else status.Text="No reviewed package for this publisher, graphics card and channel.";
         } catch(Exception ex){status.Text=ex.Message;} finally{busy=false;EnabledState();}
     }
     string[] originalProfile,effectiveProfile;

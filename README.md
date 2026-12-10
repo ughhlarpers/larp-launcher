@@ -46,7 +46,19 @@ For exact upgrade, restart and file-preservation checks, see the [0.8.1 verifica
 | Manage a player, save backup or debug checkpoint | **Settings → More settings → Players** or **Saves**. Choose the correct player before exporting, importing or restoring progress. |
 | Warm up, inspect storage or share a crash log | **Settings → More settings → Tools**. Warm-up starts a game session. Offline pipeline preparation requires a compatible build and recordings. Review any crash archive before sharing it. |
 
-The catalog includes reviewed Windows packages from LarpCity, DILIH, larp-amd and DelusionFix. LarpCity publishes on its own server. Each catalog entry identifies the release, GPU family, file size and checksums. [0.8.1 package list](https://github.com/ughhlarpers/larp-launcher/blob/v0.8.1/TestedBuilds.tsv) · [Official LarpCity releases](https://git.larpcity.xyz/larpcity/larp/releases)
+In this development build, open **Library → Tested builds**, choose a publisher, select a version and click **Install build**. Pick the installed build when editing a preset. You can keep several builds side by side. Versions marked **install tested only** are available by choice. A hardware recommendation requires a recorded gameplay test.
+
+| Windows publisher | What the catalog offers |
+| --- | --- |
+| LarpCity | Official NVIDIA and AMD packages from LarpCity's own server. |
+| DILIH (RicerBoy) | An NVIDIA fork with controller, keyboard and mouse changes. |
+| larp-amd (iceboerg) | Radeon builds with AMD-specific graphics settings. |
+| DelusionFix | A fork with graphics settings for lower-memory cards. |
+| MiniXS | A Windows runtime focused on memory use and frame pacing on NVIDIA and AMD. |
+| VODKA | A GeForce RTX runtime with its own replacement shaders. The install includes Direct3D and SDL controller support. |
+| Leonida | A separate NVIDIA or AMD engine from the publisher's all-in-one package. Each can be pinned to its own preset. |
+
+Linux users can choose **VIctory-xmem** to open or play through its own Flatpak profile. [Linux setup](linux/README.md) · [Development catalog and checksums](TestedBuilds.tsv) · [Stable 0.8.1 catalog](https://github.com/ughhlarpers/larp-launcher/blob/v0.8.1/TestedBuilds.tsv)
 
 ## Back up, restore, or try a checkpoint
 
@@ -57,8 +69,12 @@ Save and close the game. In **Settings → More settings → Saves**, check the 
 ## Mix a trainer menu and add-ons
 
 1. Open **Library → Mods** and choose the build that will run the mod. Pick a trainer menu or add-on to see its description, default controls and download or update action.
-2. For a supported ZIP you already have, choose **Import mod ZIP**. The launcher checks the file against the publisher’s release metadata. This check needs an internet connection.
-3. On **Home**, pick a preset and choose **Edit preset**. Use one trainer menu, such as Menyoo, Kerosene or x3Vice, with compatible add-ons. To keep a clean preset, choose **no mod** and clear its add-ons. Save the preset.
+2. For a supported ZIP you already have, choose **Import mod ZIP**. The launcher checks the file against the publisher’s release metadata. Most imports need an internet connection. The reviewed Windows VISE Menu ZIP can be checked offline.
+3. On **Home**, pick a preset and choose **Edit preset**. Use one trainer menu, such as Menyoo, Kerosene, x3Vice or VISE Menu, with compatible add-ons. To keep a clean preset, choose **no mod** and clear its add-ons. Save the preset.
+
+**Want the trainer itself?** In **Library → Mods → Trainer menus**, choose **VISE Menu** and click **Download**. You can also import the reviewed Windows player ZIP offline. In **Home → Edit preset**, select **VISE Menu** as the trainer and save. The menu can switch protagonists, spawn vehicles and teleport in single-player. [VISE Menu controls and features](https://github.com/letilav0/VISE/blob/v0.3.2/plugins/vise-menu/README.md)
+
+**Does my mod need VISE?** Choose a build and add-on under **Library → Mods**. If the description says **Includes VISE**, Download adds the loader to that mod's private runtime copy. This applies to Modmee Character Editor, Account Name and Window Title. x3GPS and Meritline use VISE and a DLL bridge on the launcher's fallback path. VISE targets single-player game version 1.0.2.1. Use a separate preset for Kerosene and any add-on marked VISE, since both loaders need the same filename. [VISE player release](https://github.com/letilav0/VISE/releases/tag/v0.3.2)
 
 ### In-game mod shortcuts
 
@@ -66,6 +82,7 @@ Save and close the game. In **Settings → More settings → Saves**, check the 
 | --- | --- | --- |
 | Menyoo | F7 | Hold RB and press D-pad Down |
 | Kerosene | F5 | Hold RB and press D-pad Left |
+| VISE Menu | F4 or Insert | Hold RB and press D-pad Left |
 | x3Vice | Page Down | Check the installed mod’s controls |
 
 The mod page and preset editor also show add-on shortcuts. Custom bindings may differ. Some mods share F5 by default, so check the assignments if two menus open together. [Full shortcut table](https://github.com/ughhlarpers/larp-launcher/blob/v0.7.2/README.md#in-game-mod-shortcuts)

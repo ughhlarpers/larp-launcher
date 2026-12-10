@@ -226,7 +226,7 @@ sealed partial class Launcher {
             play.AccessibleName=play.Text;
             Describe(play,canTry?"Launch the selected preset or last-played configuration.":"Choose your game files and a build to get started.");
             homeState.Text=canTry?"Ready to play":"Find a tested build for your PC.";
-            if(canTry && (!Packages.IsVersion(HomeBuild()) || !File.Exists(Path.Combine(IceAmd.Bin(Path.Combine(root,HomeBuild())),"larp.exe"))))
+            if(canTry && (!Packages.IsVersion(HomeBuild()) || !File.Exists(RuntimeLayout.Executable(root,HomeBuild()))))
                 homeState.Text="Selected build is missing";
         };
 
@@ -261,7 +261,7 @@ sealed partial class Launcher {
             Launch(false,slots[slot]);return;
         }
         if(lastPlay!=null){
-            if(!File.Exists(Path.Combine(IceAmd.Bin(Path.Combine(root,lastPlay.Build)),"larp.exe"))){status.Text="Last build is missing. Select another preset or reinstall "+BuildCaption(lastPlay.Build)+".";return;}
+            if(!File.Exists(RuntimeLayout.Executable(root,lastPlay.Build))){status.Text="Last build is missing. Select another preset or reinstall "+BuildCaption(lastPlay.Build)+".";return;}
             Launch(false,lastPlay.Preset,true,lastPlay.Build);return;
         }
         if(Object.Equals(setup.Tag,true))Launch(false);else ShowGuidedSetup();

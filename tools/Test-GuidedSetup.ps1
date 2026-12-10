@@ -30,7 +30,9 @@ try {
     $err=Join-Path $root 'stderr.txt'
     $trial=Start-Process -FilePath $driver -WorkingDirectory $root -WindowStyle Hidden -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
     try{
+        $null=$trial.Handle # Keep the exit code available on Windows PowerShell 5.1.
         if(!$trial.WaitForExit(65000)){$trial.Kill();Get-Content -LiteralPath $out,$err;throw 'The guided setup UI check timed out'}
+        $trial.WaitForExit()
         Get-Content -LiteralPath $out
         if($trial.ExitCode -ne 0){throw (Get-Content -LiteralPath $err -Raw)}
     }finally{$trial.Dispose()}

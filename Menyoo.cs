@@ -37,9 +37,9 @@ internal static class Menyoo {
         string version = Installed(root,build);
         if (version==null) throw new IOException("the Menyoo installation is missing. reinstall it or turn it off");
         string bin = IceAmd.Bin(Path.Combine(Home(root,build),version,build));
-        if (!File.Exists(Path.Combine(bin,"dxgi.dll")) || !File.Exists(Path.Combine(bin,"larp.exe")))
+        if (!File.Exists(Path.Combine(bin,"dxgi.dll")) || !File.Exists(Path.Combine(bin,RuntimeLayout.FileName(build))))
             throw new IOException("the Menyoo runtime is incomplete. turn Menyoo off to use the original build");
-        info.FileName = Path.Combine(bin,"larp.exe");
+        info.FileName = Path.Combine(bin,RuntimeLayout.FileName(build));
         info.EnvironmentVariables["MENYOO_DX12"]="1";
     }
     internal static bool NeedsUpdate(string installed,string latest) {
@@ -121,7 +121,7 @@ internal static class Menyoo {
         if(!NeedsUpdate(prior,tag)) return;
         if(Storage.AnyRuntime()) throw new IOException("close the game before installing Menyoo");
         string original=Path.Combine(root,build), bin=IceAmd.Bin(original);
-        if(!File.Exists(Path.Combine(bin,"larp.exe"))) throw new IOException("choose an installed Windows runtime");
+        if(!File.Exists(Path.Combine(bin,RuntimeLayout.FileName(build)))) throw new IOException("choose an installed Windows runtime");
         if(File.Exists(Path.Combine(bin,"dxgi.dll")) || Directory.Exists(Path.Combine(bin,"menyooStuff")))
             throw new IOException("this build already includes a DXGI mod. choose a clean build for Menyoo");
         Directory.CreateDirectory(home);

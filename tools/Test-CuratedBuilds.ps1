@@ -31,10 +31,27 @@ $b=$builds | Where-Object { (ReadField $_ Gpu) -eq 'nvidia' } | Select-Object -S
 Check ($null -ne $a -and $null -ne $b) 'two pinned fixture packages available'
 Check (Rejected (ReleaseOf $a)) 'package-only evidence cannot authorize a download'
 $pc=[Activator]::CreateInstance($pcType,$true);$gpu=[Activator]::CreateInstance($gpuType,$true)
-Put $pc WindowsX64 $true;Put $gpu Vendor 'nvidia'
+Put $pc WindowsX64 $true;Put $gpu Vendor 'nvidia';Put $gpu Name 'NVIDIA GeForce RTX 4070'
+$pcType.GetField('Adapters',$flags).GetValue($pc).Add($gpu)
 $manual=$catalog.GetMethod('InstallOnly',$flags).Invoke($null,@($pc,$gpu))
-Check (@($manual).Count -eq 3) 'manual opt-in shows the three reviewed packages for NVIDIA'
-Check ($catalog.GetProperty('Sources',$flags).GetValue($null,$null).Count -eq 0) 'install checks alone never promote an automatic update'
+$expected=@($builds | Where-Object { (ReadField $_ Gpu).Split('+') -contains 'nvidia' })
+Check (@($manual).Count -eq $expected.Count) 'manual opt-in shows all reviewed NVIDIA packages'
+$sources=$catalog.GetProperty('Sources',$flags).GetValue($null,$null)
+$vodka=($sources | Where-Object { (ReadField $_ Id) -eq 'vodka' }).PSObject.BaseObject
+$library=$catalog.GetMethod('LibraryPackages',$flags)
+Check ($library.Invoke($null,@($vodka,$false,$false,$pc)).Count -gt 0) 'GeForce RTX can choose VODKA'
+Put $gpu Name 'NVIDIA GeForce GTX 1080'
+Check ($library.Invoke($null,@($vodka,$false,$false,$pc)).Count -eq 0) 'GeForce GTX is outside the upstream VODKA requirements'
+Put $gpu Name 'NVIDIA GeForce RTX 4070'
+$dilih=$assembly.GetType('RuntimeSource',$true).GetMethod('ByAdapter',$flags).Invoke($null,@('dilih'))
+Check ($sources -contains $dilih) 'Library includes DILIH in the publisher list'
+$visible=$catalog.GetMethod('LibraryPackages',$flags).Invoke($null,@($dilih,$false,$false,$pc))
+Check ($visible.Count -gt 0 -and $visible[0].ToString().EndsWith('install tested only')) 'Library lists DILIH with installation-only evidence'
+Check (Rejected $visible[0]) 'browsing an install-only release does not authorize a download'
+$catalog.GetMethod('ConfirmLibraryChoice',$flags).Invoke($null,@($visible[0],$pc))
+Check ($null -ne $verify.Invoke($null,@($visible[0]))) 'explicit Library install authorizes the reviewed DILIH archive'
+$auto=$catalog.GetMethod('Available',$flags).Invoke($null,@($dilih,$false,$false))
+Check ($auto.Count -eq 0) 'manual Library installs do not promote automatic updates'
 $r=ReleaseOf $a
 Put $gpu Vendor 'amd'
 try { $catalog.GetMethod('ConfirmInstallOnly',$flags).Invoke($null,@($r,$pc,$gpu)); throw 'wrong vendor admitted' }

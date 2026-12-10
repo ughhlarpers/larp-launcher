@@ -4,3 +4,6 @@ codeberg	legacy	https://codeberg.org/gamingwithhomie/larp	Codeberg · archive	Ol
 dilih	dilih	https://github.com/RicerBoy/DropItLikeItsHot	DILIH · RicerBoy	An alternative Windows build with controller, keyboard and mouse fixes.
 ice-amd	ice-amd	https://github.com/iceboerg00/larp-amd	larp-amd · iceboerg	Windows Radeon builds with AMD-specific graphics settings.
 delusionfix	zip	https://github.com/DelusionalWizard/Delusion	DelusionFix	A community runtime with options for graphics cards with limited memory.
+minixs	standalone	https://github.com/Androtim/MiniXS	MiniXS	Windows runtime focused on memory use and frame pacing on NVIDIA and AMD.
+vodka	standalone	https://github.com/skuza-oss/vodka	VODKA	A Windows fork for GeForce RTX cards with its own replacement shaders.
+leonida	leonida	https://git.gtahub.st/LeonidaLarpCity/Leonida-Larp-City-Launcher	Leonida All-in-One	Choose the NVIDIA engine based on Gimzzy or the AMD engine based on SAS. Each keeps its own shader cache.

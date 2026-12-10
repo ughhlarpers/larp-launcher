@@ -26,7 +26,9 @@ $out=Join-Path $root 'stdout.txt'
 $err=Join-Path $root 'stderr.txt'
 $trial=Start-Process -FilePath $driver -WorkingDirectory $root -WindowStyle Hidden -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
 try{
+    $null=$trial.Handle # Keep the exit code available on Windows PowerShell 5.1.
     if(!$trial.WaitForExit(90000)){$trial.Kill();throw "Home test timed out. Diagnostics: $root"}
+    $trial.WaitForExit()
     Get-Content -LiteralPath $out
     if($trial.ExitCode -ne 0){throw ((Get-Content -LiteralPath $err -Raw)+" Diagnostics: $root")}
     Write-Output "Tested executable SHA-256 $((Get-FileHash -LiteralPath $binary -Algorithm SHA256).Hash)"

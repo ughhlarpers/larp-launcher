@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Management;
+using System.Linq;
 using System.Runtime.InteropServices;
 
 sealed class GameSession {
@@ -37,14 +38,14 @@ sealed class GameSession {
         var list=new List<GameSession>();
         if(String.IsNullOrWhiteSpace(game) && packageExe==null)return list;
         string path=String.IsNullOrWhiteSpace(game)?null:Path.GetFullPath(game);
-        using(var query=new ManagementObjectSearcher("select ProcessId, CommandLine, ExecutablePath from Win32_Process where Name='larp.exe'"))
+        using(var query=new ManagementObjectSearcher("select ProcessId, CommandLine, ExecutablePath from Win32_Process where "+String.Join(" OR ",RuntimeLayout.EngineNames.Select(name=>"Name='"+name+"'"))))
         using(var rows=query.Get()) foreach(ManagementObject row in rows) {
             string executable=Convert.ToString(row["ExecutablePath"]);
             bool package=packageExe!=null && String.Equals(packageExe,executable,StringComparison.OrdinalIgnoreCase);
             if(!RunsTitle(Convert.ToString(row["CommandLine"]),package?null:path) || (!package && path==null))continue;
             try {
                 using(var p=Process.GetProcessById(Convert.ToInt32(row["ProcessId"]))) {
-                    if(p.HasExited || !p.ProcessName.Equals("larp",StringComparison.OrdinalIgnoreCase))continue;
+                    if(p.HasExited || !RuntimeLayout.KnownFile(p.ProcessName+".exe"))continue;
                     list.Add(new GameSession {Id=p.Id,Start=p.StartTime,Executable=Convert.ToString(row["ExecutablePath"]),HasWindow=p.MainWindowHandle!=IntPtr.Zero});
                 }
             } catch(ArgumentException) {} catch(InvalidOperationException) {}

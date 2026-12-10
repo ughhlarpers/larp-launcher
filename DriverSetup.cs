@@ -6,9 +6,13 @@ using System.Threading.Tasks;
 using System.Windows.Forms;
 
 sealed partial class Launcher {
-    async void OptionalSetup(Form owner,bool nvidia){
+    async void OptionalSetup(Form owner,bool nvidia,object choice=null){
+        if(owner==this)choice=version.SelectedItem;
+        var release=choice as Release;
+        var local=choice as LocalRuntime;
+        string build=release!=null?release.Folder:local!=null?local.Build.Release().Folder:choice as string;
         string winget=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Microsoft","WindowsApps","winget.exe");
-        try{await ShowDriverSetup(nvidia,NvidiaInspector.Find,winget);}
+        try{await ShowDriverSetup(nvidia,NvidiaInspector.Find,winget,build);}
         catch(Exception ex){if(!IsDisposed && !owner.IsDisposed)status.Text="Graphics setup: "+ex.Message;}
     }
 
@@ -21,7 +25,8 @@ sealed partial class Launcher {
         }
     }
 
-    internal async Task ShowDriverSetup(bool nvidia,Func<string> findInspector,string winget){
+    internal async Task ShowDriverSetup(bool nvidia,Func<string> findInspector,string winget,string build){
+        string engine=Packages.IsVersion(build)?RuntimeLayout.FileName(build):null;
         using(var dialog=new LauncherWindow{Text="Optional graphics setup",Font=Font,BackColor=Color.Black,ForeColor=Color.WhiteSmoke}){
             var frame=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=3,Padding=new Padding(16,8,16,10)};
             frame.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
@@ -30,7 +35,7 @@ sealed partial class Launcher {
             var heading=SetupCaption("");heading.Name="driverStep";frame.Controls.Add(heading,0,0);
             var body=new Panel{Dock=DockStyle.Fill,Margin=Padding.Empty};frame.Controls.Add(body,0,1);
             var page=SetupStepPage(body);
-            var instructions=SetupCaption("");SetupStepRow(page,null,instructions);
+            var instructions=SetupCaption("");instructions.Name="driverInstructions";SetupStepRow(page,null,instructions);
             var result=SetupCaption("");result.Name="driverStatus";SetupStepRow(page,null,result);
             var browse=Btn("Choose a portable copy…");browse.Name="driverBrowse";SetupStepRow(page,null,browse);
             var open=Btn("Open Inspector");SetupStepRow(page,null,open);
@@ -52,11 +57,15 @@ sealed partial class Launcher {
                         "To install Inspector, get App Installer from the Microsoft Store, then choose Check again. You can also skip this optional tool.";
                     next.Text=installed?"Next":hasWinGet?"Install Inspector":"Check again";
                 }else if(step==2){
-                    instructions.Text="The cnf profile sets NVIDIA driver option 0x001ABC0F to 0x80000000 for larp.exe and game_scarlett_master.exe across installations. If you have a custom cnf profile, use Open Inspector to export it first. Choose Apply cnf profile when you’re ready.";
+                    instructions.Text="The optional cnf profile sets NVIDIA driver option 0x001ABC0F to 0x80000000. It covers only larp.exe and game_scarlett_master.exe, across installations."+
+                        (engine!=null && engine!="larp.exe"?" Your build runs as "+engine+", outside that profile.":"")+
+                        " If you have a custom cnf profile, export it in Inspector first.";
                     next.Text="Apply cnf profile";
                 }else{
                     instructions.Text=(nvidia?"Check the import result in Inspector. To undo a new cnf profile, delete it there and apply, or restore a previous export.\n\n":"")+
-                        "Optional: to prefer the high-performance GPU, open Windows graphics settings. Add larp.exe and game_scarlett_master.exe, choose High performance for each, and save. Return here and choose Done.";
+                        "To prefer the high-performance GPU, open Windows graphics settings. Add "+
+                        (engine==null?"the runtime executable from your chosen build":engine+" from your chosen build")+
+                        " and game_scarlett_master.exe from your game folder. Choose High performance for each and save.";
                     next.Text="Done";
                 }
                 next.Enabled=!working;back.Visible=nvidia && step>1;back.Enabled=!working;

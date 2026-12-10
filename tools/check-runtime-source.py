@@ -1,4 +1,4 @@
-"""Check a public GitHub or Forgejo Windows runtime ZIP without installing or running it.
+"""Check a public GitHub or Forgejo Windows runtime package without running it.
 
 Example (Python 3.10+):
   py -3 tools/check-runtime-source.py https://git.larpcity.xyz/larpcity/larp v1.3.0 larp-v1.3.0-windows-FULL.zip --defender
@@ -45,8 +45,8 @@ def release_asset(args):
             or site.password is not None or site.query or site.fragment or len(parts) != 2
             or any(not re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9._-]*", x) for x in parts)):
         raise ValueError("expected an HTTPS owner/repository URL")
-    if not re.fullmatch(r"[A-Za-z0-9_.+-]+\.zip", args.asset, re.I):
-        raise ValueError("expected a ZIP filename")
+    if not re.fullmatch(r"[A-Za-z0-9_.+-]+\.(zip|exe)", args.asset, re.I):
+        raise ValueError("expected a ZIP or EXE filename")
     host = f"https://{site.netloc}"
     repo = "/".join(parts)
     api = "https://api.github.com" if site.netloc.lower() == "github.com" else host + "/api/v1"
@@ -82,7 +82,27 @@ def release_asset(args):
     return asset, pins[0]
 
 
-def inspect_zip(path):
+def inspect_image(stream, size, name):
+    header = stream.read(64)
+    if len(header) < 64 or header[:2] != b"MZ":
+        raise ValueError("missing DOS header")
+    offset = struct.unpack_from("<I", header, 60)[0]
+    if not 64 <= offset <= size - 26:
+        raise ValueError("invalid PE header offset")
+    stream.seek(offset)
+    pe = stream.read(26)
+    characteristics = struct.unpack_from("<H", pe, 22)[0]
+    if (pe[:6] != b"PE\x00\x00\x64\x86" or pe[24:26] != b"\x0b\x02"
+            or not characteristics & 2 or characteristics & 0x2000):
+        raise ValueError(f"{name} is not a Windows x64 executable image")
+    stream.seek(0)
+    digest = hashlib.sha256()
+    for block in iter(lambda: stream.read(1024**2), b""):
+        digest.update(block)
+    return {"windows_x64": name, "runtime_sha256": digest.hexdigest()}
+
+
+def inspect_zip(path, runtime=None):
     with ZipFile(path) as archive:
         entries = archive.infolist()
         if len(entries) > 50000 or sum(e.file_size for e in entries) > LIMIT:
@@ -107,30 +127,19 @@ def inspect_zip(path):
                 explicit_dirs.add(name)
             else:
                 files.add(name)
-                if parts[-1].lower() == "larp.exe":
+                if (name == runtime.casefold() if runtime else parts[-1].lower() == "larp.exe"):
                     candidates.append(entry)
         if len(candidates) != 1:
-            raise ValueError("expected exactly one larp.exe")
+            raise ValueError(f"expected exactly one {runtime or 'larp.exe'}")
         entry = candidates[0]
         loc = entry.filename.replace("\\", "/")
-        if not re.fullmatch(r"(?:[^/]+/)?(?:bin/)?larp\.exe", loc, re.I):
+        if runtime is None and not re.fullmatch(r"(?:[^/]+/)?(?:bin/)?larp\.exe", loc, re.I):
             raise ValueError("unexpected runtime layout")
         with archive.open(entry) as stream:
-            header = stream.read(64)
-            if len(header) < 64 or header[:2] != b"MZ":
-                raise ValueError("missing DOS header")
-            offset = struct.unpack_from("<I", header, 60)[0]
-            if not 64 <= offset <= entry.file_size - 26:
-                raise ValueError("invalid PE header offset")
-            stream.seek(offset)
-            pe = stream.read(26)
-            characteristics = struct.unpack_from("<H", pe, 22)[0]
-            if (pe[:6] != b"PE\x00\x00\x64\x86" or pe[24:26] != b"\x0b\x02"
-                    or not characteristics & 2 or characteristics & 0x2000):
-                raise ValueError("larp.exe is not a Windows x64 executable image")
+            result = inspect_image(stream, entry.file_size, loc)
         if archive.testzip() is not None:
             raise ValueError("ZIP integrity check failed")
-        return {"windows_x64": loc, "zip_entries": len(entries)}
+        return {**result, "zip_entries": len(entries)}
 
 
 def defender(path):
@@ -146,7 +155,7 @@ def defender(path):
                             capture_output=True, timeout=300)
     output = result.stdout.decode(errors="replace")
     if result.returncode == 0 and "found no threats" in output.lower() and path.exists():
-        return "no threats reported (archive scan)"
+        return "no threats reported"
     print(output[-2000:], file=sys.stderr)
     return f"not cleared: review Protection history and scan output (exit {result.returncode})"
 
@@ -156,14 +165,15 @@ def main():
     for arg in ("repository", "tag", "asset"):
         parser.add_argument(arg)
     parser.add_argument("--sha256", help="expected SHA-256 from an independently reviewed source")
-    parser.add_argument("--defender", action="store_true", help="also require a conclusive Defender archive scan")
+    parser.add_argument("--runtime", help="exact path within the ZIP, e.g. vodka.exe; default: locate larp.exe")
+    parser.add_argument("--defender", action="store_true", help="scan the asset and, for ZIPs, the complete extracted folder")
     args = parser.parse_args()
     result = {"repository": args.repository, "tag": args.tag, "asset": args.asset,
               "defender": "not requested" if not args.defender else "not completed"}
     try:
         asset, expected = release_asset(args)
         with tempfile.TemporaryDirectory(prefix="larp-source-review-") as workspace:
-            path = Path(workspace) / "asset.zip"
+            path = Path(workspace) / args.asset
             digest, size = hashlib.sha256(), 0
             with fetch(asset["browser_download_url"]) as response, path.open("xb") as out:
                 while chunk := response.read(1024**2):
@@ -179,7 +189,20 @@ def main():
                 result["defender"] = defender(path)
                 if not result["defender"].startswith("no threats reported"):
                     raise ValueError("requested Defender check was inconclusive or detected a threat")
-            result.update(inspect_zip(path))
+            if path.suffix.lower() == ".exe":
+                if args.runtime:
+                    raise ValueError("--runtime applies only to ZIP files")
+                with path.open("rb") as stream:
+                    result.update(inspect_image(stream, size, args.asset))
+            else:
+                result.update(inspect_zip(path, args.runtime))
+                if args.defender:
+                    extracted = Path(workspace) / "extracted"
+                    with ZipFile(path) as archive:
+                        archive.extractall(extracted)
+                    result["defender_extracted"] = defender(extracted)
+                    if not result["defender_extracted"].startswith("no threats reported"):
+                        raise ValueError("requested extracted-file scan was inconclusive or detected a threat")
         result["structural_check"] = "passed"
     except (OSError, ValueError, KeyError, TypeError, BadZipFile, RuntimeError, subprocess.SubprocessError) as exc:
         result["error"] = str(exc)

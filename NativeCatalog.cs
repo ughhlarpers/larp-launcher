@@ -37,13 +37,19 @@ sealed class BuildTrial {
 }
 sealed class CuratedBuild {
     internal RuntimeSource Source;
-    internal string Tag,Gpu,Name,Sha,BinSha;
+    internal string Tag,Gpu,Name,Sha,BinSha,NativeMods;
     internal long Bytes;
-    internal bool Supports(string gpu){return Gpu.Split('+').Contains(gpu);}
+    // Separate gameplay and file receipts when multiple engines share one archive.
+    internal string ReceiptKey {get{return Source.Adapter=="leonida"?BinSha:Sha;}}
+    internal string DisplayTag {get{return Source.Adapter=="leonida"?"v"+LeonidaRuntime.Version(Name):Tag;}}
+    internal bool Supports(AdapterInfo gpu) {
+        return gpu!=null && Gpu.Split('+').Contains(gpu.Vendor) &&
+            (Source.Id!="vodka" || Regex.IsMatch(gpu.Name??"", @"\bGeForce\s+RTX\b",RegexOptions.IgnoreCase));
+    }
     internal Release Release() {
         var asset=new Asset{name=Name,size=Bytes,digest="sha256:"+Sha,
             browser_download_url=Source.Repository+"/releases/download/"+Tag+"/"+Uri.EscapeDataString(Name)};
-        var release=new Release{source=Source,tag_name=Tag,assets=new[]{asset},name=Source.Label+" "+Tag+" · "+Gpu.ToUpperInvariant(),
+        var release=new Release{source=Source,tag_name=Tag,assets=new[]{asset},name=Source.Label+" "+DisplayTag+" · "+Gpu.ToUpperInvariant(),
             dilih=Source.Adapter=="dilih",amdChannel=Gpu=="amd"};
         if(Source.Adapter=="ice-amd"){release.iceBuild=IceAmd.Prefix+Tag.Substring("amd-".Length);release.communityAsset=asset;}
         if(Source.Adapter=="zip")release.communityAsset=asset;
@@ -55,13 +61,13 @@ sealed class LocalRuntime {
     internal CuratedBuild Build;
     internal string Source;
     internal static LocalRuntime Locate(string exe) {
-        if(!HardwareProfile.SupportedOS || !String.Equals(Path.GetFileName(exe),"larp.exe",StringComparison.OrdinalIgnoreCase))
-            throw new IOException("Choose an installed Windows x64 larp.exe.");
+        if(!HardwareProfile.SupportedOS || !RuntimeLayout.KnownFile(Path.GetFileName(exe)))
+            throw new IOException("Choose an installed Windows x64 LARP engine.");
         exe=Path.GetFullPath(exe);
         CheckPath(exe);
         Imports.CheckWindowsBinary(exe);
         var build=CuratedCatalog.FromExecutable(Imports.Hash(exe));
-        if(build==null)throw new IOException("That executable does not match a reviewed runtime. You can keep using it in its original launcher.");
+        if(build==null || !Path.GetFileName(exe).Equals(RuntimeLayout.FileName(build.Release().Folder),StringComparison.OrdinalIgnoreCase))throw new IOException("That executable does not match a reviewed runtime. You can keep using it in its original launcher.");
         string bin=Path.GetDirectoryName(exe);
         if(build.Source.Adapter=="ice-amd"){
             if(!String.Equals(Path.GetFileName(bin),"bin",StringComparison.OrdinalIgnoreCase))throw new IOException("Choose larp.exe from the Radeon package's bin folder.");
@@ -85,7 +91,7 @@ sealed class LocalRuntime {
             using(var reader=new StreamReader(zip)){
                 string row;
                 while((row=reader.ReadLine())!=null){
-                    var v=row.Split('\t');if(v.Length!=4 || v[0]!=Build.Sha)continue;
+                    var v=row.Split('\t');if(v.Length!=4 || v[0]!=Build.ReceiptKey)continue;
                     var parts=v[1].Split('/');long size;
                     if(parts.Any(p=>p.Length==0 || p=="." || p==".." || p.IndexOfAny(Path.GetInvalidFileNameChars())>=0) ||
                        !Int64.TryParse(v[2],out size) || size<0 || !CuratedCatalog.Hash(v[3]))throw new InvalidDataException("Invalid runtime file receipt.");
@@ -97,13 +103,12 @@ sealed class LocalRuntime {
                         using(var output=new FileStream(target,FileMode.CreateNew,FileAccess.Write,FileShare.None))input.CopyTo(output);
                     }
                     if(Imports.Hash(target)!=v[3])throw new IOException("File differs from the reviewed package: "+v[1]);
-                    if(v[1]==(Build.Source.Adapter=="ice-amd"?"bin/larp.exe":"larp.exe") && v[3]==Build.BinSha)executable=true;
+                    if(v[1]==(Build.Source.Adapter=="ice-amd"?"bin/larp.exe":RuntimeLayout.FileName(id)) && v[3]==Build.BinSha)executable=true;
                     count++;
                 }
             }
             string binaries=Build.Source.Adapter=="ice-amd"?Path.Combine(temp,"bin"):temp;
-            if(count<3 || !executable || !File.Exists(Path.Combine(binaries,"D3D12","D3D12Core.dll")) ||
-                !Directory.EnumerateFiles(Path.Combine(binaries,"shader-replace"),"*.dxil").Any())throw new IOException("The package file list is incomplete.");
+            if(count<3 || !executable || !RuntimeLayout.Complete(binaries,id))throw new IOException("The package file list is incomplete.");
             if(Build.Source.Adapter=="zip")File.WriteAllText(Path.Combine(temp,"launcher-source.txt"),Build.Release().assets[0].browser_download_url);
             Directory.Move(temp,dest);
             return id;
@@ -127,41 +132,62 @@ static class CuratedCatalog {
         var rows=new List<CuratedBuild>();
         foreach(var v in Rows("TestedBuilds.tsv")){
             long size;
-            if(v.Length!=7 || !Regex.IsMatch(v[1],@"\A(?:v|amd-)[0-9]+(?:\.[0-9]+){2,3}\z") ||
-                !new[]{"nvidia","amd","nvidia+amd"}.Contains(v[2]) || !Regex.IsMatch(v[3],@"\A[A-Za-z0-9][A-Za-z0-9._-]*\.zip\z") ||
+            if(v.Length!=7 && v.Length!=8)throw new InvalidDataException("Invalid reviewed package record.");
+            string nativeMods=v.Length==8?v[7]:"unverified";
+            if(nativeMods!="package" && nativeMods!="adjacent" && nativeMods!="unverified")throw new InvalidDataException("Invalid native mod folder.");
+            bool tagOk=v[0]=="dilih" || v[0]=="leonida" ? Packages.DilihTag.IsMatch(v[1]) :
+                Regex.IsMatch(v[1],@"\A(?:v|amd-)[0-9]+(?:\.[0-9]+){2,3}\z");
+            bool assetOk=v[0]=="minixs" ? v[3]=="MiniXS.exe" : Regex.IsMatch(v[3],@"\A[A-Za-z0-9][A-Za-z0-9._-]*\.zip\z");
+            if(!tagOk || !assetOk || !new[]{"nvidia","amd","nvidia+amd"}.Contains(v[2]) ||
                 !Int64.TryParse(v[4],out size) || size<=0 || size>4L*1024*1024*1024 || !Hash(v[5]) || !Hash(v[6]))
                 throw new InvalidDataException("Invalid reviewed package record.");
             var source=RuntimeSource.Catalog.Single(s=>s.Id==v[0]);
-            if(source.Adapter!="larpcity" && source.Adapter!="dilih" && source.Adapter!="ice-amd" && source.Adapter!="zip")throw new InvalidDataException("Unsupported package layout.");
-            var row=new CuratedBuild{Source=source,Tag=v[1],Gpu=v[2],Name=v[3],Bytes=size,Sha=v[5],BinSha=v[6]};
-            if(rows.Any(b=>b.Sha==row.Sha || b.Release().Folder==row.Release().Folder))throw new InvalidDataException("Duplicate reviewed package.");
+            if(source.Adapter!="larpcity" && source.Adapter!="dilih" && source.Adapter!="ice-amd" && source.Adapter!="zip" && source.Adapter!="leonida" && source.Adapter!="standalone")throw new InvalidDataException("Unsupported package layout.");
+            var row=new CuratedBuild{Source=source,Tag=v[1],Gpu=v[2],Name=v[3],Bytes=size,Sha=v[5],BinSha=v[6],NativeMods=nativeMods};
+            if(rows.Any(b=>b.ReceiptKey==row.ReceiptKey || b.Release().Folder==row.Release().Folder))throw new InvalidDataException("Duplicate reviewed package.");
             rows.Add(row);
         }
         return rows;
     }
     static List<BuildTrial> ReadTrials() {
         var list=Rows("RuntimeTrials.tsv").Select(BuildTrial.Parse).ToList();
-        if(list.Any(t=>!builds.Any(b=>b.Sha==t.Sha)))throw new InvalidDataException("Unknown archive in gameplay receipt.");
+        if(list.Any(t=>!builds.Any(b=>b.ReceiptKey==t.Sha)))throw new InvalidDataException("Unknown archive in gameplay receipt.");
         return list;
     }
-    static bool Eligible(CuratedBuild b){return trials.Any(t=>t.Sha==b.Sha);}
-    internal static RuntimeSource[] Sources {get{return builds.Where(Eligible).Select(b=>b.Source).Distinct().ToArray();}}
+    static bool Eligible(CuratedBuild b){return trials.Any(t=>t.Sha==b.ReceiptKey);}
+    internal static RuntimeSource[] Sources {get{return builds.Select(b=>b.Source).Distinct().ToArray();}}
     internal static string Receipt(Release release) {
-        var b=Reviewed(release);var item=trials.Where(t=>t.Sha==b.Sha).OrderByDescending(t=>t.Date).FirstOrDefault();
-        if(item==null)return "Package and installation checked. Gameplay has not been confirmed."+
-            (Libraries(b).Any()?" Also downloads reviewed Microsoft Direct3D and SDL controller libraries (35 MiB).":"");
+        var b=Reviewed(release);var item=trials.Where(t=>t.Sha==b.ReceiptKey).OrderByDescending(t=>t.Date).FirstOrDefault();
+        if(item==null) {
+            var libraries=Libraries(b).GroupBy(v=>v[2]).Select(g=>g.First()).ToList();
+            long extra=libraries.Sum(v=>Int64.Parse(v[3],CultureInfo.InvariantCulture));
+            return "Installation checked. Gameplay is unverified. Available for manual installation only."+
+                (extra==0?"":" Additional runtime libraries: "+(extra/1048576.0).ToString("0.0")+" MiB.");
+        }
         return "Gameplay checked on "+item.Gpu+" · "+item.Date+". "+item.Report;
     }
+    static IEnumerable<CuratedBuild> PackagesForSource(RuntimeSource source,bool amd,bool preview) {
+        if(source==null || !HardwareProfile.SupportedOS || preview)return Enumerable.Empty<CuratedBuild>();
+        return builds.Where(b=>b.Source==source && (!source.HasChannels || b.Gpu==(amd?"amd":"nvidia")))
+            .OrderByDescending(b=>Version.Parse(b.Tag.TrimStart('v').Replace("amd-","")));
+    }
     internal static List<Release> Available(RuntimeSource source,bool amd,bool preview) {
-        if(source==null || preview || !HardwareProfile.SupportedOS)return new List<Release>();
-        return builds.Where(b=>Eligible(b) && b.Source==source && (!source.HasChannels || b.Gpu==(amd?"amd":"nvidia")))
-            .OrderByDescending(b=>Version.Parse(b.Tag.TrimStart('v').Replace("amd-",""))).Select(b=>b.Release()).ToList();
+        // Automatic updates require a gameplay record for these exact archive bytes.
+        return PackagesForSource(source,amd,preview).Where(Eligible).Select(b=>b.Release()).ToList();
+    }
+    internal static List<Release> LibraryPackages(RuntimeSource source,bool amd,bool preview,HardwareProfile pc) {
+        if(!pc.WindowsX64)return new List<Release>();
+        return PackagesForSource(source,amd,preview).Where(b=>pc.Adapters.Any(g=>b.Supports(g))).Select(b=>{
+            var r=b.Release();
+            r.name=b.DisplayTag+" · "+b.Gpu.ToUpperInvariant()+(Eligible(b)?" · gameplay tested":" · install tested only");
+            return r;
+        }).ToList();
     }
     static CuratedBuild Reviewed(Release r) {
         if(!HardwareProfile.SupportedOS)throw new IOException("This catalog currently supports Windows x64 only.");
         var a=r==null || r.assets==null || r.assets.Length!=1?null:r.assets[0];
         var b=builds.SingleOrDefault(x=>r!=null && x.Source==r.source && x.Tag==r.tag_name && a!=null && x.Name==a.name &&
-            x.Bytes==a.size && a.digest=="sha256:"+x.Sha);
+            (x.Source.Adapter!="leonida" || (x.Gpu=="amd")==r.amdChannel) && x.Bytes==a.size && a.digest=="sha256:"+x.Sha);
         if(b==null || r.draft || r.prerelease || !b.Source.OwnsAsset(r,a) ||
             !String.Equals(a.browser_download_url,b.Release().assets[0].browser_download_url,StringComparison.Ordinal) ||
             r.Folder!=b.Release().Folder || (r.communityAsset!=null && r.communityAsset!=a))throw new IOException("This package is outside the tested build catalog.");
@@ -169,35 +195,43 @@ static class CuratedCatalog {
     }
     internal static CuratedBuild Verify(Release r) {
         var b=Reviewed(r);
-        if(!Eligible(b) && !r.manualInstallConfirmed)throw new IOException("Choose this install-tested build explicitly in game setup.");
+        if(!Eligible(b) && !r.manualInstallConfirmed)throw new IOException("Choose this install-tested build in Library or Guided Setup.");
         return b;
+    }
+    internal static void ConfirmLibraryChoice(Release r,HardwareProfile pc) {
+        var build=Reviewed(r);
+        ConfirmInstallOnly(r,pc,pc.Adapters.FirstOrDefault(g=>build.Supports(g)));
     }
     internal static void ConfirmInstallOnly(Release r,HardwareProfile pc,AdapterInfo gpu) {
         var b=Reviewed(r);
-        if(!pc.WindowsX64 || gpu==null || !b.Supports(gpu.Vendor))throw new IOException("Choose a build packaged for the selected graphics card.");
+        if(!pc.WindowsX64 || gpu==null || !b.Supports(gpu))throw new IOException("Choose a build packaged for the selected graphics card.");
         r.manualInstallConfirmed=true;
     }
     internal static IEnumerable<Release> InstallOnly(HardwareProfile pc,AdapterInfo gpu) {
         if(!pc.WindowsX64 || gpu==null)return Enumerable.Empty<Release>();
-        return builds.Where(b=>!Eligible(b) && b.Supports(gpu.Vendor)).Select(b=>{
+        return builds.Where(b=>!Eligible(b) && b.Supports(gpu)).Select(b=>{
             var release=b.Release();release.name+=" · install tested only";return release;
         });
     }
     internal static CuratedBuild FromExecutable(string sha) {return builds.SingleOrDefault(b=>b.BinSha==sha);}
+    internal static string NativeModLayout(string id) {
+        var row=builds.FirstOrDefault(b=>b.Release().Folder==id);
+        return row==null?"unverified":row.NativeMods;
+    }
     internal static bool SameInstalledBinary(string root,Release release){
         var b=Verify(release);
-        string path=Path.Combine(IceAmd.Bin(Path.Combine(root,release.Folder)),"larp.exe");
+        string path=RuntimeLayout.Executable(root,release.Folder);
         return File.Exists(path) && String.Equals(Imports.Hash(path),b.BinSha,StringComparison.OrdinalIgnoreCase);
     }
     internal static List<Release> ForAdapter(HardwareProfile pc,AdapterInfo gpu) {
         if(!pc.WindowsX64 || gpu==null)return new List<Release>();
-        return builds.Where(b=>Eligible(b) && b.Supports(gpu.Vendor)).Select(b=>b.Release()).ToList();
+        return builds.Where(b=>Eligible(b) && b.Supports(gpu)).Select(b=>b.Release()).ToList();
     }
     internal static string Recommendation(HardwareProfile pc,AdapterInfo gpu,string resolution,out Release suggested) {
         suggested=null;
         if(!pc.WindowsX64)return "This catalog currently covers Windows x64.";
         if(gpu==null)return "Select the graphics card the game uses to check its test records.";
-        var matching=trials.Where(t=>t.Matches(pc,gpu,resolution) && builds.Any(b=>b.Sha==t.Sha && b.Supports(gpu.Vendor))).ToList();
+        var matching=trials.Where(t=>t.Matches(pc,gpu,resolution) && builds.Any(b=>b.ReceiptKey==t.Sha && b.Supports(gpu))).ToList();
         if(matching.Count==0)return "No gameplay comparison matches this GPU, driver, system and resolution. Your current build can stay selected.";
         // A scenario is a reviewed test protocol: checkpoint, title, settings, mods, cache state and sampling method.
         var comparable=matching.Where(t=>t.IsComparison).GroupBy(t=>t.Scenario).ToList();
@@ -206,13 +240,13 @@ static class CuratedCatalog {
             var rows=comparable[0].OrderByDescending(t=>(decimal)t.Completed/t.Runs).ThenBy(t=>t.LongFrames).ThenBy(t=>t.P99).ToList();
             var first=rows[0];var second=rows[1];
             if((decimal)first.Completed/first.Runs!=(decimal)second.Completed/second.Runs || first.LongFrames!=second.LongFrames || first.P99!=second.P99){
-                suggested=builds.Single(b=>b.Sha==first.Sha).Release();
+                suggested=builds.Single(b=>b.ReceiptKey==first.Sha).Release();
                 return "Best tested match: "+suggested.name+" · "+first.Completed+"/"+first.Runs+" runs completed, "+first.LongFrames+
                     " long frames/min, p99 "+first.P99+" ms. "+first.Date+" · "+first.Report;
             }
         }
         if(matching.Select(t=>t.Sha).Distinct().Count()==1){
-            var receipt=matching.OrderByDescending(t=>t.Date).First();suggested=builds.Single(b=>b.Sha==receipt.Sha).Release();
+            var receipt=matching.OrderByDescending(t=>t.Date).First();suggested=builds.Single(b=>b.ReceiptKey==receipt.Sha).Release();
             return "Tested on this setup: "+suggested.name+". No head-to-head comparison. "+receipt.Date+" · "+receipt.Report;
         }
         return "More than one build reached gameplay on this setup. Results are tied or the test conditions differ.";
@@ -258,7 +292,8 @@ static class CuratedCatalog {
                 if(status>=300 && status<400){
                     Uri next;
                     if(!Uri.TryCreate(url,response.Headers["Location"],out next) || !next.IsDefaultPort || next.Scheme!="https" ||
-                        next.UserInfo!="" || !(next.Host==origin.Host || (origin.Host=="github.com" && next.Host=="release-assets.githubusercontent.com")))
+                        next.UserInfo!="" || !(next.Host==origin.Host || (origin.Host=="github.com" && next.Host=="release-assets.githubusercontent.com") ||
+                        ForgeAssetRedirect(origin,next)))
                         throw new IOException("Unexpected redirect while downloading this tested build.");
                     url=next;continue;
                 }
@@ -278,5 +313,14 @@ static class CuratedCatalog {
             }
         }
         throw new IOException("Too many redirects while downloading this build.");
+    }
+    internal static bool ForgeAssetRedirect(Uri origin,Uri next) {
+        if(origin.Host!="git.gtahub.st" || next.Scheme!="https" || next.Host!="lucia.best" || !next.IsDefaultPort ||
+            next.UserInfo!="" || next.Query!="" || next.Fragment!="")return false;
+        var parts=origin.AbsolutePath.Split('/');
+        var cdn=next.AbsolutePath.Split('/');
+        return parts.Length==7 && parts[3]=="releases" && parts[4]=="download" &&
+            cdn.Length==7 && cdn[1]=="git" && cdn[2]==parts[1] && cdn[3]==parts[2] &&
+            cdn[4]==parts[5] && Regex.IsMatch(cdn[5],@"\A[1-9][0-9]*\z") && cdn[6]==parts[6];
     }
 }

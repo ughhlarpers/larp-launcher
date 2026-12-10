@@ -22,7 +22,9 @@ sealed partial class Launcher {
     string PresetPath { get { return Path.Combine(Path.GetDirectoryName(profile),"presets.json"); } }
     internal static string BuildCaption(string id) {
         if(String.IsNullOrEmpty(id))return "follow launcher";
+        if(LeonidaRuntime.IsBuild(id))return "Leonida "+id.Split('-')[1].ToUpperInvariant()+" "+id.Split('-')[2];
         if(IceAmd.IsBuild(id))return "iceboerg AMD "+id.Substring(IceAmd.Prefix.Length);
+        if(RuntimeLayout.IsStandalone(id))return (id.StartsWith("minixs-")?"MiniXS ":"VODKA ")+id.Substring(id.IndexOf('-')+1);
         if(id.EndsWith("-dilih",StringComparison.Ordinal))return "dilih "+id.Substring(0,id.Length-6);
         if(!id.StartsWith("import-",StringComparison.Ordinal))return "larpcity "+id;
         if(!Packages.IsVersion(id))return "unavailable build";
@@ -109,7 +111,7 @@ sealed partial class Launcher {
 
     ProcessStartInfo PresetInfo(LaunchPreset preset) {
         string build=String.IsNullOrEmpty(preset.Build)?version.Text:preset.Build;
-        if(!String.IsNullOrEmpty(preset.Build) && (!Packages.IsVersion(build) || !File.Exists(Path.Combine(IceAmd.Bin(Path.Combine(root,build)),"larp.exe"))))
+        if(!String.IsNullOrEmpty(preset.Build) && (!Packages.IsVersion(build) || !File.Exists(RuntimeLayout.Executable(root,build))))
             throw new IOException("preset build is unavailable. open Edit preset to choose an installed build or follow launcher.");
         var info=Packages.LaunchInfo(root,build,game.Text,preset.Resolution,"windowed","auto","series-x");
         // Keep the selected data and cache locations, including the preview's isolated profile.
@@ -177,7 +179,14 @@ sealed partial class Launcher {
             foreach(var m in StoryMod.AddOns)extras.Items.Add(m.Name+"   ·   "+StoryMod.Description(m.Name),m==legacy || (initial.AddOns??new string[0]).Contains(m.Name));
             row("optional add-ons",extras);
             var addonKey=new Label{AutoSize=true};row("default shortcut",addonKey);
-            extras.SelectedIndexChanged+=delegate{addonKey.Text=extras.SelectedIndex<0?"Select an add-on to see its shortcut.":StoryMod.Shortcut(StoryMod.AddOns[extras.SelectedIndex].Name);};
+            Action showAddon=delegate{
+                if(extras.SelectedIndex<0){addonKey.Text="Select an add-on to see its shortcut.";return;}
+                var addOn=StoryMod.AddOns[extras.SelectedIndex];
+                string id=build.SelectedIndex==0?version.Text:build.Text;
+                string loader=Packages.IsVersion(id)?addOn.LoaderFor(root,id):"";
+                addonKey.Text=StoryMod.Shortcut(addOn.Name)+(loader.Length>0?"  ·  Includes "+loader:"");
+            };
+            extras.SelectedIndexChanged+=delegate{showAddon();};build.SelectedIndexChanged+=delegate{showAddon();};
             extras.SelectedIndex=0;
             Func<string[]> checkedNames=()=>extras.CheckedIndices.Cast<int>().Select(i=>StoryMod.AddOns[i].Name).ToArray();
             Func<string,ComboBox,string,ComboBox> choice=(label,source,value)=>{
@@ -214,6 +223,7 @@ sealed partial class Launcher {
                 try{
                     if(!Packages.IsVersion(id))throw new IOException("choose an installed build first");
                     string menu=mod.SelectedIndex==0?BuildMod(root,id):mod.Text;
+                    StoryMod.CheckLoaders(root,id,menu,checkedNames());
                     var names=new[]{menu}.Concat(checkedNames()).Where(n=>n!="no mod").Distinct().ToArray();
                     if(names.Length==0){note.Text="choose a menu or add-on to download";return;}
                     dialog.Enabled=false;
@@ -229,6 +239,8 @@ sealed partial class Launcher {
             Func<ComboBox,string> selected=box=>box.SelectedIndex==0?null:box.Text;
             Action<bool> finish=launch=>{
                 try{
+                    string id=build.SelectedIndex==0?version.Text:build.Text;
+                    if(Packages.IsVersion(id))StoryMod.CheckLoaders(root,id,mod.SelectedIndex==0?BuildMod(root,id):mod.Text,checkedNames());
                     StoreSlot(slot,new LaunchPreset{Name=name.Text.Trim(),Build=selected(build),AddOns=checkedNames(),Mod=mod.SelectedIndex==0?null:(string)mod.SelectedItem,Resolution=selected(res),Display=selected(display),Console=selected(machine),Input=selected(controls)});
                     RefreshHomePresets(slot+1);dialog.DialogResult=launch?DialogResult.Yes:DialogResult.OK;dialog.Close();
                 }catch(Exception ex){note.Text=ex.Message;}

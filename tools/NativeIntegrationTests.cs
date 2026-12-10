@@ -11,7 +11,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 
-static class NativeIntegrationTests {
+static partial class NativeIntegrationTests {
     const BindingFlags Any=BindingFlags.Public|BindingFlags.NonPublic|BindingFlags.Static|BindingFlags.Instance;
     static Assembly app;
     static Type T(string name){return app.GetType(name,true);}
@@ -20,6 +20,16 @@ static class NativeIntegrationTests {
     static string Hash(string path){using(var s=File.OpenRead(path))using(var sha=SHA256.Create())return BitConverter.ToString(sha.ComputeHash(s)).Replace("-","").ToLowerInvariant();}
     static Array One(Type type,object item){var a=Array.CreateInstance(type,1);a.SetValue(item,0);return a;}
     static void Rejected(Action action,string step){try{action();}catch(TargetInvocationException ex){if(ex.InnerException is IOException)return;throw;}throw new Exception("Expected rejection: "+step);}
+    static void ModDependencies(string root){
+        var title=Call("StoryMod","Find",null,"Window Title");
+        var gps=Call("StoryMod","Find",null,"x3GPS");
+        Check((string)Call("StoryMod","LoaderFor",title,root,"1.3.0")=="VISE","VISE dependency for Window Title");
+        Check((string)Call("StoryMod","LoaderFor",gps,root,"1.3.0")=="","native x3GPS on LarpCity");
+        Check((string)Call("StoryMod","LoaderFor",gps,root,"1.0.10")=="VISE + DLL bridge","bridge guidance on older runtime");
+        Rejected(()=>Call("StoryMod","CheckLoaders",null,root,"1.3.0","kerosene",new string[]{"Window Title"}),"competing XInput loaders");
+        Call("StoryMod","CheckLoaders",null,root,"1.3.0","kerosene",new string[]{"x3GPS"});
+        Call("StoryMod","CheckLoaders",null,root,"1.3.0","no mod",new string[]{"Window Title"});
+    }
     static void Import(string root){
         string zip=Path.Combine(root,"fixture.zip");
         using(var archive=ZipFile.Open(zip,ZipArchiveMode.Create))using(var writer=new StreamWriter(archive.CreateEntry("sample.txt").Open()))writer.Write("fixture only");
@@ -91,7 +101,7 @@ static class NativeIntegrationTests {
         var root=AppDomain.CurrentDomain.BaseDirectory;
         if(File.Exists(Path.Combine(root,"fixture.zip")) || Directory.Exists(Path.Combine(root,"profile")))throw new IOException("Run this tester from a fresh temporary folder.");
         var path=Path.GetFullPath(args[0]);app=Assembly.Load(File.ReadAllBytes(path));
-        string expected=args[1]=="none"?null:args[1];Presence(root,expected);Import(root);
+        string expected=args[1]=="none"?null:args[1];Presence(root,expected);Import(root);ModDependencies(root);ModFolderRouting(root);
         Console.WriteLine("PASS: exact executable "+Hash(path)+". "+(expected==null?"No Discord ID or resource and no IPC connection on opt-in.":"Embedded Discord application ID, opt-out default, mock READY/SET_ACTIVITY/clear.")+" Mod ZIP exact digest accepted and copied, incorrect digest rejected, same-length post-review replacement rejected.");
     }
 }

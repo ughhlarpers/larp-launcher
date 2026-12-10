@@ -86,6 +86,38 @@ static class GuidedSetupTests {
         Check(!Directory.Exists(At("1.3.0")),"Opening and cancelling a review installed a build");
         Console.WriteLine("PASS no installed runtime, catalog selection, download review and Cancel without installing");
     }
+    static void LibraryManualInstall(Form form){
+        Click(ButtonText(form,"Library"));
+        Click(ButtonText(form,"tested builds"));
+        var publisher=Children(form).OfType<ComboBox>().Single(c=>c.Visible && c.AccessibleName=="Build publisher");
+        Until(()=>publisher.Enabled,"Library did not finish loading");
+        publisher.SelectedItem=publisher.Items.Cast<object>().Single(p=>p.ToString().StartsWith("DILIH",StringComparison.OrdinalIgnoreCase));
+        Click(ButtonText(form,"check releases"));
+        var releases=Children(form).OfType<ComboBox>().Single(c=>c.Visible && c.AccessibleName=="Build release");
+        Until(()=>releases.Enabled && releases.Items.Count>0,"No DILIH builds in Library");
+        var item=releases.Items.Cast<object>().First(r=>r.ToString().Contains("install tested only"));
+        releases.SelectedItem=item;
+        Check(Children(form).OfType<Label>().Any(c=>c.Visible && c.Text.Contains("Gameplay is unverified")),"Missing install-only explanation");
+        // A pre-existing conflicting file exercises the same install click and catalog authorization
+        // without a live download, replacing a runtime, or entering guided setup.
+        string id=(string)item.GetType().GetProperty("Folder",Instance).GetValue(item,null);
+        string fake=Path.Combine(At(id),"larp.exe");
+        Directory.CreateDirectory(At(id));File.WriteAllText(fake,"simulated installed build");
+        Click(ButtonText(form,"install build"));
+        var status=(Label)form.GetType().GetField("status",Instance).GetValue(form);
+        Until(()=>status.Text.Contains("different runtime"),"Manual Install did not reach the verified existing-file check: "+status.Text);
+        Check(File.ReadAllText(fake)=="simulated installed build","Manual Install changed conflicting files");
+        File.Delete(fake);Directory.Delete(At(id));
+        Console.WriteLine("PASS Library manual DILIH selection, evidence label and install action");
+        Click(ButtonText(form,"mods"));
+        var group=Children(form).OfType<ComboBox>().Single(c=>c.Visible && c.Items.Contains("trainer menus"));
+        var mods=Children(form).OfType<ComboBox>().Single(c=>c.Visible && c.Items.Contains("VISE Menu"));
+        mods.SelectedItem="VISE Menu";
+        Check(mods.Text=="VISE Menu" && group.Text=="trainer menus","VISE Menu is unavailable as a trainer");
+        group.SelectedItem="add-ons";
+        Check(mods.Items.Contains("Window Title") && !mods.Items.Contains("VISE Menu"),"Trainer and add-on categories are mixed");
+        Console.WriteLine("PASS selected VISE Menu in Library trainers and Window Title in add-ons");
+    }
     static void Wizard(Form form){
         var primary=NamedButton(form,"primaryLaunch");
         Check(String.Equals(primary.Text,"Set up game",StringComparison.OrdinalIgnoreCase),"Fresh profile should open on Set up game");
@@ -167,9 +199,9 @@ static class GuidedSetupTests {
         var locate=form.GetType().Assembly.GetType("NvidiaInspector",true).GetMethod("FindIn",BindingFlags.Static|BindingFlags.NonPublic);
         Check(locate!=null,"Missing portable package locator");
         Func<string> find=()=>(string)locate.Invoke(null,new object[]{new string[0],new[]{At("WinGet")},new string[0]});
-        var method=form.GetType().GetMethod("ShowDriverSetup",Instance,null,new[]{typeof(bool),typeof(Func<string>),typeof(string)},null);
+        var method=form.GetType().GetMethod("ShowDriverSetup",Instance,null,new[]{typeof(bool),typeof(Func<string>),typeof(string),typeof(string)},null);
         Check(method!=null,"Missing installer UI entry point");
-        Func<Task> open=()=>(Task)method.Invoke(form,new object[]{true,find,winget});
+        Func<Task> open=()=>(Task)method.Invoke(form,new object[]{true,find,winget,"leonida-nvidia-1.3"});
         var sheet=open();
         Until(()=>Named<Button>(form,"driverNext")!=null && NamedButton(form,"driverNext").Enabled,"Driver steps did not open");
         var next=NamedButton(form,"driverNext");
@@ -186,6 +218,9 @@ static class GuidedSetupTests {
         Check(!File.Exists(At("inspector-args.txt")),"Installation applied the driver profile automatically");
         Click(next);InWindow(form,next);
         Check(next.Text.IndexOf("apply",StringComparison.OrdinalIgnoreCase)>=0,"Expected explicit profile action");
+        var instructions=Named<Label>(form,"driverInstructions");
+        Check(instructions.Text.Contains("only larp.exe and game_scarlett_master.exe") && instructions.Text.Contains("larp-nv.exe"),
+            "Driver profile coverage does not distinguish the selected fork executable");
         Click(NamedButton(form,"driverBack"));
         Check(next.Text=="Next","Back lost the located Inspector");
         Click(next);
@@ -194,6 +229,8 @@ static class GuidedSetupTests {
         Check(!File.Exists(At("inspector-args.txt")),"Declined profile apply launched Inspector");
         var accept=Task.Run(()=>AnswerImport(owner,true));Click(next);accept.GetAwaiter().GetResult();
         Until(()=>File.Exists(At("inspector-args.txt")) && next.Enabled && next.Text.IndexOf("done",StringComparison.OrdinalIgnoreCase)>=0,"Accepted import did not reach the final step");
+        Check(instructions.Text.Contains("Add larp-nv.exe from your chosen build") && !instructions.Text.Contains("Add larp.exe"),
+            "Windows graphics guidance points to the wrong runtime");
         var importArgs=File.ReadAllLines(At("inspector-args.txt"));
         Check(importArgs.Length==2 && importArgs[0]=="-mergeImport","Unexpected profile import arguments");
         string profile=importArgs.Single(a=>a.EndsWith("cnf.nip",StringComparison.OrdinalIgnoreCase));
@@ -249,6 +286,7 @@ static class GuidedSetupTests {
             var asm=Assembly.LoadFrom(At("LarpLauncher.exe"));
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
             Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
+            RunLauncher(asm,LibraryManualInstall);
             RunLauncher(asm,DownloadReview);
             foreach(string file in new[]{@"1.3.0\larp.exe",@"1.3.0\D3D12\D3D12Core.dll",@"1.3.0\shader-replace\qa.dxil"}){
                 Directory.CreateDirectory(Path.GetDirectoryName(At(file)));

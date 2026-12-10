@@ -21,10 +21,7 @@ sealed partial class Launcher {
         } finally {if(File.Exists(temp))File.Delete(temp);}
     }
     static bool HasRuntimeFiles(string folder) {
-        folder=IceAmd.Bin(folder);
-        string shaders=Path.Combine(folder,"shader-replace");
-        return File.Exists(Path.Combine(folder,"larp.exe")) && File.Exists(Path.Combine(folder,"D3D12","D3D12Core.dll")) &&
-            Directory.Exists(shaders) && Directory.EnumerateFiles(shaders,"*.dxil").Any();
+        return RuntimeLayout.Complete(IceAmd.Bin(folder),Path.GetFileName(folder));
     }
     readonly Button setup=Btn("guided setup");
     Image readyCheck;
@@ -218,7 +215,7 @@ sealed partial class Launcher {
                 };
                 locate.Click+=async delegate{
                     if(working)return;
-                    using(var pick=new OpenFileDialog{Title="Choose larp.exe in a supported Windows runtime",Filter="Installed LARP runtime|larp.exe",CheckFileExists=true}){
+                    using(var pick=new OpenFileDialog{Title="Choose the executable in a supported Windows runtime",Filter="Installed LARP runtime|"+String.Join(";",RuntimeLayout.EngineNames),CheckFileExists=true}){
                         if(pick.ShowDialog(dialog)!=DialogResult.OK)return;
                         try{
                             working=true;content.Enabled=false;message.Text="Checking the runtime executable…";
@@ -227,7 +224,7 @@ sealed partial class Launcher {
                             string id=local.Build.Release().Folder;
                             if(options.Items.Contains(id)){
                                 var verified=local.Build;local=null;
-                                string installed=Path.Combine(IceAmd.Bin(Path.Combine(root,id)),"larp.exe");
+                                string installed=RuntimeLayout.Executable(root,id);
                                 if(!await Task.Run(()=>Imports.Hash(installed)==verified.BinSha))
                                     throw new IOException("An existing build already uses this folder with a different executable. Its files have been preserved.");
                                 updateMatch();options.SelectedItem=id;
@@ -241,7 +238,7 @@ sealed partial class Launcher {
                     using(var pick=new FolderBrowserDialog {Description="Choose the folder containing game_scarlett_master.exe",SelectedPath=folder.Text,ShowNewFolderButton=false})
                         if(pick.ShowDialog(dialog)==DialogResult.OK)folder.Text=pick.SelectedPath;
                 };
-                optional.Click+=delegate{var gpu=adapter.SelectedItem as AdapterInfo;OptionalSetup(dialog,gpu!=null && gpu.Vendor=="nvidia");};
+                optional.Click+=delegate{var gpu=adapter.SelectedItem as AdapterInfo;OptionalSetup(dialog,gpu!=null && gpu.Vendor=="nvidia",options.SelectedItem);};
                 fix.Click+=delegate{
                     if(MessageBox.Show(dialog,"Remove invalid game_dir entries from package options? A backup is kept beside options.ini.","repair package options",MessageBoxButtons.OKCancel)!=DialogResult.OK)return;
                     try{FixPackageOptions(ini,reviewedIni);updateDetails();}catch(Exception ex){message.Text=ex.Message;}

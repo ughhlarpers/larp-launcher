@@ -15,7 +15,7 @@ sealed class RuntimeSource {
             return (IsGitHub ? "https://api.github.com" : uri.GetLeftPart(UriPartial.Authority) + "/api/v1") + "/repos" + uri.AbsolutePath;
         }
     }
-    internal bool HasChannels { get { return Adapter == "larpcity" || Adapter == "legacy"; } }
+    internal bool HasChannels { get { return Adapter == "larpcity" || Adapter == "leonida" || Adapter == "legacy"; } }
     internal static readonly RuntimeSource[] Catalog = ReadCatalog();
     internal static RuntimeSource Official { get { return Catalog.First(s => s.Adapter == "larpcity"); } }
     internal static RuntimeSource ByAdapter(string kind) { return Catalog.First(s => s.Adapter == kind); }
@@ -35,7 +35,7 @@ sealed class RuntimeSource {
                 if(String.IsNullOrWhiteSpace(line))continue;
                 var row=line.Split('\t');
                 if(row.Length!=5 || !Regex.IsMatch(row[0],@"\A[a-z0-9-]+\z") ||
-                    !new[]{"larpcity","legacy","dilih","ice-amd","zip"}.Contains(row[1]) ||
+                    !new[]{"larpcity","legacy","dilih","ice-amd","standalone","zip","leonida"}.Contains(row[1]) ||
                     !Regex.IsMatch(row[2],@"\Ahttps://[a-z0-9.-]+/[A-Za-z0-9_-]+/[A-Za-z0-9_-][A-Za-z0-9._-]*\z") ||
                     sources.Any(s=>s.Id==row[0] || String.Equals(s.Repository,row[2],StringComparison.OrdinalIgnoreCase)))
                     throw new InvalidDataException("invalid runtime source catalog entry");

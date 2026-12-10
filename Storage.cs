@@ -43,7 +43,7 @@ static class Storage {
         return files;
     }
     internal static bool AnyRuntime() {
-        var processes=Process.GetProcessesByName("larp");
+        var processes=RuntimeLayout.EngineNames.SelectMany(name=>Process.GetProcessesByName(Path.GetFileNameWithoutExtension(name))).ToArray();
         try{return processes.Any(p=>!p.HasExited);}
         finally{foreach(var p in processes)p.Dispose();}
     }

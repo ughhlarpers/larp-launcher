@@ -13,7 +13,9 @@ function Run-Scenario([string]$dir,[string]$scenario){
     $stderr=Join-Path $dir 'stderr.txt'
     $proc=Start-Process -FilePath (Join-Path $dir 'QuickTourTests.exe') -ArgumentList $scenario -WorkingDirectory $dir -WindowStyle Hidden -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
     try{
+        $null=$proc.Handle # Keep the exit code available on Windows PowerShell 5.1.
         if(!$proc.WaitForExit(45000)){$proc.Kill();throw "Quick tour timed out: $scenario"}
+        $proc.WaitForExit()
         Get-Content -LiteralPath $stdout
         if($proc.ExitCode -ne 0){throw (Get-Content -Raw -LiteralPath $stderr)}
     }finally{$proc.Dispose()}
