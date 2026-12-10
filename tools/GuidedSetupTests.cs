@@ -88,12 +88,13 @@ static class GuidedSetupTests {
     }
     static void LibraryManualInstall(Form form){
         Click(ButtonText(form,"Library"));
-        Click(ButtonText(form,"tested builds"));
-        var publisher=Children(form).OfType<ComboBox>().Single(c=>c.Visible && c.AccessibleName=="Build publisher");
-        Until(()=>publisher.Enabled,"Library did not finish loading");
-        publisher.SelectedItem=publisher.Items.Cast<object>().Single(p=>p.ToString().StartsWith("DILIH",StringComparison.OrdinalIgnoreCase));
-        Click(ButtonText(form,"check releases"));
+        var family=Children(form).OfType<ComboBox>().SingleOrDefault(c=>c.Visible && c.AccessibleName=="Build family");
+        Check(family!=null,"Opening a fresh Library should show the Build family picker");
         var releases=Children(form).OfType<ComboBox>().Single(c=>c.Visible && c.AccessibleName=="Build release");
+        Until(()=>family.Enabled && releases.SelectedIndex>=0,"Opening a fresh Library did not populate the compatible releases");
+        Console.WriteLine("PASS empty Library opens Download builds with a release available");
+        family.SelectedItem=family.Items.Cast<object>().Single(p=>p.ToString().StartsWith("DILIH",StringComparison.OrdinalIgnoreCase));
+        Click(ButtonText(form,"check releases"));
         Until(()=>releases.Enabled && releases.Items.Count>0,"No DILIH builds in Library");
         var item=releases.Items.Cast<object>().First(r=>r.ToString().Contains("install tested only"));
         releases.SelectedItem=item;
@@ -243,6 +244,14 @@ static class GuidedSetupTests {
     }
     static void Restart(Form form){
         Check(NamedButton(form,"primaryLaunch").Text=="Play","Restart did not pick up the saved setup");
+        Click(ButtonText(form,"Library"));
+        var installed=Children(form).OfType<ComboBox>().Single(c=>c.Visible && c.Items.Contains("1.3.0"));
+        Click(ButtonText(form,"download builds"));
+        var releases=Children(form).OfType<ComboBox>().Single(c=>c.Visible && c.AccessibleName=="Build release");
+        Until(()=>releases.SelectedIndex>=0,"Download builds did not populate releases on an existing install");
+        Click(ButtonText(form,"installed builds"));
+        Check(installed.Visible && installed.Text=="1.3.0","Browsing releases lost the installed build selection");
+        Console.WriteLine("PASS existing Library opens Installed builds and can switch to downloads and back");
         Click(ButtonText(form,"Settings"));Click(ButtonText(form,"Review setup"));
         Until(()=>Named<TextBox>(form,"setupFolder")!=null,"Could not reopen setup on a fresh launcher instance");
         Check(String.Equals(Named<TextBox>(form,"setupFolder").Text,At("sample game"),StringComparison.OrdinalIgnoreCase),"Restart lost the confirmed game folder");

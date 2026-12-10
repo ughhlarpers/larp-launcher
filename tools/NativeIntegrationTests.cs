@@ -101,6 +101,12 @@ static partial class NativeIntegrationTests {
         var root=AppDomain.CurrentDomain.BaseDirectory;
         if(File.Exists(Path.Combine(root,"fixture.zip")) || Directory.Exists(Path.Combine(root,"profile")))throw new IOException("Run this tester from a fresh temporary folder.");
         var path=Path.GetFullPath(args[0]);app=Assembly.Load(File.ReadAllBytes(path));
+        const string route="/ughhlarpers/larp-launcher/releases/tag/v";
+        var next=new Version(app.GetName().Version.Major+1,0,0);
+        foreach(string prefix in new[]{route,"https://github.com"+route})
+            Check(next.Equals(Call("Launcher","NewerVersionAtReleaseLink",null,prefix+next)), "new stable update");
+        foreach(string link in new[]{route+"0.0.0",route+next+"-rc.1","https://example.com"+route+next,"/other/launcher/releases/tag/v"+next,""})
+            Check(Call("Launcher","NewerVersionAtReleaseLink",null,link)==null,"unrelated link, older version or prerelease");
         string expected=args[1]=="none"?null:args[1];Presence(root,expected);Import(root);ModDependencies(root);ModFolderRouting(root);
         Console.WriteLine("PASS: exact executable "+Hash(path)+". "+(expected==null?"No Discord ID or resource and no IPC connection on opt-in.":"Embedded Discord application ID, opt-out default, mock READY/SET_ACTIVITY/clear.")+" Mod ZIP exact digest accepted and copied, incorrect digest rejected, same-length post-review replacement rejected.");
     }

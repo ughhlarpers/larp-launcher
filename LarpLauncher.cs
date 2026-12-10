@@ -257,15 +257,24 @@ sealed partial class Launcher : LauncherWindow {
     DateTime checkLauncherAfter=DateTime.MinValue;
     bool gameWasRunning;
     static Version NewLauncherVersion(){
-        using(var client=Packages.Client()){
-            var release=new JavaScriptSerializer().Deserialize<Release>(client.DownloadString(
-                "https://api.github.com/repos/ughhlarpers/larp-launcher/releases/latest"));
-            Version version;
-            if(release==null || release.draft || release.prerelease ||
-               !Regex.IsMatch(release.tag_name??"", @"^v\d+\.\d+\.\d+$") ||
-               !Version.TryParse(release.tag_name.Substring(1),out version))return null;
-            return LauncherIdentity.IsNewerStable(version)?version:null;
+        ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+        var request=(HttpWebRequest)WebRequest.Create(LauncherReleasePage);
+        request.Method="HEAD";
+        request.AllowAutoRedirect=false;
+        request.UserAgent="Larp-Windows-Launcher/1";
+        request.Timeout=10000;
+        using(var response=(HttpWebResponse)request.GetResponse()){
+            int status=(int)response.StatusCode;
+            if(status<300 || status>=400)throw new IOException("GitHub did not return a latest release link.");
+            return NewerVersionAtReleaseLink(response.Headers["Location"]);
         }
+    }
+    static Version NewerVersionAtReleaseLink(string location){
+        var tag=Regex.Match(location??"",
+            @"\A(?:https://github\.com)?/ughhlarpers/larp-launcher/releases/tag/v([0-9]+\.[0-9]+\.[0-9]+)\z");
+        Version version;
+        if(!tag.Success || !Version.TryParse(tag.Groups[1].Value,out version))return null;
+        return LauncherIdentity.IsNewerStable(version)?version:null;
     }
     void NoticeDuringGame(){
         gameWasRunning=true;updateNotice.Visible=false;
@@ -485,10 +494,7 @@ sealed partial class Launcher : LauncherWindow {
         });
         for(int i=0;i<buttons.Length;i++){
             int index=i;
-            buttons[i].Click+=async delegate{
-                show(index);
-                if(host==buildsHost && index==DownloadPage && !busy && releases.Items.Count==0)await CheckReleases("");
-            };
+            buttons[i].Click+=delegate{show(index);};
         }
         show(0);return show;
     }
@@ -624,14 +630,18 @@ sealed partial class Launcher : LauncherWindow {
             panel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         }
         SetupSettingsLanding();
-        buildSection=Sections(buildsHost,new Control[]{installedPage,updates,modPage},new[]{"installed builds","tested builds","mods"});
+        buildSection=Sections(buildsHost,new Control[]{installedPage,updates,modPage},new[]{"installed builds","download builds","mods"});
         LoadRecentPlay();
         LoadPresetSlots();
         home.Dock=DockStyle.Fill; pages.Controls.Add(home);
         var prepare=Btn("prepare pipelines");
         SetupNativeHome(prepare);
         settingsTab.Click+=delegate{Page(settingsHost);};
-        updatesTab.Click+=delegate{if(activePage!=buildsHost){buildSection(InstalledPage);Page(buildsHost);}};
+        updatesTab.Click+=delegate{
+            if(activePage==buildsHost)return;
+            buildSection(version.Items.Count==0?DownloadPage:InstalledPage);
+            Page(buildsHost);
+        };
         details.Visible=false;details.Click+=delegate{ShowCrash(lastCrash);};
         updateNotice.Visible=false;updateNotice.Click+=delegate{
             try{Process.Start(LauncherReleasePage);}catch(Exception ex){status.Text="could not open the release page: "+ex.Message;}
@@ -900,16 +910,16 @@ sealed partial class Launcher : LauncherWindow {
         if(real.Any(g=>Regex.IsMatch(g,"Radeon|AMD",RegexOptions.IgnoreCase)) && !real.Any(g=>g.Contains("NVIDIA"))) channel.SelectedIndex=1;
         provider.Items.AddRange(CuratedCatalog.Sources);
         provider.SelectedItem=RuntimeSource.Official;
-        provider.AccessibleName="Build publisher";releases.AccessibleName="Build release";Row("publisher",provider);
+        provider.AccessibleName="Build family";releases.AccessibleName="Build release";Row("build family",provider);
         var reason=new Label{AutoSize=true,MaximumSize=new Size(460,0),ForeColor=Color.WhiteSmoke};
         Row("gpu channel",channel);Row("release",releases);Row("details",reason);
         Action describePublisher=()=>{
             var selected=releases.SelectedItem as Release;
-            reason.Text=provider.SelectedIndex>=0?SelectedSource.Description:"Choose a publisher to see its builds.";
+            reason.Text=provider.SelectedIndex>=0?SelectedSource.Description:"Choose a build family to see its releases.";
             if(selected!=null)reason.Text+=Environment.NewLine+CuratedCatalog.Receipt(selected);
         };
         describePublisher();
-        Describe(provider,"Choose a publisher with a reviewed release in the catalog.");
+        Describe(provider,"Choose the build you want, such as LarpCity, DILIH or MiniXS.");
         Actions("",install,notes,check);
         foreach(var table in new[]{settings,settingsMore,savesPage,playersPage,pointerPage,installedPage,updates,modPage}){
             table.RowCount++;table.RowStyles.Add(new RowStyle(SizeType.Percent,100));
@@ -928,6 +938,9 @@ sealed partial class Launcher : LauncherWindow {
         provider.SelectionChangeCommitted+=async delegate{await Task.Yield();if(!busy)await CheckReleases("");};
         channel.SelectionChangeCommitted+=async delegate{SaveProfile();await Task.Yield();if(!busy)await CheckReleases("");};
         releases.SelectedIndexChanged += delegate { describePublisher();EnabledState(); };
+        updates.VisibleChanged+=async delegate{
+            if(updates.Visible && !busy && releases.Items.Count==0)await CheckReleases("");
+        };
         check.Click += async delegate {await CheckReleases("");};
         notes.Click += delegate { var r=(Release)releases.SelectedItem;
             Process.Start(r.PageUrl); };
@@ -1026,9 +1039,9 @@ sealed partial class Launcher : LauncherWindow {
             foreach(var row in rows)if(String.IsNullOrEmpty(tag) || String.Equals(row.tag_name,tag,StringComparison.OrdinalIgnoreCase))releases.Items.Add(row);
             if(releases.Items.Count>0)releases.SelectedIndex=0;
             if(releases.Items.Count>0)status.Text="";
-            else if(provider.SelectedIndex<0)status.Text="Choose a publisher to browse its releases.";
+            else if(provider.SelectedIndex<0)status.Text="Choose a build family to browse its releases.";
             else if(pc.Adapters.Count==0)status.Text="Windows could not identify a graphics card for this catalog.";
-            else status.Text="No reviewed package for this publisher, graphics card and channel.";
+            else status.Text="No reviewed release matches your graphics card on this channel. Try another build family or GPU channel.";
         } catch(Exception ex){status.Text=ex.Message;} finally{busy=false;EnabledState();}
     }
     string[] originalProfile,effectiveProfile;

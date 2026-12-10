@@ -168,7 +168,8 @@ sealed partial class Launcher {
             var build=List();build.Items.Add("follow launcher");
             foreach(var item in version.Items)build.Items.Add(item);
             if(!String.IsNullOrEmpty(initial.Build) && !build.Items.Contains(initial.Build))build.Items.Add(initial.Build);
-            build.SelectedIndex=0;SelectValue(build,initial.Build??"follow launcher");row("build for this preset",build);
+            build.SelectedIndex=0;SelectValue(build,initial.Build??"follow launcher");row("installed build",build);
+            Describe(build,"Choose a build for this preset. Find more in Library → Download builds.");
             var mod=List();mod.Items.AddRange(new[]{"use build setting","no mod"});mod.Items.AddRange(StoryMod.Menus);
             var legacy=StoryMod.AddOns.FirstOrDefault(m=>m.Name==initial.Mod);
             mod.SelectedIndex=0;if(legacy!=null)mod.SelectedIndex=1;else if(mod.Items.Contains(initial.Mod??""))mod.SelectedItem=initial.Mod;
@@ -196,11 +197,12 @@ sealed partial class Launcher {
             };
             var res=choice("resolution",resolution,initial.Resolution);var display=choice("display",mode,initial.Display);
             var machine=choice("console",console,initial.Console);var controls=choice("controls",input,initial.Input);
-            var note=new Label{AutoSize=true,MaximumSize=new Size(435,0),Text="Choose one menu and tick any add-ons. Download your choices for this build before playing."};
+            var note=new Label{AutoSize=true,MaximumSize=new Size(435,0),Text="For more builds, open Library → Download builds."};
             int line=grid.RowCount++;grid.Controls.Add(note,0,line);grid.SetColumnSpan(note,2);
             var bar=new FlowLayoutPanel{AutoSize=true,WrapContents=true,Dock=DockStyle.Fill};
             line=grid.RowCount++;grid.Controls.Add(bar,0,line);grid.SetColumnSpan(bar,2);
-            var download=Btn("download selected");bar.Controls.Add(download);
+            var download=Btn("download mods");bar.Controls.Add(download);
+            Describe(download,"Download the selected trainer menu and add-ons for this build.");
             var reset=Btn("reset");var save=Btn("save");var start=Btn("save & launch");var cancel=Btn("cancel");
             start.UseMnemonic=false;bar.Controls.AddRange(new Control[]{reset,save,start,cancel});cancel.DialogResult=DialogResult.Cancel;dialog.CancelButton=cancel;cancel.Click+=delegate{dialog.Close();};
             var undo=Btn("previous preset");undo.Visible=File.Exists(PreviousSlotPath(slot));bar.Controls.Add(undo);
