@@ -42,6 +42,7 @@ sealed class CuratedBuild {
     // Separate gameplay and file receipts when multiple engines share one archive.
     internal string ReceiptKey {get{return Source.Adapter=="leonida"?BinSha:Sha;}}
     internal string DisplayTag {get{return Source.Adapter=="leonida"?"v"+LeonidaRuntime.Version(Name):Tag;}}
+    internal Version ReleaseVersion {get{return Version.Parse(DisplayTag.TrimStart('v').Replace("amd-",""));}}
     internal bool Supports(AdapterInfo gpu) {
         return gpu!=null && Gpu.Split('+').Contains(gpu.Vendor) &&
             (Source.Id!="vodka" || Regex.IsMatch(gpu.Name??"", @"\bGeForce\s+RTX\b",RegexOptions.IgnoreCase));
@@ -156,6 +157,7 @@ static class CuratedCatalog {
     }
     static bool Eligible(CuratedBuild b){return trials.Any(t=>t.Sha==b.ReceiptKey);}
     internal static RuntimeSource[] Sources {get{return builds.Select(b=>b.Source).Distinct().ToArray();}}
+    internal static CuratedBuild[] ReviewedBuilds {get{return builds.ToArray();}}
     internal static string Receipt(Release release) {
         var b=Reviewed(release);var item=trials.Where(t=>t.Sha==b.ReceiptKey).OrderByDescending(t=>t.Date).FirstOrDefault();
         if(item==null) {
@@ -169,11 +171,18 @@ static class CuratedCatalog {
     static IEnumerable<CuratedBuild> PackagesForSource(RuntimeSource source,bool amd,bool preview) {
         if(source==null || !HardwareProfile.SupportedOS || preview)return Enumerable.Empty<CuratedBuild>();
         return builds.Where(b=>b.Source==source && (!source.HasChannels || b.Gpu==(amd?"amd":"nvidia")))
-            .OrderByDescending(b=>Version.Parse(b.Tag.TrimStart('v').Replace("amd-","")));
+            .OrderByDescending(b=>b.ReleaseVersion);
     }
     internal static List<Release> Available(RuntimeSource source,bool amd,bool preview) {
         // Automatic updates require a gameplay record for these exact archive bytes.
         return PackagesForSource(source,amd,preview).Where(Eligible).Select(b=>b.Release()).ToList();
+    }
+    internal static CuratedBuild InstalledBuild(string folder) {return builds.FirstOrDefault(b=>b.Release().Folder==folder);}
+    internal static List<Release> AutomaticUpgrades(CuratedBuild installed) {
+        if(installed==null)return new List<Release>();
+        return PackagesForSource(installed.Source,installed.Gpu=="amd",false)
+            .Where(b=>b.Gpu==installed.Gpu && b.ReleaseVersion>installed.ReleaseVersion && Eligible(b))
+            .Select(b=>b.Release()).ToList();
     }
     internal static List<Release> LibraryPackages(RuntimeSource source,bool amd,bool preview,HardwareProfile pc) {
         if(!pc.WindowsX64)return new List<Release>();
@@ -215,11 +224,11 @@ static class CuratedCatalog {
     }
     internal static CuratedBuild FromExecutable(string sha) {return builds.SingleOrDefault(b=>b.BinSha==sha);}
     internal static string NativeModLayout(string id) {
-        var row=builds.FirstOrDefault(b=>b.Release().Folder==id);
+        var row=InstalledBuild(id);
         return row==null?"unverified":row.NativeMods;
     }
     internal static bool SameInstalledBinary(string root,Release release){
-        var b=Verify(release);
+        var b=Reviewed(release);
         string path=RuntimeLayout.Executable(root,release.Folder);
         return File.Exists(path) && String.Equals(Imports.Hash(path),b.BinSha,StringComparison.OrdinalIgnoreCase);
     }

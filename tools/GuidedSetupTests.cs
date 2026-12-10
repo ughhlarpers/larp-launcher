@@ -242,6 +242,34 @@ static class GuidedSetupTests {
         Click(NamedButton(form,"driverSkip"));Until(()=>installed.IsCompleted,"Skip did not return");installed.GetAwaiter().GetResult();
         Console.WriteLine("PASS WinGet failure/retry, automatic package discovery, Back, explicit import No/Yes, full profile path, Done and re-entry");
     }
+    static void PublisherUpdates(Form form){
+        var type=form.GetType();
+        Action<bool> game=playing=>type.GetMethod("ObservePublisherUpdates",Instance).Invoke(form,new object[]{playing});
+        Action refresh=()=>type.GetMethod("RefreshPublisherUpdatesView",Instance).Invoke(form,null);
+        game(false);
+        var builds=(ComboBox)type.GetField("version",Instance).GetValue(form);
+        var provider=(ComboBox)type.GetField("provider",Instance).GetValue(form);
+        object startingFamily=provider.SelectedItem;
+        var pages=(DataGridView)type.GetField("publisherTable",Instance).GetValue(form);
+        Check(pages.Rows.Count==9,"Expected one row per reviewed source and GPU channel");
+        var dilih=pages.Rows.Cast<DataGridViewRow>().Single(row=>row.Cells[0].Value.ToString().StartsWith("DILIH"));
+        builds.Items.Add("1.2.4.2-dilih");refresh();
+        var notice=NamedButton(form,"publisherUpdateNotice");Click(notice);
+        Check(pages.Visible && pages.CurrentRow==dilih && dilih.Cells[1].Value.ToString().Contains("v1.3.1"),
+            "The Home notice should select DILIH and show its reviewed upgrade version");
+        var detail=Named<Label>(form,"publisherDetail");
+        Check(detail.Text.Contains("Installed v1.2.4.2"),"Missing installed version: "+detail.Text);
+        Check(provider.SelectedItem==startingFamily,"Reading publisher announcements changed the selected build family");
+        form.Size=form.MinimumSize;Application.DoEvents();
+        foreach(var name in new[]{"refreshPublishers","openPublisherReleases","browseReviewedBuilds"})InWindow(form,NamedButton(form,name));
+        var selected=pages.CurrentRow;refresh();Check(pages.CurrentRow==selected,"Refreshing moved the selected publisher");
+        game(true);Check(!NamedButton(form,"refreshPublishers").Enabled,"Publisher checks were available during gameplay");
+        game(false);Click(NamedButton(form,"browseReviewedBuilds"));
+        var releases=Children(form).OfType<ComboBox>().Single(c=>c.Visible && c.AccessibleName=="Build release");
+        Until(()=>releases.SelectedIndex>=0,"DILIH reviewed builds did not populate");
+        Check(provider.Text.StartsWith("DILIH") && builds.SelectedItem==null,"Browsing reviewed releases changed the installed build");
+        Console.WriteLine("PASS publisher update list, DILIH reviewed upgrade, Home notice, selection, minimum size, gameplay pause and reviewed downloads");
+    }
     static void Restart(Form form){
         Check(NamedButton(form,"primaryLaunch").Text=="Play","Restart did not pick up the saved setup");
         Click(ButtonText(form,"Library"));
@@ -276,6 +304,8 @@ static class GuidedSetupTests {
     }
     static void RunLauncher(Assembly asm,Action<Form> exercise){
         using(var form=(Form)Activator.CreateInstance(asm.GetType("Launcher",true),true)){
+            // Exercise the UI with fixtures even when the publisher is offline.
+            form.GetType().GetField("nextPublisherCheck",Instance).SetValue(form,DateTime.MaxValue);
             UseSyntheticHardware(form);
             form.ShowInTaskbar=false;form.StartPosition=FormStartPosition.Manual;form.Location=new Point(-24000,-24000);
             Exception error=null;
@@ -296,6 +326,7 @@ static class GuidedSetupTests {
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
             Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
             RunLauncher(asm,LibraryManualInstall);
+            RunLauncher(asm,PublisherUpdates);
             RunLauncher(asm,DownloadReview);
             foreach(string file in new[]{@"1.3.0\larp.exe",@"1.3.0\D3D12\D3D12Core.dll",@"1.3.0\shader-replace\qa.dxil"}){
                 Directory.CreateDirectory(Path.GetDirectoryName(At(file)));

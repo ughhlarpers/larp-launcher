@@ -59,6 +59,8 @@ To try a different runtime, open **Library → Tested builds**, choose the publi
 
 **Install tested only** means we checked the package and installed it in a separate launcher folder. The new Windows builds in 0.8.2 reached that stage. A hardware recommendation requires a recorded gameplay test on a matching system and resolution. [Package versions and SHA-256 hashes](TestedBuilds.tsv) · [Gameplay records](RuntimeTrials.tsv)
 
+**In the development launcher**, open **Library → Publisher updates** to see what each supported Windows publisher has released. The launcher checks the publishers in the background while the game is closed. It can report a newer stable version or a replacement ZIP under the same tag. **Download builds** lists the packages reviewed for installation. An update notice lets you read the publisher’s release notes while a new package is awaiting review.
+
 | Windows publisher | What the catalog offers |
 | --- | --- |
 | [LarpCity](https://git.larpcity.xyz/larpcity/larp) | Official NVIDIA and AMD packages from LarpCity's own server. |

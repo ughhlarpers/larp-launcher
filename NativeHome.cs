@@ -82,12 +82,12 @@ sealed partial class Launcher {
     internal string LibraryModBuild { get { return modBuild.Text; } }
 
     void ShellLayout(){
-        var shell=new TableLayoutPanel{Dock=DockStyle.Fill,RowCount=7,ColumnCount=1,Margin=Padding.Empty,Padding=Padding.Empty};
+        var shell=new TableLayoutPanel{Dock=DockStyle.Fill,RowCount=8,ColumnCount=1,Margin=Padding.Empty,Padding=Padding.Empty};
         shell.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
         shell.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         shell.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         shell.RowStyles.Add(new RowStyle(SizeType.Percent,100));
-        for(int i=3;i<7;i++)shell.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        for(int i=3;i<8;i++)shell.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         Controls.Add(shell);
         var top=new GlassPanel{Dock=DockStyle.Fill,AutoSize=true,MinimumSize=new Size(0,63),ColumnCount=3,RowCount=1,Padding=new Padding(40,0,2,0)};
         AttachCaptionSurface(top);top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
@@ -116,6 +116,10 @@ sealed partial class Launcher {
         pages.Resize+=delegate{status.MaximumSize=new Size(Math.Max(80,pages.Width-status.Margin.Horizontal),0);};
         status.TextChanged+=delegate{status.Visible=!String.IsNullOrWhiteSpace(status.Text);};
         shell.Controls.Add(status,0,4);shell.Controls.Add(details,0,5);shell.Controls.Add(updateNotice,0,6);
+        publisherNotice.Name="publisherUpdateNotice";publisherNotice.Visible=false;
+        Describe(publisherNotice,"See which runtime publishers have updates and browse reviewed builds.");
+        publisherNotice.Click+=delegate{OpenPublisherNews();};
+        shell.Controls.Add(publisherNotice,0,7);
     }
     GameSession activeHomeSession;
     void ReturnToSession(GameSession session){
@@ -133,6 +137,7 @@ sealed partial class Launcher {
         settingsTab.FlatAppearance.BorderColor=current==settingsHost||current==statsPage?LauncherStyle.Accent:LauncherStyle.Edge;
         updatesTab.FlatAppearance.BorderColor=current==buildsHost?LauncherStyle.Accent:LauncherStyle.Edge;
         statsPage.Visible=current==statsPage;
+        UpdatePublisherNotice();
         foreach(var b in new[]{homeTab,updatesTab,settingsTab})b.Invalidate();
     }
     void SetupNativeHome(Button prepare){

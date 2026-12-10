@@ -237,6 +237,7 @@ sealed partial class Launcher : LauncherWindow {
     readonly TableLayoutPanel modPage=new TableLayoutPanel();
     readonly TableLayoutPanel installedPage=new TableLayoutPanel(), savesPage=new TableLayoutPanel(),playersPage=new TableLayoutPanel(),pointerPage=new TableLayoutPanel();
     Action<int> buildSection;
+    Action describePublisher;
     const int InstalledPage=0, DownloadPage=1, ModsPage=2;
     TableLayoutPanel grid;
     readonly Panel home = new Panel{BackColor=Color.Transparent}, pages = new Panel{BackColor=Color.Transparent};
@@ -365,6 +366,7 @@ sealed partial class Launcher : LauncherWindow {
             ObservePackageActivity(found);
             bool playing=found.Count!=0 || Warmup.Active || (packageWindow!=null && !packageWindow.HasExited &&
                 DateTime.Now-packageWindow.StartTime<TimeSpan.FromSeconds(5));
+            ObservePublisherUpdates(playing);
             await RefreshUpdateNotice(playing);
             if(IsDisposed || path!=game.Text)return;
             if(!Visible && !gameWasRunning && !Warmup.Active){
@@ -561,36 +563,25 @@ sealed partial class Launcher : LauncherWindow {
     }
     RuntimeSource SelectedSource {get{return provider.SelectedItem as RuntimeSource??RuntimeSource.Official;}}
     void SelectLatestInstalled() {
-        if(!latestInstalled.Checked || provider.SelectedIndex<0 || version.SelectedIndex<0)return;
-        var source=SelectedSource;string current=version.Text;
-        var eligible=CuratedCatalog.Available(source,channel.SelectedIndex>0,channel.SelectedIndex==2);
-        // Only transition from a known release in this same curated family. Legacy selections stay usable.
-        var from=eligible.FirstOrDefault(r=>r.Folder==current);
-        if(from==null)return;
-        var target=eligible.FirstOrDefault(r=>version.Items.Contains(r.Folder));
-        if(target==null || target.Folder==current)return;
-        try{if(CuratedCatalog.SameInstalledBinary(root,from) && CuratedCatalog.SameInstalledBinary(root,target))SelectValue(version,target.Folder);}
+        if(!latestInstalled.Checked || version.SelectedIndex<0)return;
+        var from=CuratedCatalog.InstalledBuild(version.Text);
+        var target=CuratedCatalog.AutomaticUpgrades(from).FirstOrDefault(r=>version.Items.Contains(r.Folder));
+        if(target==null)return;
+        try{if(CuratedCatalog.SameInstalledBinary(root,from.Release()) && CuratedCatalog.SameInstalledBinary(root,target))SelectValue(version,target.Folder);}
         catch(IOException){}catch(UnauthorizedAccessException){}
     }
     async Task CheckRuntimeUpdate() {
-        if(!latestInstalled.Checked || busy || version.SelectedIndex<0 || provider.SelectedIndex<0 || Warmup.Active)return;
-        bool test=channel.SelectedIndex==2;
-        var source=SelectedSource;
-        bool amd=channel.SelectedIndex>0 && source.HasChannels;
+        if(!latestInstalled.Checked || busy || version.SelectedIndex<0 || Warmup.Active)return;
         string selected=version.Text;
         bool installing=false;
         try {
             if(GameSession.Find(game.Text,HasPackage()?PackageExe:null).Count!=0)return;
-            var rows=CuratedCatalog.Available(source,amd,test);
-            var from=rows.FirstOrDefault(r=>r.Folder==selected);
-            if(from==null || rows.Count==0 || rows[0].Folder==selected)return;
-            if(!await Task.Run(()=>CuratedCatalog.SameInstalledBinary(root,from)))return;
-            if(IsDisposed || Disposing || !latestInstalled.Checked || busy || selected!=version.Text ||
-               source!=SelectedSource || test!=(channel.SelectedIndex==2) || amd!=(channel.SelectedIndex>0 && source.HasChannels) || rows.Count==0)return;
-            var release=rows[0];
+            var from=CuratedCatalog.InstalledBuild(selected);
+            var release=CuratedCatalog.AutomaticUpgrades(from).FirstOrDefault();
+            if(release==null || !await Task.Run(()=>CuratedCatalog.SameInstalledBinary(root,from.Release())))return;
+            if(IsDisposed || Disposing || !latestInstalled.Checked || busy || selected!=version.Text || PublisherPackageUnavailable(release))return;
             string target=release.Folder;
             if(Directory.Exists(Path.Combine(root,target)) || Warmup.Active || GameSession.Find(game.Text,HasPackage()?PackageExe:null).Count!=0)return;
-            // Available orders stable, hash-pinned versions from this exact source newest first.
             installing=busy=true;EnabledState();status.Text="updating runtime to "+release.DisplayTag+"…";
             await Task.Run(()=>InstallBuild(release));
             Versions(target);SelectLatestInstalled();SaveProfile();status.Text="updated runtime · available in builds";
@@ -606,12 +597,14 @@ sealed partial class Launcher : LauncherWindow {
         }
         if (version.Items.Count > 0) version.SelectedIndex = 0;
         SelectValue(version, selected);
+        RefreshPublisherUpdatesView();
     }
     void EnabledState() {
         var r = releases.SelectedItem as Release;
         bool installed=r!=null && File.Exists(RuntimeLayout.Executable(root,r.Folder));
-        install.Text=installed?(version.Text==r.Folder?"in use":"use this build"):"install build";
-        install.Enabled = !busy && r != null && !(installed && version.Text==r.Folder);
+        bool unavailable=!installed && r!=null && PublisherPackageUnavailable(r);
+        install.Text=installed?(version.Text==r.Folder?"in use":"use this build"):unavailable?"unavailable":"install build";
+        install.Enabled = !busy && r != null && !unavailable && !(installed && version.Text==r.Folder);
         notes.Enabled = !busy && r != null;
         version.Enabled=latestInstalled.Enabled=!busy;
         packagePlay.Enabled=!busy;
@@ -630,7 +623,7 @@ sealed partial class Launcher : LauncherWindow {
             panel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         }
         SetupSettingsLanding();
-        buildSection=Sections(buildsHost,new Control[]{installedPage,updates,modPage},new[]{"installed builds","download builds","mods"});
+        buildSection=Sections(buildsHost,new Control[]{installedPage,updates,modPage,CreatePublisherUpdatesPage()},new[]{"installed builds","download builds","mods","publisher updates"});
         LoadRecentPlay();
         LoadPresetSlots();
         home.Dock=DockStyle.Fill; pages.Controls.Add(home);
@@ -913,10 +906,12 @@ sealed partial class Launcher : LauncherWindow {
         provider.AccessibleName="Build family";releases.AccessibleName="Build release";Row("build family",provider);
         var reason=new Label{AutoSize=true,MaximumSize=new Size(460,0),ForeColor=Color.WhiteSmoke};
         Row("gpu channel",channel);Row("release",releases);Row("details",reason);
-        Action describePublisher=()=>{
+        describePublisher=()=>{
             var selected=releases.SelectedItem as Release;
             reason.Text=provider.SelectedIndex>=0?SelectedSource.Description:"Choose a build family to see its releases.";
             if(selected!=null)reason.Text+=Environment.NewLine+CuratedCatalog.Receipt(selected);
+            if(selected!=null && PublisherPackageUnavailable(selected))
+                reason.Text+=Environment.NewLine+"The publisher no longer lists this reviewed file. See Publisher updates for details.";
         };
         describePublisher();
         Describe(provider,"Choose the build you want, such as LarpCity, DILIH or MiniXS.");
@@ -941,7 +936,7 @@ sealed partial class Launcher : LauncherWindow {
         updates.VisibleChanged+=async delegate{
             if(updates.Visible && !busy && releases.Items.Count==0)await CheckReleases("");
         };
-        check.Click += async delegate {await CheckReleases("");};
+        check.Click += async delegate {RequestPublisherRefresh();await CheckReleases("");};
         notes.Click += delegate { var r=(Release)releases.SelectedItem;
             Process.Start(r.PageUrl); };
         install.Click += async delegate {

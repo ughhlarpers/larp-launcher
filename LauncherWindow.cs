@@ -212,7 +212,7 @@ class LauncherWindow : Form {
         {"last crash","Open the latest available crash report."},{"crash details","Read the recorded failure and any available recovery options."},
         {"debug saves","Download and use one debug checkpoint."},{"import saves","Choose a save to import into this title."},
         {"nvidia setup guide","Open instructions for the optional driver profile."},
-        {"automatically update runtime","Check for a newer compatible runtime and select the latest installed version."},
+        {"automatically update runtime","Allow automatic upgrades of the selected runtime within its build family and GPU channel after gameplay testing. Publisher update notices also work with this off."},
         {"check releases","Fetch the available releases for this source and GPU channel."},
         {"install","Download the selected runtime, verify its checksum and install it beside the launcher."},
         {"release notes","Open the selected runtime’s release notes in your browser."},
