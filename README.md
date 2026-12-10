@@ -78,6 +78,8 @@ To try co-op, both players launch a preset with a compatible **Menyoo** version.
 
 ## Ultrawide and runtime compatibility
 
+To play at **1280×720**, select a named preset on **Home**, open **Edit preset**, choose **1280x720**, then **Save & launch**. Resolution takes effect when the game starts. **Last played** recalls the settings used for the previous launch. In borderless mode Windows can continue to show your desktop resolution. On LarpCity the runtime output lists the game’s swap-chain size and the monitor size separately.
+
 Choose **Home → Edit preset**, set the resolution to **3440×1440** or a supported custom size, and select fullscreen or borderless. Check the result in-game because runtime support varies.
 
 ![Ultrawide gameplay at the docks, shared by rojoross](https://github.com/user-attachments/assets/fc9f9f0d-67e2-4749-8acd-5cc76cc49c98)

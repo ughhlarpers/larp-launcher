@@ -196,11 +196,17 @@ static class Packages {
             WorkingDirectory = Path.GetDirectoryName(file), UseShellExecute = false
         };
         info.EnvironmentVariables["LARP_GAME_DIR"] = info.WorkingDirectory;
-        if (resolution == "Game setting") info.EnvironmentVariables.Remove("LARP_RESOLUTION");
-        else info.EnvironmentVariables["LARP_RESOLUTION"] = resolution;
+        if (Launcher.ValidSize(resolution)) SetExplicitResolution(info, resolution);
+        else info.EnvironmentVariables.Remove("LARP_RESOLUTION");
         info.EnvironmentVariables["LARP_DISPLAY_MODE"] = mode;
         info.EnvironmentVariables["LARP_CONTROLS"] = input;
         return info;
+    }
+    internal static void SetExplicitResolution(ProcessStartInfo info, string size) {
+        // LarpCity reads these legacy names before LARP_RESOLUTION.
+        info.EnvironmentVariables.Remove("LARP_NATIVE_OUTPUT");
+        info.EnvironmentVariables.Remove("LARP_NATIVE_SIZE");
+        info.EnvironmentVariables["LARP_RESOLUTION"] = size;
     }
 }
 
@@ -620,7 +626,7 @@ sealed partial class Launcher : LauncherWindow {
             try{
                 if(Storage.AnyRuntime())throw new IOException("finish the running session before preparing the shared cache");
                 var info=Packages.LaunchInfo(root,prepareVersion,game.Text,resolution.Text,mode.Text,input.Text,console.Text);
-                foreach(var kv in overrides)info.EnvironmentVariables[kv.Key]=kv.Value;
+                ApplyDefaultOverrides(info);
                 ApplyCache(info,version.Text);
                 info.Arguments="prepare-pipelines";info.CreateNoWindow=true;info.RedirectStandardOutput=true;info.RedirectStandardError=true;
                 info.StandardOutputEncoding=System.Text.Encoding.UTF8;info.StandardErrorEncoding=System.Text.Encoding.UTF8;
@@ -794,9 +800,11 @@ sealed partial class Launcher : LauncherWindow {
         titleSettings.Click+=delegate {try{
             string title=SaveImport.TitleFolder(game.Text,ActiveDataRoot());
             var info=Packages.LaunchInfo(root,version.Text,game.Text,resolution.Text,mode.Text,input.Text,console.Text);
-            foreach(var option in overrides)info.EnvironmentVariables[option.Key]=option.Value;
+            ApplyDefaultOverrides(info);
             bool known=version.Text=="1.0.10" || File.Exists(Path.Combine(root,version.Text,"larp-input-v1.txt"));
-            PictureSettings.Edit(this,Path.Combine(title,"settings.ini"),known,key=>info.EnvironmentVariables[key]);
+            PictureSettings.Edit(this,Path.Combine(title,"settings.ini"),known,key=>key=="LARP_RESOLUTION"
+                ? info.EnvironmentVariables["LARP_NATIVE_OUTPUT"] ?? info.EnvironmentVariables["LARP_NATIVE_SIZE"] ?? info.EnvironmentVariables[key]
+                : info.EnvironmentVariables[key]);
         }catch(Exception ex){MessageBox.Show(this,ex.Message,"game settings");}};
         var previous=Btn("last crash");previous.Click+=delegate{try{ShowCrash(CrashReport.Find(CrashDirectory(),0,DateTime.MinValue,PackageData));}catch(Exception ex){status.Text=ex.Message;}};
         Actions("configuration",titleSettings,advanced);
@@ -947,12 +955,16 @@ sealed partial class Launcher : LauncherWindow {
             if(!IsDisposed)await RefreshSessions();
         }catch(Exception ex){if(!IsDisposed)status.Text=ex.Message;}
     }
+    void ApplyDefaultOverrides(ProcessStartInfo info) {
+        foreach(var option in overrides)info.EnvironmentVariables[option.Key]=option.Value;
+        if(ValidSize(resolution.Text))Packages.SetExplicitResolution(info,resolution.Text);
+    }
     void Launch(bool warming, LaunchPreset preset=null,bool keepSelection=false,string repeatBuild=null) {
             try { if(!keepSelection && latestInstalled.Checked && (preset==null || String.IsNullOrEmpty(preset.Build))){Versions(version.Text);SelectLatestInstalled();}
                 var info=preset==null ? Packages.LaunchInfo(root,repeatBuild??version.Text,game.Text,resolution.Text,mode.Text,
                 new[]{"auto","mnk","pad"}[input.SelectedIndex],console.SelectedIndex==0?"series-x":"series-s") : PresetInfo(preset);
                 if(IceAmd.IsBuild(IceAmd.BuildId(info.FileName)))IceAmd.ApplyOptions(info);
-                if(preset==null)foreach(var option in overrides)info.EnvironmentVariables[option.Key]=option.Value;
+                if(preset==null)ApplyDefaultOverrides(info);
                 ApplyCache(info,IceAmd.BuildId(info.FileName));
                 var active=GameSession.Find(game.Text);
                 if(active.Count!=0){status.Text="already running: "+active[0].VersionName(root)+" (pid "+active[0].Id+"). see session controls.";return;}

@@ -111,14 +111,13 @@ sealed partial class Launcher {
         string build=String.IsNullOrEmpty(preset.Build)?version.Text:preset.Build;
         if(!String.IsNullOrEmpty(preset.Build) && (!Packages.IsVersion(build) || !File.Exists(Path.Combine(IceAmd.Bin(Path.Combine(root,build)),"larp.exe"))))
             throw new IOException("preset build is unavailable. open Edit preset to choose an installed build or follow launcher.");
-        var info=Packages.LaunchInfo(root,build,game.Text,"Game setting","windowed","auto","series-x");
+        var info=Packages.LaunchInfo(root,build,game.Text,preset.Resolution,"windowed","auto","series-x");
         // Keep the selected data and cache locations, including the preview's isolated profile.
         foreach(var key in new[]{"LARP_DATA_DIR","LARP_CACHE_DIR","LARP_CONTROLS_INI"})
             if(overrides.ContainsKey(key))info.EnvironmentVariables[key]=overrides[key];
         info.Arguments="run \""+Path.GetFullPath(game.Text)+"\" --execute";
-        foreach(var key in new[]{"LARP_RESOLUTION","LARP_DISPLAY_MODE","LARP_CONTROLS"})
+        foreach(var key in new[]{"LARP_DISPLAY_MODE","LARP_CONTROLS"})
             info.EnvironmentVariables.Remove(key);
-        if(ValidSize(preset.Resolution))info.EnvironmentVariables["LARP_RESOLUTION"]=preset.Resolution;
         if(mode.Items.Contains(preset.Display??""))info.EnvironmentVariables["LARP_DISPLAY_MODE"]=preset.Display;
         int controller=input.Items.IndexOf(preset.Input??"");
         if(controller>=0)info.EnvironmentVariables["LARP_CONTROLS"]=new[]{"auto","mnk","pad"}[controller];
