@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
@@ -21,20 +21,51 @@ static class InputBindings {
         else if(File.Exists(Path.Combine(root,build,"controls.ini")))info.EnvironmentVariables["LARP_CONTROLS_INI"]=Path.Combine(root,build,"controls.ini");
         else info.EnvironmentVariables.Remove("LARP_CONTROLS_INI");
     }
-    internal static void EditForkBindings(string root,string build,string configured,string game){
+    internal static async System.Threading.Tasks.Task<bool> EditForkBindings(Launcher owner,string root,string build,string configured,string game){
         var info=new System.Diagnostics.ProcessStartInfo();
         if(!String.IsNullOrEmpty(configured))info.EnvironmentVariables["LARP_CONTROLS_INI"]=configured;
         ApplyForkBindings(root,build,info);
         string source=info.EnvironmentVariables["LARP_CONTROLS_INI"];
+        if(!String.IsNullOrWhiteSpace(source))source=Storage.Resolve(source,String.IsNullOrEmpty(game)?root:Path.GetDirectoryName(Path.GetFullPath(game)));
         string target=ForkBindings(root,build);
-        if(!String.IsNullOrEmpty(source) && !String.Equals(source,Path.Combine(root,build,"controls.ini"),StringComparison.OrdinalIgnoreCase))
-            target=Storage.Resolve(source,String.IsNullOrEmpty(game)?root:Path.GetDirectoryName(Path.GetFullPath(game)));
-        Directory.CreateDirectory(Path.GetDirectoryName(target));
-        if(!File.Exists(target)){
-            if(source!=null && File.Exists(source))File.Copy(source,target);
-            else File.WriteAllText(target,"# DILIH controls. The runtime supplies its defaults for missing bindings.\r\n");
+        if(!String.IsNullOrEmpty(source) && !String.Equals(source,Path.Combine(root,build,"controls.ini"),StringComparison.OrdinalIgnoreCase))target=source;
+        bool existed=File.Exists(target);
+        string readPath=existed?target:source;
+        string original="# DILIH controls. Missing bindings use the runtime defaults."+Environment.NewLine;
+        Encoding encoding=new UTF8Encoding(false);
+        if(!String.IsNullOrEmpty(readPath) && File.Exists(readPath)){
+            if(new FileInfo(readPath).Length>1024*1024)throw new IOException("This controls file is too large to edit as a keybindings file.");
+            using(var reader=new StreamReader(readPath,encoding,true)){original=reader.ReadToEnd();encoding=reader.CurrentEncoding;}
         }
-        System.Diagnostics.Process.Start("notepad.exe","\""+target+"\"");
+        using(var sheet=new LauncherWindow{Text="DILIH input bindings",Font=owner.Font}){
+            var layout=new TableLayoutPanel{Dock=DockStyle.Fill,Padding=new Padding(12),ColumnCount=1,RowCount=3};
+            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));layout.RowStyles.Add(new RowStyle(SizeType.Percent,100));layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            var help=new Label{Text="Edit this build's controls.ini. Changes apply the next time you play.",AutoSize=true,Padding=new Padding(0,0,0,6)};
+            var editor=new TextBox{AccessibleName="DILIH controls.ini",Multiline=true,WordWrap=false,ScrollBars=ScrollBars.Both,Dock=DockStyle.Fill,AcceptsReturn=true,
+                BackColor=Color.FromArgb(26,26,26),ForeColor=Color.WhiteSmoke,Text=original,MaxLength=1024*1024};
+            var buttons=new FlowLayoutPanel{AutoSize=true,Dock=DockStyle.Fill};
+            var save=new LauncherButton{Text="save bindings",AutoSize=true};var cancel=new LauncherButton{Text="cancel",AutoSize=true};
+            buttons.Controls.AddRange(new Control[]{save,cancel});
+            layout.Controls.Add(help,0,0);layout.Controls.Add(editor,0,1);layout.Controls.Add(buttons,0,2);sheet.Controls.Add(layout);
+            bool saved=false;
+            cancel.Click+=delegate{sheet.Close();};
+            save.Click+=delegate{
+                try{
+                    if(editor.Text!=original){
+                        if(File.Exists(target)!=existed || (readPath!=null && File.Exists(readPath) && File.ReadAllText(readPath)!=original))
+                            throw new IOException("The controls file changed while you were editing it. Reopen bindings and try again.");
+                        Directory.CreateDirectory(Path.GetDirectoryName(target));
+                        string temp=target+"."+Guid.NewGuid().ToString("N")+".tmp";
+                        try{File.WriteAllText(temp,editor.Text,encoding);if(existed)File.Replace(temp,target,null);else File.Move(temp,target);}
+                        finally{if(File.Exists(temp))File.Delete(temp);}
+                        saved=true;
+                    }
+                    sheet.DialogResult=DialogResult.OK;sheet.Close();
+                }catch(Exception ex){MessageBox.Show(sheet,ex.Message,"DILIH input bindings");}
+            };
+            await owner.Inline(sheet);return saved;
+        }
     }
     // Aliases appear in the same priority order as the runtime's controls.ini parser.
     static readonly string[] KeysList={

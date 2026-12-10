@@ -163,6 +163,7 @@ sealed class StoryMod {
         if(enabled && Installed(root,build)=="")throw new IOException("install the mod first");
         Write(Path.Combine(Home(root,build),"selected"),enabled?Name:"");
     }
+    internal bool Recognizes(string file){return Regex.IsMatch(file??"", @"\A(?:"+pattern+@")\z");}
     internal Release Latest(){
         using(var client=Packages.Client()){
             var r=new JavaScriptSerializer().Deserialize<Release>(client.DownloadString("https://api.github.com/repos/"+Repository+(this==Merit?"/releases/tags/v1.0.0":"/releases/latest")));
@@ -174,7 +175,7 @@ sealed class StoryMod {
             return r;
         }
     }
-    internal void Install(string root,string build,Release release,Func<bool> running){
+    internal void Install(string root,string build,Release release,Func<bool> running,LocalModPackage local=null){
         string folder=Folder(root,build),original=Path.Combine(root,build);
         if(running())throw new IOException("close the game before installing a mod");
         if(!File.Exists(Path.Combine(IceAmd.Bin(original),"larp.exe")))throw new IOException("the selected runtime is missing");
@@ -186,7 +187,7 @@ sealed class StoryMod {
             try{
                 string zip=Path.Combine(temp,"download.zip"),unpack=Path.Combine(temp,"unpack"),ready=Path.Combine(temp,"ready");
                 string plugin=EntryFor(build);
-                Download(release,zip);
+                if(local!=null)local.CopyPayload(zip);else Download(release,zip);
                 bool archive=release.communityAsset.name.EndsWith(".zip",StringComparison.OrdinalIgnoreCase);
                 if(archive)Imports.Extract(zip,unpack,this==Editor?"plugins":null);
                 string runtime=Path.Combine(ready,build),bin=Path.Combine(runtime,"bin");

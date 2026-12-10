@@ -42,8 +42,8 @@ static class Imports {
     }
     static string Fetch(string url,string temp) {
         Uri uri;
-        if(!Uri.TryCreate(url.Trim(),UriKind.Absolute,out uri) || uri.Scheme!="https" || (uri.Host!="github.com" && uri.Host!="codeberg.org" && uri.Host!="fluxerusercontent.com") || !uri.IsDefaultPort || uri.UserInfo!="")
-            throw new IOException("enter a GitHub or Codeberg repository URL, or a Fluxer attachment ZIP link");
+        if(!Uri.TryCreate(url.Trim(),UriKind.Absolute,out uri) || uri.Scheme!="https" || (!RuntimeSource.KnownHost(uri.Host) && uri.Host!="fluxerusercontent.com") || !uri.IsDefaultPort || uri.UserInfo!="")
+            throw new IOException("enter a supported HTTPS repository URL or a Fluxer attachment ZIP link");
         if(uri.Host=="fluxerusercontent.com"){
             if(!Regex.IsMatch(uri.AbsolutePath,@"\A/attachments/[0-9]+/[0-9]+/[^/]+\.zip\z",RegexOptions.IgnoreCase))
                 throw new IOException("paste the full Fluxer attachment ZIP link");
@@ -58,41 +58,48 @@ static class Imports {
             return zipPath;
         }
         var p=uri.AbsolutePath.Trim('/').Split('/');
-        if(p.Length<2 || !Regex.IsMatch(p[0],@"^[a-zA-Z0-9-]+$") || !Regex.IsMatch(p[1],@"^[a-zA-Z0-9_.-]+$") || p[1]=="..") throw new IOException("invalid repository");
-        string repo=p[1].EndsWith(".git")?p[1].Substring(0,p[1].Length-4):p[1];
-        bool codeberg=uri.Host=="codeberg.org";
-        string api=(codeberg?"https://codeberg.org/api/v1/repos/":"https://api.github.com/repos/")+p[0]+"/"+repo;
-        string archive="https://codeberg.org/"+p[0]+"/"+repo+"/archive/";
+        if(p.Length<2)throw new IOException("invalid repository");
+        string ignored;
+        var source=RuntimeSource.Parse(uri.GetLeftPart(UriPartial.Authority)+"/"+p[0]+"/"+p[1],out ignored);
+        if(source==null)throw new IOException("unsupported repository");
+        bool forgejo=!source.IsGitHub;
+        string api=source.Api;
+        string archive=source.Repository+"/archive/";
+        long expectedSize=0;
         string download=api+"/zipball", expected=null;
-        if(codeberg && p.Length==2) {
+        if(forgejo && p.Length==2) {
             using(var client=Packages.Client()) {
                 var meta=new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(client.DownloadString(api));
                 download=archive+Uri.EscapeDataString((string)meta["default_branch"])+".zip";
             }
         }
         if(p.Length>2) {
-            if(p[2]=="archive" && p.Last().EndsWith(".zip",StringComparison.OrdinalIgnoreCase)) download=uri.AbsoluteUri;
+            if(p[2]=="archive" && p.Last().EndsWith(".zip",StringComparison.OrdinalIgnoreCase)) download=source.Repository+"/"+String.Join("/",p.Skip(2));
             else if(p[2]=="releases" && p.Length>=5 && p[3]=="download" && p.Last().EndsWith(".zip",StringComparison.OrdinalIgnoreCase)) {
                 string tag=String.Join("/",p.Skip(4).Take(p.Length-5));
                 using(var client=Packages.Client()) {
                     var release=new JavaScriptSerializer().Deserialize<Release>(client.DownloadString(api+"/releases/tags/"+tag));
-                    var asset=release.assets.FirstOrDefault(a=>a.browser_download_url==uri.GetLeftPart(UriPartial.Path));
-                    if(asset==null) throw new IOException("repository could not verify the release asset");
-                    release.fromCodeberg=codeberg;
+                    if(release==null || release.draft || release.assets==null || release.tag_name!=Uri.UnescapeDataString(tag))
+                        throw new IOException("repository could not verify the release tag");
+                    release.source=source;
+                    string filename=Uri.UnescapeDataString(p.Last());
+                    var asset=release.assets.SingleOrDefault(a=>a!=null && a.name==filename && source.OwnsAsset(release,a));
+                    if(asset==null)throw new IOException("repository could not verify the release asset");
                     expected=Packages.Digest(release,asset);
-                    if(codeberg && String.IsNullOrEmpty(expected))throw new IOException("no SHA-256 published for this Codeberg release asset");
-                     download=asset.browser_download_url;
+                    if(expected==null)throw new IOException("no matching SHA-256 published for this release asset");
+                    expectedSize=asset.size;
+                    download=asset.browser_download_url;
                 }
             } else {
-                int offset=codeberg && p.Length>=5 && p[2]=="src" && (p[3]=="branch" || p[3]=="tag" || p[3]=="commit")?4:p[2]=="tree" || p[2]=="commit"?3:p.Length>=4 && p[2]=="releases" && p[3]=="tag"?4:0;
+                int offset=forgejo && p.Length>=5 && p[2]=="src" && (p[3]=="branch" || p[3]=="tag" || p[3]=="commit")?4:p[2]=="tree" || p[2]=="commit"?3:p.Length>=4 && p[2]=="releases" && p[3]=="tag"?4:0;
                 if(offset==0 || offset>=p.Length) throw new IOException("use a repository, branch, commit, release tag or zip link");
                 string revision=String.Join("/",p.Skip(offset));
-                download=codeberg?archive+revision+".zip":download+"/"+revision;
+                download=forgejo?archive+revision+".zip":download+"/"+revision;
             }
         }
         string zip=Path.Combine(temp,"download.zip");
         using(var client=Packages.Client()) client.DownloadFile(download,zip);
-        if(!String.IsNullOrEmpty(expected) && !String.Equals("sha256:"+Hash(zip),expected,StringComparison.OrdinalIgnoreCase))
+        if(expected!=null && (new FileInfo(zip).Length!=expectedSize || !String.Equals("sha256:"+Hash(zip),expected,StringComparison.OrdinalIgnoreCase)))
             throw new IOException("release package checksum mismatch");
         return zip;
     }

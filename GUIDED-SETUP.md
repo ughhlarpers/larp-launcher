@@ -1,13 +1,21 @@
-# Guided setup for Windows
-Place the launcher in its own writable folder (extract the entire ZIP for 0.5.6) and open LarpLauncher.exe. Choose **guided setup**, pick the folder containing your own game_scarlett_master.exe, confirm the graphics card, and select **check setup**. Review the download and click **finish setup**, then **play**. Runtimes install alongside the launcher. This version keeps its launcher profile, game data and shader cache in its own profile folder by default. An existing save can be imported through Settings.
+# Guided Setup for Windows 0.8.0
 
-**Optional tools and driver setup** opens a separate screen. Choosing a tool and confirming starts Windows Package Manager with the named package. Rustup and the Visual Studio C++ workload are only needed when building a runtime from source. For a machine with Build Tools already installed, use Modify in Visual Studio Installer to add missing components. The source build instructions show how to check the x64 shader compiler.
+## First launch
 
-NVIDIA users can install Profile Inspector and explicitly import the supplied cnf profile. Export existing custom profiles first. The driver profile applies to both executable names across installations. Windows graphics preferences are set separately in the Windows Settings screen. See optional/nvidia/README.md for the setting and removal steps.
+1. Put [LarpLauncher.exe](https://github.com/ughhlarpers/larp-launcher/releases/download/v0.8.0/LarpLauncher.exe) in its own writable folder and open it. The optional **Quick tour** shows where to find presets, mods and settings.
+2. Choose **Set up game → Choose game folder**. Select your own game folder containing `game_scarlett_master.exe` and its `data` folder. Choose **Next**.
+3. Under **Choose a build**, confirm your graphics card and choose a runtime. If the list is empty, select **Show builds with installation tests only** to see reviewed packages for your GPU. Choose **Next**.
+4. Review the build and download size, then choose **Finish setup**. Choose **Play** on Home when you’re ready. To revisit setup, open **Settings → Review setup**. [Illustrated walkthrough](docs/black-glass-preview.md#first-launch-and-upgrades)
 
-The launcher verifies runtime downloads against the release SHA-256 digest. Windows handles installer permissions. If security software flags a file, record its filename, version, action and detection name from Protection History.
+## Optional NVIDIA profile
 
-**Launch presets:** the three home-screen slots start on recommended. Click a slot to play, or right-click it (keyboard: Shift+F10) to edit its name, runtime build, resolution, display mode, console and controls. The tile shows the name and a compact summary. Follow launcher uses the regular build selection. Pinning uses an existing installation and stops with a message if that build is removed. Recommended leaves those choices to LARP and the game's saved settings. Save stores the slot; Save & launch also starts the game. Reset followed by Save clears only that slot's choices. The top Play button repeats the last launch configuration.
+On **Review and finish**, choose **Optional graphics setup**. The launcher checks for NVIDIA Profile Inspector. If needed, choose **Install Inspector** and wait for **Inspector found on this PC**, then **Next**. Review the affected applications and choose **Apply cnf profile** only if you want that driver setting. Inspector shows the import result. **Skip** returns to game setup. You can also import the optional ZIP manually. [Profile details and removal](optional/nvidia/README.md) · [Manual NVIDIA ZIP](https://github.com/ughhlarpers/larp-launcher/releases/download/v0.8.0/nvidia-profile.zip)
 
-**Main-screen stats:** pipeline preparation displays job counts and a final ready/reused, skipped and missing-record summary when supplied by the runtime. Warm-up shows activity until the runtime reports its queue counts or readiness. Cache totals count files across on-disk variants. Tracked play time includes loading and menus for regular Play launches. FPS lows and highs come from one-second window-title samples. Hover over play time for the last five completed sessions. History stays in profile/play-history.json.
+## Upgrade
+
+Save and close the game, then close the launcher. Replace only `LarpLauncher.exe` in the folder containing your working launcher. Keep the existing `profile` and installed build and mod folders. Open the new executable and select your preset on Home. For an optional side-by-side install, copy that folder first and replace the executable in the copy. Separate save and shader-cache paths before testing gameplay in isolation.
+
+## Other versions and downloads
+
+The optional PowerShell ZIP supports command-line setup. The stable release page includes hashes and verification for the published files. For an older launcher, use the guide tagged for that version. [0.8.0 release](https://github.com/ughhlarpers/larp-launcher/releases/tag/v0.8.0) · [PowerShell ZIP](https://github.com/ughhlarpers/larp-launcher/releases/download/v0.8.0/larp-launcher-script.zip) · [Checksums](https://github.com/ughhlarpers/larp-launcher/releases/download/v0.8.0/SHA256SUMS.txt) · [Verification](https://github.com/ughhlarpers/larp-launcher/releases/download/v0.8.0/VERIFICATION.txt) · [Historical 0.7.2 guide](https://github.com/ughhlarpers/larp-launcher/blob/v0.7.2/GUIDED-SETUP.md)
 

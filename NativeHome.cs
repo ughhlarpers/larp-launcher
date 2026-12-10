@@ -1,0 +1,269 @@
+﻿using System;
+using System.Drawing;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Linq;
+using System.Windows.Forms;
+
+sealed class GlassPanel : TableLayoutPanel {
+    internal bool Rounded;
+    internal GlassPanel(){DoubleBuffered=true;Margin=Padding.Empty;BackColor=Color.FromArgb(24,24,24);}
+    System.Drawing.Drawing2D.GraphicsPath Shape(){
+        var path=new System.Drawing.Drawing2D.GraphicsPath();
+        int w=ClientSize.Width-1,h=ClientSize.Height-1,d=Math.Min(22,Math.Min(w,h));
+        path.AddArc(0,0,d,d,180,90);path.AddArc(w-d,0,d,d,270,90);
+        path.AddArc(w-d,h-d,d,d,0,90);path.AddArc(0,h-d,d,d,90,90);path.CloseFigure();
+        return path;
+    }
+    protected override void OnSizeChanged(EventArgs e){
+        base.OnSizeChanged(e);if(!Rounded || Width<3 || Height<3)return;
+        var prior=Region;using(var path=Shape())Region=new Region(path);
+        if(prior!=null)prior.Dispose();
+    }
+    internal void PaintGlass(Graphics graphics){
+        if(Width<2 || Height<2)return;
+        using(var fill=new System.Drawing.Drawing2D.LinearGradientBrush(ClientRectangle,
+            Rounded?Color.FromArgb(36,36,36):Color.FromArgb(22,22,22),Rounded?Color.FromArgb(24,24,24):Color.FromArgb(17,17,17),20f)){
+            if(Rounded){using(var shape=Shape())graphics.FillPath(fill,shape);}else graphics.FillRectangle(fill,ClientRectangle);
+        }
+    }
+    protected override void OnPaintBackground(PaintEventArgs e){
+        if(Rounded)base.OnPaintBackground(e);
+        PaintGlass(e.Graphics);
+    }
+    protected override void OnPaint(PaintEventArgs e){
+        base.OnPaint(e);
+        using(var line=new Pen(Color.FromArgb(62,62,62))){
+            if(Rounded && Width>2 && Height>2){e.Graphics.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;using(var path=Shape())e.Graphics.DrawPath(line,path);}
+            else e.Graphics.DrawLine(line,0,ClientSize.Height-1,ClientSize.Width,ClientSize.Height-1);
+        }
+    }
+
+}
+
+sealed class GameTitleLabel : Control {
+    [DllImport("gdi32.dll",CharSet=CharSet.Unicode)]static extern IntPtr CreateFont(int height,int width,int rotation,int orientation,int weight,uint italic,uint underline,uint strikeout,uint charset,uint output,uint clip,uint quality,uint pitch,string face);
+    [DllImport("gdi32.dll")]static extern IntPtr SelectObject(IntPtr dc,IntPtr value);
+    [DllImport("gdi32.dll")]static extern bool DeleteObject(IntPtr value);
+    [DllImport("gdi32.dll")]static extern int SetTextCharacterExtra(IntPtr dc,int extra);
+    [DllImport("gdi32.dll")]static extern int SetBkMode(IntPtr dc,int mode);
+    [DllImport("gdi32.dll")]static extern uint SetTextColor(IntPtr dc,uint color);
+    [DllImport("gdi32.dll",CharSet=CharSet.Unicode)]static extern bool TextOut(IntPtr dc,int x,int y,string text,int length);
+    IntPtr titleFont;
+    int em;
+    internal GameTitleLabel(){
+        SetStyle(ControlStyles.UserPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.SupportsTransparentBackColor,true);
+        BackColor=Color.Transparent;Margin=Padding.Empty;AccessibleName="Grand Theft Auto VI";AccessibleRole=AccessibleRole.StaticText;
+    }
+    internal void SetPixels(int size){
+        if(size==em)return;em=size;
+        if(titleFont!=IntPtr.Zero)DeleteObject(titleFont);
+        titleFont=CreateFont(-size,0,0,0,400,0,0,0,1,0,0,5,0,"Segoe UI Variable Display");
+        Size=new Size((int)Math.Ceiling(size*5.7),2*size+2);Invalidate();
+    }
+    protected override void OnPaint(PaintEventArgs e){
+        if(titleFont==IntPtr.Zero)return;
+        var dc=e.Graphics.GetHdc();
+        try{
+            var old=SelectObject(dc,titleFont);int space=SetTextCharacterExtra(dc,-(int)Math.Round(em*.06));
+            int oldMode=SetBkMode(dc,1);uint color=SetTextColor(dc,0xf4f4f4);
+            TextOut(dc,0,-(int)(em*.14),"Grand Theft",11);TextOut(dc,0,(int)(em*.85),"Auto VI",7);
+            SetTextColor(dc,color);SetBkMode(dc,oldMode);SetTextCharacterExtra(dc,space);SelectObject(dc,old);
+        }finally{e.Graphics.ReleaseHdc(dc);}
+    }
+    protected override void Dispose(bool disposing){if(titleFont!=IntPtr.Zero){DeleteObject(titleFont);titleFont=IntPtr.Zero;}base.Dispose(disposing);}
+}
+sealed partial class Launcher {
+    readonly Button homeTab=Btn("Home");
+    readonly ComboBox homePreset=List(false),modBuild=List();
+    readonly Label homeState=new Label{AutoSize=true,Margin=new Padding(0,12,0,0),ForeColor=LauncherStyle.Muted};
+    readonly TableLayoutPanel statsPage=new TableLayoutPanel{Dock=DockStyle.Fill,Padding=new Padding(24),AutoScroll=true,Tag="stats"};
+    readonly Button editHomePreset=Btn("edit preset");
+    internal string LibraryModBuild { get { return modBuild.Text; } }
+
+    void ShellLayout(){
+        var shell=new TableLayoutPanel{Dock=DockStyle.Fill,RowCount=7,ColumnCount=1,Margin=Padding.Empty,Padding=Padding.Empty};
+        shell.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+        shell.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        shell.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        shell.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+        for(int i=3;i<7;i++)shell.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        Controls.Add(shell);
+        var top=new GlassPanel{Dock=DockStyle.Fill,AutoSize=true,MinimumSize=new Size(0,63),ColumnCount=3,RowCount=1,Padding=new Padding(40,0,2,0)};
+        AttachCaptionSurface(top);top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+        top.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));top.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        var brand=new FlowLayoutPanel{AutoSize=true,Anchor=AnchorStyles.Left,WrapContents=false,Margin=Padding.Empty};
+        var badge=new PictureBox{AccessibleName="LARP",Size=new Size(25,25),SizeMode=PictureBoxSizeMode.Zoom,Anchor=AnchorStyles.Left,Margin=new Padding(0,0,8,0)};
+        using(var stream=typeof(Launcher).Assembly.GetManifestResourceStream("larp-badge.png"))
+        using(var image=new Bitmap(stream))badge.Image=new Bitmap(image);
+        badge.Disposed+=delegate{badge.Image.Dispose();};
+        var word=new Label{Text="larp",AutoSize=true,Anchor=AnchorStyles.Left,Font=new Font("Segoe UI Semibold",16),Margin=Padding.Empty};
+        word.Disposed+=delegate{word.Font.Dispose();};brand.BackColor=Color.Transparent;
+        brand.Controls.AddRange(new Control[]{badge,word});top.Controls.Add(brand,0,0);
+        var nav=new FlowLayoutPanel{AutoSize=true,WrapContents=false,Anchor=AnchorStyles.Right,Margin=Padding.Empty};
+        homeTab.Text="Home";updatesTab.Text="Library";settingsTab.Text="Settings";
+        foreach(var b in new[]{homeTab,updatesTab,settingsTab}){
+            b.Name="nav"+b.Text;((LauncherButton)b).NavigationItem=true;b.AccessibleName=b.Text;b.Margin=new Padding(3,0,3,0);
+            b.Padding=new Padding(2,3,2,3);b.MinimumSize=new Size(58,44);nav.Controls.Add(b);
+        }
+        homeTab.Click+=delegate{Page(home);};
+        top.Controls.Add(nav,1,0);var commands=CaptionActions();commands.Margin=new Padding(12,0,0,0);top.Controls.Add(commands,2,0);shell.Controls.Add(top,0,0);
+        SetupQuickTour();shell.Controls.Add(quickTourBar,0,1);
+        pages.Dock=DockStyle.Fill;pages.Margin=Padding.Empty;shell.Controls.Add(pages,0,2);
+        sessions.Margin=Padding.Empty;shell.Controls.Add(sessions,0,3);
+        status.AutoSize=true;status.Anchor=AnchorStyles.Left;status.ForeColor=LauncherStyle.Muted;
+        status.Margin=new Padding(24,5,24,6);status.Visible=false;
+        pages.Resize+=delegate{status.MaximumSize=new Size(Math.Max(80,pages.Width-status.Margin.Horizontal),0);};
+        status.TextChanged+=delegate{status.Visible=!String.IsNullOrWhiteSpace(status.Text);};
+        shell.Controls.Add(status,0,4);shell.Controls.Add(details,0,5);shell.Controls.Add(updateNotice,0,6);
+    }
+    GameSession activeHomeSession;
+    void ReturnToSession(GameSession session){
+        try{session.Act(false);}catch(Exception ex){status.Text=ex.Message;}
+    }
+    void UpdateSessionFooter(){
+        UpdateTourVisibility();
+        foreach(Control row in sessions.Controls)foreach(Control item in row.Controls){
+            if(item.Name=="primarySessionLabel" || (activeHomeSession!=null && item.Name=="close-"+activeHomeSession.Id))
+                item.Visible=activePage!=home;
+        }
+    }
+    void SetNavigation(Control current){
+        homeTab.FlatAppearance.BorderColor=current==home?LauncherStyle.Accent:LauncherStyle.Edge;
+        settingsTab.FlatAppearance.BorderColor=current==settingsHost||current==statsPage?LauncherStyle.Accent:LauncherStyle.Edge;
+        updatesTab.FlatAppearance.BorderColor=current==buildsHost?LauncherStyle.Accent:LauncherStyle.Edge;
+        statsPage.Visible=current==statsPage;
+        foreach(var b in new[]{homeTab,updatesTab,settingsTab})b.Invalidate();
+    }
+    void SetupNativeHome(Button prepare){
+        var layout=new TableLayoutPanel{Dock=DockStyle.Fill,Padding=new Padding(48,0,48,40),RowCount=2,ColumnCount=1,Margin=Padding.Empty};
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent,100));layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        var hero=new FlowLayoutPanel{FlowDirection=FlowDirection.TopDown,WrapContents=false,AutoSize=true,Anchor=AnchorStyles.Left,Margin=Padding.Empty};
+        var title=new GameTitleLabel();
+        Action resizeHome=()=>{
+            float dpi=DisplayScale;
+            int side=(int)Math.Round(Math.Max(18*dpi,Math.Min(48*dpi,layout.Width*.044)));
+            int bottom=(int)Math.Round(Math.Max(18*dpi,Math.Min(40*dpi,layout.Width*.038)));
+            var inset=new Padding(side,0,side,bottom);if(layout.Padding!=inset)layout.Padding=inset;
+            title.SetPixels((int)Math.Round(Math.Max(49*dpi,Math.Min(84*dpi,layout.Width*.076))));
+        };
+        layout.Resize+=delegate{resizeHome();};resizeHome();
+        hero.Controls.Add(title);hero.Controls.Add(homeState);
+        homeState.Font=LauncherStyle.Font(11);homeState.Disposed+=delegate{homeState.Font.Dispose();};
+        play.Name="primaryLaunch";play.MinimumSize=new Size(130,46);play.Margin=new Padding(0,20,0,0);play.Font=new Font("Segoe UI Semibold",11.5f);play.Disposed+=delegate{play.Font.Dispose();};
+        LauncherStyle.Icon(play,"play_arrow",true);
+        var playIcon=play.Image;
+        hero.Controls.Add(play);
+        layout.Controls.Add(hero,0,0);
+
+        var dock=new GlassPanel{Rounded=true,BackColor=Color.Transparent,Dock=DockStyle.Fill,AutoSize=true,MinimumSize=new Size(0,68),RowCount=1,ColumnCount=4,Padding=new Padding(16,12,16,12)};
+        dock.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        dock.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,142));
+        dock.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+        dock.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        var label=new Label{Text="Preset",BackColor=Color.Transparent,AutoSize=true,Anchor=AnchorStyles.Left,ForeColor=LauncherStyle.Muted,Margin=new Padding(0,0,10,0)};
+        homePreset.Name="homePreset";homePreset.AccessibleName="Preset";homePreset.Dock=DockStyle.None;
+        Describe(homePreset,"Choose which saved setup Play will use.");
+        var presetField=new Panel{Dock=DockStyle.Fill,Margin=Padding.Empty,Size=homePreset.Size};
+        presetField.Controls.Add(homePreset);
+        presetField.Layout+=delegate{
+            // The native dropdown can be taller than its reported preferred height.
+            int height=homePreset.Height;
+            if(presetField.MinimumSize.Height!=height)presetField.MinimumSize=new Size(0,height);
+            homePreset.SetBounds(0,Math.Max(0,(presetField.ClientSize.Height-height)/2),presetField.ClientSize.Width,height);
+        };
+        editHomePreset.Name="editHomePreset";editHomePreset.Anchor=AnchorStyles.Right;editHomePreset.Margin=new Padding(10,0,0,0);
+        summary.Name="homeBuildSummary";summary.BackColor=Color.Transparent;summary.Padding=new Padding(18,0,0,0);summary.AutoEllipsis=true;summary.AutoSize=false;
+        summary.Height=Font.Height+7;summary.TextAlign=ContentAlignment.MiddleLeft;summary.Anchor=AnchorStyles.Left|AnchorStyles.Right;summary.Margin=new Padding(16,0,0,0);summary.ForeColor=LauncherStyle.Muted;
+        dock.Controls.Add(label,0,0);dock.Controls.Add(presetField,1,0);dock.Controls.Add(summary,2,0);dock.Controls.Add(editHomePreset,3,0);
+        bool dockWrapped=false;
+        summary.Paint+=delegate(object sender,PaintEventArgs args){
+            if(!dockWrapped)using(var pen=new Pen(Color.FromArgb(57,57,57)))args.Graphics.DrawLine(pen,0,Math.Max(0,summary.Height/2-9),0,Math.Min(summary.Height,summary.Height/2+9));
+        };
+        dock.Resize+=delegate{
+            bool wrap=dock.Width<Font.Height*35;
+            if(wrap==dockWrapped)return;
+            dockWrapped=wrap;dock.SuspendLayout();
+            try{
+                if(wrap)dock.RowCount=2;
+                dock.SetCellPosition(summary,new TableLayoutPanelCellPosition(wrap?0:2,wrap?1:0));
+                dock.SetColumnSpan(summary,wrap?4:1);if(!wrap)dock.RowCount=1;
+                summary.Margin=wrap?new Padding(0,6,0,0):new Padding(16,0,0,0);summary.Padding=wrap?Padding.Empty:new Padding(18,0,0,0);
+            }finally{dock.ResumeLayout(true);}
+        };
+        layout.Controls.Add(dock,0,1);home.Controls.Add(layout);
+
+        homePreset.SelectedIndexChanged+=delegate{RefreshSetupStatus();UpdatePlaySummary();};
+        editHomePreset.Click+=delegate{OpenPresetEditor(editHomePreset);};
+        homePreset.MouseUp+=delegate(object sender,MouseEventArgs e){
+            if(e.Button==MouseButtons.Right && !busy)editHomePreset.PerformClick();
+        };
+        homePreset.KeyDown+=delegate(object sender,KeyEventArgs e){
+            if(e.KeyCode==Keys.Apps || e.KeyCode==Keys.F10 && e.Shift){
+                e.SuppressKeyPress=true;editHomePreset.PerformClick();
+            }
+        };
+        RefreshHomePresets(0);
+        LauncherStyle.Icon(setup,"check",true,Color.FromArgb(119,196,148));readyCheck=setup.Image;setup.Image=null;
+        homeOptions=ready=>{
+            setup.Visible=true;
+            int slot=homePreset.SelectedIndex-1;
+            editHomePreset.Text=slot>=0?"Edit preset":"Edit presets";
+            play.Image=activeHomeSession==null?playIcon:null;
+            play.Enabled=HomeActionEnabled();
+            if(activeHomeSession!=null){
+                play.Text="Close game";
+                play.AccessibleName=play.Text;
+                Describe(play,"Save your progress first. The launcher will ask before closing the game.");
+                homeState.Text=activeHomeSession.HasWindow?"Game running":"Game running · waiting for window";
+                return;
+            }
+            bool known=slot>=0 && !String.IsNullOrEmpty(slots[slot].Build);
+            bool hasGame=File.Exists(game.Text);
+            bool canTry=ready || (hasGame && (known || lastPlay!=null));
+            play.Text=canTry?"Play":"Set up game";
+            play.AccessibleName=play.Text;
+            Describe(play,canTry?"Launch the selected preset or last-played configuration.":"Choose your game files and a build to get started.");
+            homeState.Text=canTry?"Ready to play":"Find a tested build for your PC.";
+            if(canTry && (!Packages.IsVersion(HomeBuild()) || !File.Exists(Path.Combine(IceAmd.Bin(Path.Combine(root,HomeBuild())),"larp.exe"))))
+                homeState.Text="Selected build is missing";
+        };
+
+        statsPage.ColumnCount=1;statsPage.RowCount=4;statsPage.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+        for(int i=0;i<4;i++)statsPage.RowStyles.Add(new RowStyle(i==3?SizeType.Percent:SizeType.AutoSize,i==3?100:0));
+        var buttons=new FlowLayoutPanel{AutoSize=true,Dock=DockStyle.Fill,WrapContents=true};
+        var back=Btn("← Settings");back.Click+=delegate{Page(settingsHost);};
+        buttons.Controls.AddRange(new Control[]{back,warm,prepare});
+        statsPage.Controls.Add(buttons,0,0);statsPage.Controls.Add(warmth,0,1);statsPage.Controls.Add(StatsBox(),0,2);
+        pages.Controls.Add(statsPage);statsPage.Visible=false;
+    }
+    string SlotName(int index){var value=slots[index].Name;return String.IsNullOrWhiteSpace(value)?"preset "+(index+1):value.Trim();}
+    void RefreshHomePresets(int selected){
+        homePreset.BeginUpdate();
+        try{
+            homePreset.Items.Clear();homePreset.Items.Add(lastPlay==null?"Launcher defaults":"Last played");
+            for(int i=0;i<slots.Length;i++)homePreset.Items.Add(SlotName(i));
+            homePreset.SelectedIndex=Math.Min(slots.Length,Math.Max(0,selected));
+        }finally{homePreset.EndUpdate();}
+    }
+    string HomeBuild(){
+        int slot=homePreset.SelectedIndex-1;
+        return slot>=0?(String.IsNullOrEmpty(slots[slot].Build)?version.Text:slots[slot].Build):PlayBuild;
+    }
+    void PlayHomeChoice(){
+        if(activeHomeSession!=null){ReturnToSession(activeHomeSession);return;}
+        if(busy)return;
+        RefreshSetupStatus();int slot=homePreset.SelectedIndex-1;
+        if(!File.Exists(game.Text)){ShowGuidedSetup();return;}
+        if(slot>=0){
+            if(String.IsNullOrEmpty(slots[slot].Build) && version.SelectedIndex<0){ShowGuidedSetup();return;}
+            Launch(false,slots[slot]);return;
+        }
+        if(lastPlay!=null){
+            if(!File.Exists(Path.Combine(IceAmd.Bin(Path.Combine(root,lastPlay.Build)),"larp.exe"))){status.Text="Last build is missing. Select another preset or reinstall "+BuildCaption(lastPlay.Build)+".";return;}
+            Launch(false,lastPlay.Preset,true,lastPlay.Build);return;
+        }
+        if(Object.Equals(setup.Tag,true))Launch(false);else ShowGuidedSetup();
+    }
+}

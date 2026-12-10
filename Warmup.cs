@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 
 sealed class Warmup {
@@ -37,13 +38,34 @@ sealed class Warmup {
     internal static bool Ready(string line){
         return line!=null && line.Contains("pipelines: every queued one is made, the title gets its input");
     }
+    internal static async Task PrepareRecorded(ProcessStartInfo info,Action<string> onProgress){
+        using(var process=Process.Start(info)){
+            int id=process.Id;
+            DateTime started=process.StartTime;
+            NativeSocial.BeginPreparing(id,started);
+            try{
+                var errors=process.StandardError.ReadToEndAsync();
+                string line;
+                while((line=await process.StandardOutput.ReadLineAsync())!=null)onProgress(line);
+                await Task.Run(()=>process.WaitForExit());
+                string error=await errors;
+                if(process.ExitCode!=0)throw new IOException(error.Split(new[]{'\n'},StringSplitOptions.RemoveEmptyEntries).LastOrDefault()??"pipeline preparation failed");
+            }finally{NativeSocial.End(id,started);}
+        }
+    }
     void Capture(object sender,DataReceivedEventArgs e){
         if(e.Data==null)return;
+        bool becamePlayable=false;
         lock(sessions){
             if(recent.Count==18)recent.Dequeue();
             recent.Enqueue(e.Data.Length>1200?e.Data.Substring(0,1200):e.Data);
-            if(warm){progress.Read(e.Data);if(Ready(e.Data))ready=true;}
+            if(warm){
+                progress.Read(e.Data);
+                if(!ready && Ready(e.Data)){ready=true;becamePlayable=true;}
+            }
         }
+        if(becamePlayable)NativeSocial.MarkPlaying(pid,start,DateTime.UtcNow);
+        if(!warm)NativeSocial.Report(pid,e.Data);
     }
     public static int Start(ProcessStartInfo info,bool warm,Action<int,DateTime,string> completed){
         info.RedirectStandardError=true;info.RedirectStandardOutput=true;info.CreateNoWindow=true;
@@ -61,8 +83,11 @@ sealed class Warmup {
             process.Start();
             session.pid=process.Id;session.start=process.StartTime;
             lock(sessions)sessions.Add(session.pid,session);
+            if(warm)NativeSocial.BeginPreparing(session.pid,session.start);
+            else NativeSocial.Begin(session.pid,session.start);
             process.BeginErrorReadLine();process.BeginOutputReadLine();
         }catch{
+            NativeSocial.End(session.pid,session.start);
             lock(sessions)sessions.Remove(session.pid);
             process.Dispose();throw;
         }
@@ -85,6 +110,7 @@ sealed class Warmup {
             }
         }catch(Exception ex){error=ex.Message;}
         finally{
+            NativeSocial.End(pid,start);
             process.Dispose();
             lock(sessions)sessions.Remove(pid);
             completed(pid,start,error);

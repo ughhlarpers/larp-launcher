@@ -4,8 +4,10 @@ LARP Launcher is a portable Windows app for playing your own game files with a L
 
 | Choose your download | What you get |
 | --- | --- |
-| [Windows stable · 0.7.2](https://github.com/ughhlarpers/larp-launcher/releases/tag/v0.7.2) | The stable launcher with preset tiles and mod hotkeys. [0.7.2 manual and screenshots](https://github.com/ughhlarpers/larp-launcher/blob/v0.7.2/README.md) |
-| [Windows prerelease · 0.8.0-rc.2](https://github.com/ughhlarpers/larp-launcher/releases/tag/v0.8.0-rc.2) | The new Home, Library and Settings screens, guided setup, optional quick tour, custom artwork and opt-in Discord activity. [Verification record](https://github.com/ughhlarpers/larp-launcher/releases/download/v0.8.0-rc.2/VERIFICATION.txt) |
+| [Download LarpLauncher.exe for Windows](https://github.com/ughhlarpers/larp-launcher/releases/download/v0.8.0/LarpLauncher.exe) | **Stable 0.8.0** for Windows x64. Start here for the Home, Library and Settings screens, guided setup, presets and mods. |
+| [0.8.0 release notes](https://github.com/ughhlarpers/larp-launcher/releases/tag/v0.8.0) | [Checksums](https://github.com/ughhlarpers/larp-launcher/releases/download/v0.8.0/SHA256SUMS.txt) · [Verification and test results](https://github.com/ughhlarpers/larp-launcher/releases/download/v0.8.0/VERIFICATION.txt) · [Release source](https://github.com/ughhlarpers/larp-launcher/tree/v0.8.0) |
+| [PowerShell launcher ZIP](https://github.com/ughhlarpers/larp-launcher/releases/download/v0.8.0/larp-launcher-script.zip) | Optional command-line setup for LarpCity. The Windows GUI runs independently. |
+| [NVIDIA profile ZIP](https://github.com/ughhlarpers/larp-launcher/releases/download/v0.8.0/nvidia-profile.zip) | Optional manual driver-profile import. Guided Setup can handle this in the GUI. [Profile details](optional/nvidia/README.md) |
 
 ![Home ready to play with the Weekend drive preset, LarpCity 1.3.0, Menyoo and x3GPS](docs/rc-080-gallery/home-ready.png)
 
@@ -13,25 +15,29 @@ LARP Launcher is a portable Windows app for playing your own game files with a L
 
 ## First launch on Windows
 
-These steps follow **0.8.0-rc.2** on Windows x64 with .NET Framework 4.8.
+Use Windows x64 with .NET Framework 4.8.
 
-1. Download **LarpLauncher.exe** from the prerelease and put it in a writable folder you intend to keep.
+1. Download the [Windows launcher](https://github.com/ughhlarpers/larp-launcher/releases/download/v0.8.0/LarpLauncher.exe) and place it in a writable folder you intend to keep.
 2. Open it and choose **Set up game**. Select the folder that contains your own `game_scarlett_master.exe` and its `data` folder.
 3. On **Choose a build**, check the GPU and select a runtime. If the list is empty, choose **Show builds with installation tests only**. These packages passed install checks. Gameplay performance on your particular card may still be untested.
 4. On **Review and finish**, check the build and download size, then choose **Finish setup → Play**. NVIDIA users can open **Optional graphics setup** here. If you choose to install Profile Inspector, the launcher finds it after WinGet finishes and asks separately before applying the driver profile.
 5. When you’re done playing, save in the game, press **Alt+Tab**, and choose **Close game** on Home. The launcher requests a normal exit. If the game is still running after eight seconds, it asks before forcing it closed.
 
-The **Quick tour** takes you through the three main screens. Skip it whenever you like, or reopen it from **Settings → Quick tour**. [Illustrated setup guide](https://github.com/ughhlarpers/larp-launcher/blob/v0.8.0-rc.2/docs/black-glass-preview.md)
+The **Quick tour** takes you through the three main screens. Skip it whenever you like, or reopen it from **Settings → Quick tour**. [Illustrated setup guide](docs/black-glass-preview.md)
 
 ## Upgrading an existing installation
 
-Close the game and launcher. To try the prerelease alongside your working version, **copy your portable launcher folder and replace only `LarpLauncher.exe` in the copy**. Keep its `profile`, runtimes and mod folders. Open the copy and check the last-played setup and your three presets. To keep new gameplay progress and shaders isolated too, point the copy at a copy of your saves and a separate cache before you play. Copied settings can still refer to the originals.
+1. Save your progress and close the game and launcher.
+2. Open the folder you launch from today. Replace **only** `LarpLauncher.exe` with the [0.8.0 executable](https://github.com/ughhlarpers/larp-launcher/releases/download/v0.8.0/LarpLauncher.exe). Keep `profile`, installed runtimes, mods and other folders in place.
+3. Open the replacement. Your last-played configuration and named presets appear on Home.
 
-We tested upgrades from **0.7.2** and **0.8.0-rc.1**. All three named presets and the last-played mod resolved to the same launch configurations. The 12 save files checked kept their contents and timestamps. [Public-download and upgrade tests](https://github.com/ughhlarpers/larp-launcher/releases/download/v0.8.0-rc.2/VERIFICATION.txt)
+To try 0.8.0 side by side, copy your portable launcher folder first, then replace the executable in that copy. For isolated gameplay, also select a copy of your saves and a separate shader cache. Copied settings can still refer to the originals.
+
+For exact upgrade, restart and file-preservation checks, see the [0.8.0 verification record](https://github.com/ughhlarpers/larp-launcher/releases/download/v0.8.0/VERIFICATION.txt).
 
 ## Find it in the launcher
 
-| I want to… | Where to go in rc.2 |
+| I want to… | Where to go in 0.8.0 |
 | --- | --- |
 | Replay my last setup or change presets | **Home → Preset**. Choose **Last played** or one of your three named slots. **Edit preset** lets you pin a build and save its mod, controls and resolution. |
 | Install a runtime or give it its own shader cache | **Library → Tested builds** for downloads or **Installed builds** for a build’s cache option. Guided Setup can also recognize a supported local runtime. |
@@ -40,7 +46,7 @@ We tested upgrades from **0.7.2** and **0.8.0-rc.1**. All three named presets an
 | Manage a player, save backup or debug checkpoint | **Settings → More settings → Players** or **Saves**. Choose the correct player before exporting, importing or restoring progress. |
 | Warm up, inspect storage or share a crash log | **Settings → More settings → Tools**. Warm-up starts a game session. Offline pipeline preparation requires a compatible build and recordings. Review any crash archive before sharing it. |
 
-The rc.2 catalog includes reviewed Windows packages from LarpCity, DILIH, larp-amd and DelusionFix. LarpCity publishes on its own server. Each catalog entry identifies the release, GPU family, file size and checksums. [Package list for rc.2](https://github.com/ughhlarpers/larp-launcher/blob/v0.8.0-rc.2/TestedBuilds.tsv) · [Official LarpCity releases](https://git.larpcity.xyz/larpcity/larp/releases)
+The catalog includes reviewed Windows packages from LarpCity, DILIH, larp-amd and DelusionFix. LarpCity publishes on its own server. Each catalog entry identifies the release, GPU family, file size and checksums. [0.8.0 package list](https://github.com/ughhlarpers/larp-launcher/blob/v0.8.0/TestedBuilds.tsv) · [Official LarpCity releases](https://git.larpcity.xyz/larpcity/larp/releases)
 
 ## Back up, restore, or try a checkpoint
 
@@ -68,7 +74,7 @@ The mod page and preset editor also show add-on shortcuts. Custom bindings may d
 
 **Settings → Manage activity** lets you opt in to Discord Rich Presence, preview your card and choose whether to show elapsed time. The launcher can show the LARP badge with **Preparing shaders** or **Playing Grand Theft Auto VI**. A 20-second test is available with the game closed. Mission names, locations and room counts require reliable runtime data.
 
-To try co-op, both players launch a preset with a compatible **Menyoo** version. The host creates a room in Menyoo’s **Online** menu and shares the full invite. The guest pastes it in the same menu. Discord sharing is optional. Two-PC gameplay and friend-visible Discord presentation are still awaiting independent confirmation. [Discord settings and version-specific co-op steps](https://github.com/ughhlarpers/larp-launcher/blob/v0.8.0-rc.2/docs/native-social.md)
+To try co-op, both players launch a preset with a compatible **Menyoo** version. The host creates a room in Menyoo’s **Online** menu and shares the full invite. The guest pastes it in the same menu. Discord sharing is optional. Two-PC gameplay and friend-visible Discord presentation are still awaiting independent confirmation. [Discord settings and version-specific co-op steps](docs/native-social.md)
 
 ## Ultrawide and runtime compatibility
 
@@ -80,12 +86,12 @@ Screenshot by **rojoross**, using Launcher 0.5.3 and LarpCity 1.2.4 in fullscree
 
 ## Screen guide
 
-Browse the new Home, setup, preset, Library and Settings screens at full size. [0.8.0-rc.2 screenshot gallery](docs/rc-080-gallery/README.md) · [0.7.2 screen guide](https://github.com/ughhlarpers/larp-launcher/blob/v0.7.2/README.md#screen-guide)
+Browse the Home, setup, preset, Library and Settings screens at full size. [Windows 0.8.0 gallery](docs/rc-080-gallery/README.md) · [Historical 0.7.2 screen guide](https://github.com/ughhlarpers/larp-launcher/blob/v0.7.2/README.md#screen-guide)
 
 ## Source, imports and verification
 
-The Windows executable is unsigned. The anonymously downloaded rc.2 executable matched GitHub’s SHA-256 and Microsoft Defender reported **no threats** for that file on December 10, 2026. To check your own download, compare `Get-FileHash .\LarpLauncher.exe -Algorithm SHA256` with the checksum for the **same release**. If a security tool flags the file, keep the detection name and release version when reporting it. [rc.2 checksum](https://github.com/ughhlarpers/larp-launcher/releases/download/v0.8.0-rc.2/SHA256SUMS.txt) · [Scan scope and test results](https://github.com/ughhlarpers/larp-launcher/releases/download/v0.8.0-rc.2/VERIFICATION.txt) · [Security history](SECURITY-REVIEW.txt) · [Report an issue](https://github.com/ughhlarpers/larp-launcher/issues)
+The Windows executable is unsigned. To check a download, compare `Get-FileHash .\LarpLauncher.exe -Algorithm SHA256` with the checksum for the same release. The verification record identifies the exact files and scan results. If security software flags a file, include its filename, detection name and release version when reporting it. [0.8.0 checksums](https://github.com/ughhlarpers/larp-launcher/releases/download/v0.8.0/SHA256SUMS.txt) · [0.8.0 verification](https://github.com/ughhlarpers/larp-launcher/releases/download/v0.8.0/VERIFICATION.txt) · [Security history](SECURITY-REVIEW.txt) · [Report an issue](https://github.com/ughhlarpers/larp-launcher/issues)
 
-For the source that matches the prerelease, check out **v0.8.0-rc.2** and run `build.cmd`. The default branch also documents the stable release. [rc.2 source](https://github.com/ughhlarpers/larp-launcher/tree/v0.8.0-rc.2) · [Reviewed runtime sources](https://github.com/ughhlarpers/larp-launcher/blob/v0.8.0-rc.2/docs/runtime-sources.md) · [PowerShell launcher at the rc.2 tag](https://github.com/ughhlarpers/larp-launcher/blob/v0.8.0-rc.2/Launch-Larp.ps1) · [Linux preview](https://github.com/ughhlarpers/larp-launcher/releases/tag/v0.5.0-linux-preview.1)
+To build the Windows launcher yourself, check out **v0.8.0** and run `build.cmd`. The tagged source includes the standalone PowerShell launcher, the optional NVIDIA profile and its manual instructions. [0.8.0 source](https://github.com/ughhlarpers/larp-launcher/tree/v0.8.0) · [Reviewed runtime sources](docs/runtime-sources.md) · [PowerShell source](https://github.com/ughhlarpers/larp-launcher/blob/v0.8.0/Launch-Larp.ps1) · [NVIDIA profile guide](optional/nvidia/README.md) · [Linux preview](https://github.com/ughhlarpers/larp-launcher/releases/tag/v0.5.0-linux-preview.1)
 
 Community checkpoints include their own credits and license. Menu artwork comes from the loading-screen collection shared by **@mnm345x**. [Save credits](saves/CREDITS.md) · [Artwork collection, part one](https://x.com/mnm345x/status/2127394306294206635) · [Part two](https://x.com/mnm345x/status/2127394323335438377)

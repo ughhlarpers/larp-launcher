@@ -1,3 +1,4 @@
 dist/
 *.user
 *.pdb
+/discord-application-id.txt

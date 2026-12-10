@@ -1,3 +1,18 @@
+LARP Launcher 0.8.0 | Windows security notes
+
+The Windows executable is unsigned. For the SHA-256 hashes of the release
+assets, the Defender version used and the tests performed, see:
+https://github.com/ughhlarpers/larp-launcher/releases/download/v0.8.0/VERIFICATION.txt
+
+Discord Rich Presence is opt-in. The launcher connects to the local Discord
+client to publish the enabled activity fields. Custom Home artwork is
+processed locally. Guided Setup can offer Windows Package Manager to install
+NVIDIA Profile Inspector. Applying the driver profile is a separate action.
+Installing or enabling a third-party runtime or mod introduces code from
+its publisher. Check the package source before enabling it.
+
+Historical review and detection history follow.
+
 LARP Launcher 0.7.2 | Security review | December 9, 2026
 
 Local Microsoft Defender found no threats in the release files. See docs/SCAN-RESULTS-0.7.2.txt for the exact files and scan scope. The launcher and script are unsigned. No multi-engine result was obtained for this executable. The previous 0.6.1 executable received unresolved detections, documented in docs/SCAN-RESULTS-0.6.1.txt.

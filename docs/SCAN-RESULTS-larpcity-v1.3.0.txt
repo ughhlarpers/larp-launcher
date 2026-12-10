@@ -1,0 +1,19 @@
+LarpCity stable v1.3.0 | official Forgejo host | December 10, 2026
+https://git.larpcity.xyz/larpcity/larp/releases/tag/v1.3.0
+
+Defender reported 'found no threats' on both custom scans: six downloaded ZIP archives, then their extracted contents. Engine 1.1.26110.6, definitions 1.465.33.0, real-time protection enabled. Downloads and extracted payloads were not executed.
+The four Windows ZIPs matched published archive byte sizes and SHA-256 values. Four embedded runtime executable instances matched the published NVIDIA/AMD hashes. The other two ZIPs are generated source snapshots requested by commit, recorded with locally calculated SHA-256. These scans cannot establish binary provenance or guarantee absence of malware.
+
+Archive, archive bytes, extracted file count (includes repeats across packages), and local SHA-256:
+larp-v1.3.0-amd-windows-amd-FULL.zip   133425194   272   e767d83f171e1fbbe5526382f6fc766b973d24fcb01e4c45d59fa1bdea256f73
+  Larp\bin\larp.exe   31dc46a7a7c46732b7b8bca0a7e2efe91008fc9c763eca566b15e85564d41e4b
+larp-v1.3.0-amd-windows-amd-UPDATE.zip   18224564   259   db7e5873a7be1deea8575e87b510d8714a0351322b7f2aa7475bc19e98ad0d38
+  Larp\bin\larp.exe   31dc46a7a7c46732b7b8bca0a7e2efe91008fc9c763eca566b15e85564d41e4b
+larp-v1.3.0-windows-FULL.zip   132928911   268   4b8e5aa91feb90ff199679624efef402dc9864d11773533fc7d075d734873be7
+  Larp\bin\larp.exe   486050ec3b81a4688138f298db549116249ffe67e558eeb55b51638903c4115c
+larp-v1.3.0-windows-UPDATE.zip   17728411   255   19497e9de1002550fe7faa16444a5367b49a94ea1d125d4dc5bb083cf5828841
+  Larp\bin\larp.exe   486050ec3b81a4688138f298db549116249ffe67e558eeb55b51638903c4115c
+source-5abf5e339654a07935ed4b27d3a696c1d3f61f0c.zip   9797752   599   fe68419341a834f0f77c410816ed514dc603ad2bc2db2f70122118df77520b31
+source-f2d29fea48a920b608c2e750d25ebfe06e0288c2.zip   9745770   594   f62b67d435370a13d6dbba6beedc62cbd6f8c3bd2775f5f93bec3e5d8390f3e1
+
+NVIDIA source: f2d29fea48a920b608c2e750d25ebfe06e0288c2; AMD source: 5abf5e339654a07935ed4b27d3a696c1d3f61f0c; release tag points to the NVIDIA commit. Excludes Linux assets, prereleases, other repositories and later commits.

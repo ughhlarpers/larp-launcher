@@ -21,8 +21,8 @@ sealed partial class Launcher {
         } finally {if(File.Exists(temp))File.Delete(temp);}
     }
     static bool HasRuntimeFiles(string folder) {
-        string shaders=Path.Combine(folder,"shader-replace");
         folder=IceAmd.Bin(folder);
+        string shaders=Path.Combine(folder,"shader-replace");
         return File.Exists(Path.Combine(folder,"larp.exe")) && File.Exists(Path.Combine(folder,"D3D12","D3D12Core.dll")) &&
             Directory.Exists(shaders) && Directory.EnumerateFiles(shaders,"*.dxil").Any();
     }
@@ -37,88 +37,17 @@ sealed partial class Launcher {
         }catch(IOException){}catch(UnauthorizedAccessException){}
         setup.Tag=ready;setup.Image=ready?readyCheck:null;
         bool configured=ready;
-        play.Text=configured || (lastPlay!=null && File.Exists(game.Text))?"play":"set up game";setup.Visible=configured;
         if(homeOptions!=null)homeOptions(configured);
+        else{
+            play.Text=lastPlay!=null && File.Exists(game.Text)?"play again":configured?"play":"set up game";
+            setup.Visible=configured;
+        }
         setup.AccessibleName=ready?"guided setup, ready to launch":"guided setup";
         ApplyHelp(setup);
     }
-    internal async Task<Release> FindSetupRelease(string title, bool amd) {
-        if (!File.Exists(title) || !String.Equals(Path.GetFileName(title), "game_scarlett_master.exe", StringComparison.OrdinalIgnoreCase))
-            throw new IOException("choose the folder containing game_scarlett_master.exe");
-        var rows = await Task.Run(() => Packages.Discover(amd, false));
-        var release = rows.FirstOrDefault();
-        if (release == null) throw new IOException("no verified Windows release found for this graphics card");
-        return release;
-    }
+    Task<HardwareProfile> hardwareRead;
+    Task<HardwareProfile> LocalHardware() { return hardwareRead ?? (hardwareRead=Task.Run(()=>HardwareProfile.Detect())); }
 
-    internal async Task ApplySetup(string title, Release release) {
-        if (!File.Exists(title)) throw new IOException("the game file is no longer available");
-        string folder = Path.Combine(root, release.Folder);
-        if (!Directory.Exists(folder)) await Task.Run(() => Packages.Install(root, release));
-        if (!HasRuntimeFiles(folder))
-            throw new IOException("the installed runtime is incomplete; check the version folder before retrying");
-        game.Text = title;
-        channel.SelectedIndex = release.amdChannel ? 1 : 0;
-        provider.SelectedIndex = 0;
-        Versions(release.Folder);
-        SaveProfile();
-        Page(home);
-        EnabledState();
-        status.Text = "ready to play · " + release.Folder;
-    }
-
-    async void OptionalSetup(Form owner, bool nvidia) {
-        using(var dialog=new LauncherWindow {Text="optional setup",Font=Font,BackColor=Color.Black,ForeColor=Color.WhiteSmoke,
-                ClientSize=new Size(570,460),StartPosition=FormStartPosition.CenterParent,MaximizeBox=false,MinimizeBox=false}) {
-            var panel=new FlowLayoutPanel {Dock=DockStyle.Fill,Padding=new Padding(16),FlowDirection=FlowDirection.TopDown,WrapContents=false,AutoScroll=false};
-            dialog.Controls.Add(panel);
-            Action<string> explain=text=>panel.Controls.Add(new Label {Text=text,AutoSize=true,MaximumSize=new Size(510,0)});
-            var result=new Label {AutoSize=true,MaximumSize=new Size(510,0)};
-            bool installing=false;
-            Action<string,string> addInstaller=(label,arguments)=>{
-                var button=Btn(label); panel.Controls.Add(button);
-                button.Click+=async delegate {
-                    string winget=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Microsoft","WindowsApps","winget.exe");
-                    if(!File.Exists(winget)){result.Text="Windows Package Manager is missing. Use the publisher links in the guide.";return;}
-                    if(MessageBox.Show(dialog,"Install "+label+" on this PC using Windows Package Manager? The installer may ask for administrator permission.",
-                        "optional install",MessageBoxButtons.OKCancel)!=DialogResult.OK)return;
-                    installing=true;panel.Enabled=false;
-                    try {
-                        using(var proc=Process.Start(new ProcessStartInfo(winget,"install --source winget --exact --id "+arguments){UseShellExecute=false})){
-                            result.Text="waiting for the installer…";
-                            await Task.Run(()=>proc.WaitForExit());
-                            result.Text=proc.ExitCode==0?"installer finished": "installer exit code "+proc.ExitCode+". Check the installer output or open the guide.";
-                        }
-                    }catch(Exception ex){result.Text=ex.Message;}
-                    finally{installing=false;panel.Enabled=true;}
-                };
-            };
-            Action<string,Action> action=(label,run)=>{var b=Btn(label);panel.Controls.Add(b);b.Click+=delegate{try{run();}catch(Exception ex){result.Text=ex.Message;}};};
-            if(nvidia){
-                explain("optional NVIDIA driver profile · applies to all copies named larp.exe and game_scarlett_master.exe. Export existing custom profiles in Inspector first.");
-                addInstaller("nvidia profile inspector","Orbmu2k.nvidiaProfileInspector");
-                action("open cnf profile in inspector",delegate{
-                    string exe=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Microsoft","WinGet","Links","nvidiaProfileInspector.exe");
-                    if(!File.Exists(exe))using(var pick=new OpenFileDialog{Title="select NVIDIA Profile Inspector",Filter="NVIDIA Profile Inspector|nvidiaProfileInspector.exe"}){
-                        if(pick.ShowDialog(dialog)!=DialogResult.OK)return;
-                        exe=pick.FileName;
-                    }
-                    if(MessageBox.Show(dialog,"Import cnf into the NVIDIA driver? This sets 0x001ABC0F to 0x80000000 for both executable names.",
-                        "apply optional driver profile",MessageBoxButtons.OKCancel)!=DialogResult.OK)return;
-                    Process.Start(new ProcessStartInfo(exe,"-mergeImport \""+SetupResource("cnf.nip")+"\""){UseShellExecute=true});
-                });
-                action("profile instructions and undo",()=>Process.Start("notepad.exe","\""+SetupResource("nvidia-guide.txt")+"\""));
-            }
-            action("windows graphics preferences",()=>Process.Start("ms-settings:display-advancedgraphics"));
-            explain("source builds only · prebuilt runtimes can skip these tools. The C++ workload includes the Windows SDK with the x64 shader compiler.");
-            addInstaller("rustup","Rustlang.Rustup");
-            addInstaller("visual studio 2022 c++ build tools","Microsoft.VisualStudio.2022.BuildTools --override \"--wait --passive --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended\"");
-            action("source build instructions",()=>Process.Start(SetupResource("source-build-tools.html")));
-            panel.Controls.Add(result);
-            dialog.FormClosing+=delegate(object sender,FormClosingEventArgs e){if(installing)e.Cancel=true;};
-            await Inline(dialog);
-        }
-    }
     static readonly Regex LegacyGameDir=new Regex(@"^[ \t]*game_dir[ \t]*=[^\r\n]*(?:\r\n|\n|\r|$)",RegexOptions.Multiline|RegexOptions.IgnoreCase);
     static string ReadPackageOptions(string file){
         if(!File.Exists(file))return "";
@@ -139,73 +68,236 @@ sealed partial class Launcher {
         if(graphics.Exists && graphics.Length==34411776)return "";
         return "graphics database missing or unexpected size. Choose a complete game folder, or restore data\\ttdb\\graphics\\ttdb_graphics.ttpf from your own matching copy (upstream reference: 34,411,776 bytes).";
     }
-    async void ShowGuidedSetup() {
-        using (var dialog = new LauncherWindow { Text="guided setup", Font=Font, BackColor=Color.Black, ForeColor=Color.WhiteSmoke,
-                ClientSize=new Size(530,330), FormBorderStyle=FormBorderStyle.FixedDialog, MaximizeBox=false, MinimizeBox=false,
-                StartPosition=FormStartPosition.CenterParent, AutoScaleMode=AutoScaleMode.Dpi }) {
-            var list = new FlowLayoutPanel { Dock=DockStyle.Fill, FlowDirection=FlowDirection.TopDown, WrapContents=false,
-                Padding=new Padding(18), AutoScroll=false };
-            dialog.Controls.Add(list);
-            var path = new TextBox { Width=465, ReadOnly=true, Text=File.Exists(game.Text)?Path.GetDirectoryName(game.Text):"" };
-            var browse = Btn("choose game folder");
-            var gpu = List(); gpu.Width=220; Choices(gpu,"nvidia","amd"); gpu.SelectedIndex=channel.SelectedIndex>0?1:0;
-            var message = new Label { AutoSize=true, MaximumSize=new Size(460,0), Text="choose the folder that contains game_scarlett_master.exe. we’ll find the matching build." };
-            var next = Btn("check setup");
-            var tools=Btn("optional tools and driver setup");tools.Click+=delegate {OptionalSetup(dialog,gpu.SelectedIndex==0);};
-            foreach (var item in new Control[]{new Label{Text="game folder",AutoSize=true},path,browse,
-                    new Label{Text="graphics card",AutoSize=true},gpu,message,next,tools}) list.Controls.Add(item);
-            var issue=new Label{AutoSize=true,MaximumSize=new Size(470,0),ForeColor=Color.Wheat};
-            var fix=Btn("remove invalid game_dir option");list.Controls.Add(issue);list.Controls.Add(fix);
-            string ini=Path.Combine(root,"options.ini"),original="";
-            Action inspect=delegate{
-                try{
-                    original=ReadPackageOptions(ini);fix.Visible=LegacyGameDir.IsMatch(original);
-                    var findings=GameFileIssue(path.Text);
-                    issue.Text=findings+(fix.Visible?"\npackage options.ini contains game_dir, which upstream rejects.":"");
-                    issue.Visible=issue.Text.Length>0;
-                }catch(Exception ex){fix.Visible=false;issue.Visible=true;issue.Text="file check unavailable: "+ex.Message;}
-            };
-            fix.Click+=delegate{
-                if(MessageBox.Show(dialog,"Remove game_dir entries from the package options.ini? A backup is kept beside the file. Your game files stay in place.","repair package options",MessageBoxButtons.OKCancel)!=DialogResult.OK)return;
-                try{FixPackageOptions(ini,original);inspect();message.Text="package options repaired; backup saved beside options.ini";}catch(Exception ex){message.Text=ex.Message;}
-            };
-            path.TextChanged+=delegate{inspect();};inspect();
-            Release reviewed=null;
-            bool working=false;
-            Action reset=delegate {reviewed=null;next.Text="check setup";message.Text="check the release for this folder and graphics card.";};
-            gpu.SelectedIndexChanged+=delegate { reset(); };
-            browse.Click+=delegate {
-                using(var pick=new FolderBrowserDialog {Description="choose the folder containing game_scarlett_master.exe",ShowNewFolderButton=false,SelectedPath=path.Text}) {
-                    if(pick.ShowDialog(dialog)==DialogResult.OK){path.Text=pick.SelectedPath;reset();}
-                }
-            };
-            next.Click+=async delegate {
-                if(working)return;
-                working=true; busy=true;
-                tools.Enabled=next.Enabled=browse.Enabled=gpu.Enabled=false;
-                try {
-                    string title=Path.Combine(path.Text,"game_scarlett_master.exe");
-                    if(path.Text.Length==0)throw new IOException("choose your game folder first");
-                    if(reviewed==null){
-                        message.Text="checking official releases…";
-                        reviewed=await FindSetupRelease(title,gpu.SelectedIndex==1);
-                        var asset=Packages.WindowsAsset(reviewed);
-                        bool exists=Directory.Exists(Path.Combine(root,reviewed.Folder));
-                        message.Text=(exists ? "use installed runtime " : "download and verify ") + asset.name +
-                            (exists ? "" : " (" + (asset.size/1048576.0).ToString("0.0") + " MiB)") +
-                            Environment.NewLine + Path.Combine(root,reviewed.Folder);
-                        next.Text="finish setup";
-                    }else{
-                        message.Text="preparing the runtime…";
-                        await ApplySetup(title,reviewed);
-                        working=false;
-                        dialog.Close();
+    void ShowGuidedSetup(){OpenHardwareSetup(true);}
+    void ShowHardwareMatch(){OpenHardwareSetup(false);}
+
+    async void OpenHardwareSetup(bool configuring) {
+        if(busy)return;
+        busy=true;EnabledState();
+        status.Text="reading graphics hardware…";
+        try {
+            var pc=await LocalHardware();
+            if(IsDisposed || Disposing)return;
+            using(var dialog=new LauncherWindow {Text=configuring?"game setup":"hardware match", Font=Font,BackColor=Color.Black,ForeColor=Color.WhiteSmoke,
+                    ClientSize=new Size(620,470), StartPosition=FormStartPosition.CenterParent, AutoScaleMode=AutoScaleMode.Dpi}) {
+                var content=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=4,Padding=new Padding(12,8,12,8)};
+                content.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+                content.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+                content.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+                content.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+                content.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+                dialog.Controls.Add(content);
+                var heading=new Label{Name="setupStep",AutoSize=true,Dock=DockStyle.Fill,Padding=new Padding(0,4,0,8)};
+                content.Controls.Add(heading,0,0);
+                var body=new Panel{Dock=DockStyle.Fill,Margin=Padding.Empty};
+                content.Controls.Add(body,0,1);
+                var gamePage=SetupStepPage(body);var buildPage=SetupStepPage(body);var reviewPage=SetupStepPage(body);
+                var folder=new TextBox{Name="setupFolder",ReadOnly=true,Text=File.Exists(game.Text)?Path.GetDirectoryName(game.Text):"",
+                    BackColor=Color.FromArgb(24,24,24),ForeColor=Color.WhiteSmoke,AccessibleName="Game folder"};
+                var choose=Btn("Choose game folder");choose.Name="setupChooseFolder";
+                SetupStepRow(gamePage,null,SetupCaption("Choose the folder containing your own game_scarlett_master.exe and its data folder."));
+                SetupStepRow(gamePage,"Game folder",folder);SetupStepRow(gamePage,null,choose);
+                var adapter=List(false);adapter.AccessibleName="graphics card";
+                adapter.Items.AddRange(pc.Adapters.ToArray());
+                if(pc.Adapters.Count==1)adapter.SelectedIndex=0;
+                SetupStepRow(buildPage,"Graphics card",adapter);
+                var target=List(false);target.AccessibleName="comparison resolution";
+                target.Items.AddRange(new[]{"Game setting","1920x1080","2560x1440","3840x2160"});
+                if(!String.IsNullOrEmpty(resolution.Text) && !target.Items.Contains(resolution.Text))target.Items.Add(resolution.Text);
+                target.SelectedItem=target.Items.Contains(resolution.Text)?resolution.Text:"Game setting";
+                SetupStepRow(buildPage,"Compare at",target);
+                var system=SetupCaption("");if(!configuring)SetupStepRow(buildPage,null,system);
+                var summary=SetupCaption("");SetupStepRow(buildPage,null,summary);
+                var options=List(false);options.Name="setupRuntime";options.AccessibleName="runtime build";
+                var manual=new CheckBox{Text="Show builds with installation tests only",AutoSize=true};
+                var locate=Btn("Use an existing runtime…");
+                if(configuring){SetupStepRow(buildPage,"Build",options);SetupStepRow(buildPage,null,manual);SetupStepRow(buildPage,null,locate);}
+                LocalRuntime local=null;
+                var chosenFolder=SetupCaption("");var chosenBuild=SetupCaption("");var detail=SetupCaption("");
+                SetupStepRow(reviewPage,"Game folder",chosenFolder);SetupStepRow(reviewPage,"Build",chosenBuild);
+                SetupStepRow(reviewPage,null,detail);
+                var optional=Btn("Optional graphics setup");optional.Name="setupOptional";
+                SetupStepRow(reviewPage,null,optional);
+                SetupStepRow(reviewPage,null,SetupCaption("You can finish now and review graphics setup later in Settings."));
+                var fix=Btn("Repair package option");SetupStepRow(reviewPage,null,fix);
+                var message=SetupCaption("");message.Name="setupMessage";message.ForeColor=Color.Wheat;
+                content.Controls.Add(message,0,2);
+                var buttons=new FlowLayoutPanel{AutoSize=true,Dock=DockStyle.Fill,WrapContents=true,Margin=Padding.Empty};
+                content.Controls.Add(buttons,0,3);
+                var back=Btn("Back");back.Name="setupBack";
+                var next=Btn("Next");next.Name="setupNext";
+                var apply=Btn("Finish setup");apply.Name="setupFinish";var close=Btn(configuring?"Cancel":"Done");close.Name="setupCancel";
+                buttons.Controls.AddRange(new Control[]{back,next,apply,close});
+                bool working=false;
+                int step=configuring?0:1;
+                string finishedBuild=null;
+                string reviewedIni="",ini=Path.Combine(root,"options.ini");
+                Action updateDetails=delegate{
+                    gamePage.Parent.Visible=configuring && step==0;
+                    buildPage.Parent.Visible=step==1;
+                    reviewPage.Parent.Visible=configuring && step==2;
+                    heading.Text=!configuring?"Hardware match":new[]{"Step 1 of 3 · Game files","Step 2 of 3 · Choose a build","Step 3 of 3 · Review and finish"}[step];
+                    back.Visible=configuring && step>0;next.Visible=configuring && step<2;apply.Visible=configuring && step==2;
+                    if(!configuring)return;
+                    bool titleFound=folder.Text.Length>0 && File.Exists(Path.Combine(folder.Text,"game_scarlett_master.exe"));
+                    bool folderReady=false;
+                    string issue="";
+                    try{
+                        if(titleFound){
+                            var sourceData=new FileInfo(Path.Combine(folder.Text,"data","ttdb","graphics","ttdb_graphics.ttpf"));
+                            folderReady=sourceData.Exists && sourceData.Length>0;
+                            issue=GameFileIssue(folder.Text);
+                        }else if(folder.Text.Length>0)issue="The selected folder does not contain game_scarlett_master.exe.";
+                        reviewedIni=ReadPackageOptions(ini);fix.Visible=LegacyGameDir.IsMatch(reviewedIni);
+                    }catch(IOException ex){issue=ex.Message;}catch(UnauthorizedAccessException ex){issue=ex.Message;}
+                    var item=options.SelectedItem as Release;
+                    var existing=options.SelectedItem as LocalRuntime;
+                    chosenFolder.Text=folder.Text;
+                    chosenBuild.Text=options.SelectedItem==null?"":options.SelectedItem.ToString();
+                    detail.Text=item!=null?CuratedCatalog.Receipt(item)+"\nDownload "+item.assets[0].name+" · "+(item.assets[0].size/1048576.0).ToString("0.0")+" MiB.":
+                        existing!=null?"Finish setup copies the runtime and checks its files against the original package.":
+                        "Finish setup uses your installed build.";
+                    bool buildReady=options.SelectedIndex>=0 && pc.WindowsX64;
+                    if(step==0)message.Text=issue.Length>0?issue:folderReady?"Game files found. Choose Next to select a build.":"";
+                    else if(step==1)message.Text=!pc.WindowsX64?"The available builds require 64-bit Windows.":
+                        buildReady?"Choose Next to review this build.":options.Items.Count>0?"Choose a build to continue.":
+                        manual.Visible?"To see more options, select “Show builds with installation tests only,” or use an existing runtime.":
+                        adapter.SelectedIndex<0 && adapter.Items.Count>0?"Select the graphics card you use for the game.":"Use an existing runtime to continue.";
+                    else{
+                        message.Text=issue;
+                        if(LegacyGameDir.IsMatch(reviewedIni))message.Text+=(message.Text.Length==0?"":"\n")+"Package options contain an invalid game_dir setting.";
                     }
-                }catch(Exception ex){reviewed=null;next.Text="check setup";message.Text=ex.Message;}
-                finally {working=false;busy=false;tools.Enabled=next.Enabled=browse.Enabled=gpu.Enabled=true;EnabledState();}
-            };
-            dialog.FormClosing+=delegate(object sender,FormClosingEventArgs e){if(working)e.Cancel=true;};
-            await Inline(dialog);
-        }
+                    next.Enabled=!working && folderReady && (step==0 || buildReady);apply.Enabled=!working && folderReady && buildReady;
+                };
+                Action updateMatch=delegate{
+                    var gpu=adapter.SelectedItem as AdapterInfo;
+                    system.Text="Windows "+(pc.Os.Length>0?pc.Os:"version unknown")+" · "+(pc.Cpu.Length>0?pc.Cpu:"CPU unknown")+
+                        (pc.RamGiB>0?" · "+pc.RamGiB+" GiB RAM":"")+(gpu!=null?" · driver "+gpu.Driver:"");
+                    Release recommended;
+                    string reason=CuratedCatalog.Recommendation(pc,gpu,target.Text,out recommended);
+                    if(pc.Adapters.Count==0 && pc.WindowsX64)reason="Windows could not identify a graphics adapter. You can use an installed build.";
+                    var available=CuratedCatalog.ForAdapter(pc,gpu);
+                    if(pc.WindowsX64 && gpu!=null && available.Count==0)
+                        reason=configuring?"No catalog build has a gameplay test for this GPU family.":reason+" No catalog download has passed gameplay testing for this GPU family.";
+                    summary.Text=reason;
+                    if(configuring){
+                        string keep=options.SelectedItem as string;
+                        var previous=options.SelectedItem as Release;
+                        var selectedLocal=options.SelectedItem as LocalRuntime;
+                        options.Items.Clear();
+                        foreach(string id in version.Items)if(HasRuntimeFiles(Path.Combine(root,id)))options.Items.Add(id);
+                        foreach(var release in available)if(!options.Items.Contains(release.Folder))options.Items.Add(release);
+                        var extra=CuratedCatalog.InstallOnly(pc,gpu).Where(r=>!options.Items.Contains(r.Folder)).ToList();
+                        manual.Visible=extra.Count>0;
+                        if(manual.Checked)foreach(var release in extra)options.Items.Add(release);
+                        if(local!=null)options.Items.Add(local);
+                        if(keep!=null && options.Items.Contains(keep))options.SelectedItem=keep;
+                        else if(selectedLocal!=null && selectedLocal==local)options.SelectedItem=selectedLocal;
+                        else if(version.SelectedIndex>=0 && options.Items.Contains(version.Text))options.SelectedItem=version.Text;
+                        else{
+                            var selected=options.Items.OfType<Release>().FirstOrDefault(x=>(previous!=null && previous.Folder==x.Folder) || (recommended!=null && recommended.Folder==x.Folder));
+                            if(selected!=null)options.SelectedItem=selected;
+                        }
+                    }
+                    updateDetails();
+                };
+                adapter.SelectedIndexChanged+=delegate{manual.Checked=false;updateMatch();};target.SelectedIndexChanged+=delegate{updateMatch();};
+                manual.CheckedChanged+=delegate{updateMatch();};
+                options.SelectedIndexChanged+=delegate{updateDetails();};
+                folder.TextChanged+=delegate{updateDetails();};
+                back.Click+=delegate{
+                    if(working || step<=0)return;
+                    step--;updateDetails();
+                    if(step==0)choose.Focus();else options.Focus();
+                };
+                next.Click+=delegate{
+                    updateDetails();
+                    if(working || step>=2 || !next.Enabled)return;
+                    step++;updateDetails();
+                    if(step==2)apply.Focus();else if(adapter.SelectedIndex<0 && adapter.Items.Count>0)adapter.Focus();else options.Focus();
+                };
+                locate.Click+=async delegate{
+                    if(working)return;
+                    using(var pick=new OpenFileDialog{Title="Choose larp.exe in a supported Windows runtime",Filter="Installed LARP runtime|larp.exe",CheckFileExists=true}){
+                        if(pick.ShowDialog(dialog)!=DialogResult.OK)return;
+                        try{
+                            working=true;content.Enabled=false;message.Text="Checking the runtime executable…";
+                            string filename=pick.FileName;
+                            local=await Task.Run(()=>LocalRuntime.Locate(filename));
+                            string id=local.Build.Release().Folder;
+                            if(options.Items.Contains(id)){
+                                var verified=local.Build;local=null;
+                                string installed=Path.Combine(IceAmd.Bin(Path.Combine(root,id)),"larp.exe");
+                                if(!await Task.Run(()=>Imports.Hash(installed)==verified.BinSha))
+                                    throw new IOException("An existing build already uses this folder with a different executable. Its files have been preserved.");
+                                updateMatch();options.SelectedItem=id;
+                            }else{updateMatch();options.SelectedItem=local;}
+                            working=false;updateDetails();
+                        }catch(Exception ex){working=false;updateDetails();message.Text=ex.Message;}
+                        finally{content.Enabled=true;}
+                    }
+                };
+                choose.Click+=delegate{
+                    using(var pick=new FolderBrowserDialog {Description="Choose the folder containing game_scarlett_master.exe",SelectedPath=folder.Text,ShowNewFolderButton=false})
+                        if(pick.ShowDialog(dialog)==DialogResult.OK)folder.Text=pick.SelectedPath;
+                };
+                optional.Click+=delegate{var gpu=adapter.SelectedItem as AdapterInfo;OptionalSetup(dialog,gpu!=null && gpu.Vendor=="nvidia");};
+                fix.Click+=delegate{
+                    if(MessageBox.Show(dialog,"Remove invalid game_dir entries from package options? A backup is kept beside options.ini.","repair package options",MessageBoxButtons.OKCancel)!=DialogResult.OK)return;
+                    try{FixPackageOptions(ini,reviewedIni);updateDetails();}catch(Exception ex){message.Text=ex.Message;}
+                };
+                apply.Click+=async delegate{
+                    updateDetails();
+                    if(working || step!=2 || !apply.Enabled)return;
+                    var release=options.SelectedItem as Release;
+                    var existing=options.SelectedItem as LocalRuntime;
+                    string id=release!=null?release.Folder:existing!=null?existing.Build.Release().Folder:options.SelectedItem as string;
+                    string title=Path.Combine(folder.Text,"game_scarlett_master.exe");
+                    try{
+                        if(id==null || !File.Exists(title))throw new IOException("Choose your game folder and runtime.");
+                        if(GameSession.Find(title,HasPackage()?PackageExe:null).Count!=0)throw new IOException("Close the current game before changing its setup.");
+                        working=true;content.Enabled=false;
+                        if(release!=null){
+                            if(manual.Checked)CuratedCatalog.ConfirmInstallOnly(release,pc,adapter.SelectedItem as AdapterInfo);
+                            message.Text="Downloading and checking the build…";await Task.Run(()=>InstallBuild(release));
+                        }else if(existing!=null){
+                            message.Text="Copying and verifying the local runtime…";await Task.Run(()=>existing.CopyInto(root));
+                        }
+                        if(!HasRuntimeFiles(Path.Combine(root,id)))throw new IOException("The installed runtime is incomplete.");
+                        game.Text=title;
+                        if(release!=null){int si=SourceIndex(release.source.Id);if(si>=0)provider.SelectedIndex=si;channel.SelectedIndex=release.amdChannel?1:0;}
+                        Versions(id);
+                        if(!String.Equals(version.SelectedItem as string,id,StringComparison.OrdinalIgnoreCase))throw new IOException("The selected build is no longer available. Go back and choose another build.");
+                        WriteProfile(true);finishedBuild=id;
+                        working=false;dialog.Close();
+                    }catch(Exception ex){message.Text=ex.Message;}
+                    finally{working=false;if(!dialog.IsDisposed)content.Enabled=true;}
+                };
+                close.Click+=delegate{dialog.Close();};
+                dialog.FormClosing+=delegate(object sender,FormClosingEventArgs args){if(working)args.Cancel=true;};
+                updateMatch();status.Text="";await Inline(dialog,!configuring);
+                if(finishedBuild!=null && !IsDisposed && !Disposing){Page(home);status.Text="ready to play · "+BuildCaption(finishedBuild);}
+            }
+        }catch(Exception ex){status.Text=ex.Message;}
+        finally{busy=false;if(!IsDisposed)EnabledState();}
+    }
+
+    static TableLayoutPanel SetupStepPage(Panel host){
+        var viewport=new Panel{Dock=DockStyle.Fill,AutoScroll=true,Margin=Padding.Empty};
+        var grid=new TableLayoutPanel{Dock=DockStyle.Top,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,ColumnCount=2};
+        grid.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+        viewport.Controls.Add(grid);host.Controls.Add(viewport);return grid;
+    }
+    static Label SetupCaption(string text){
+        return new Label{Text=text,AutoSize=true,Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleLeft,Margin=new Padding(0,3,0,5)};
+    }
+    static void SetupStepRow(TableLayoutPanel grid,string title,Control control){
+        int row=grid.RowCount++;grid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        if(title!=null)grid.Controls.Add(new Label{Text=title,AutoSize=true,Anchor=AnchorStyles.Left,Margin=new Padding(0,4,12,4)},0,row);
+        if(control is Button || control is CheckBox)control.Anchor=AnchorStyles.Left;
+        control.Margin=new Padding(0,3,0,5);
+        grid.Controls.Add(control,title==null?0:1,row);
+        if(title==null)grid.SetColumnSpan(control,2);
+        if(control is TextBox)control.Dock=DockStyle.Fill;
     }
 }

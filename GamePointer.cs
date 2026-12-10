@@ -74,7 +74,7 @@ sealed partial class Launcher {
             if(m.WParam.ToInt32()==QuitShortcut && quitRegistered){
                 var stop=sessions.Controls.Find("close-"+pointerGame.Id,true);
                 ReleasePointer();RestoreWindow();Page(home);
-                if(stop.Length==1)((Button)stop[0]).PerformClick();
+                if(stop.Length==1 && stop[0].Tag is GameSession)CloseGame((GameSession)stop[0].Tag);
                 else status.Text="choose close game to finish this session";
                 return;
             }
