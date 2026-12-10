@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -17,7 +17,7 @@ using System.Windows.Forms;
 [assembly: System.Reflection.AssemblyInformationalVersion(LauncherIdentity.Display)]
 
 internal static class LauncherIdentity {
-    internal const string Number = "0.8.0";
+    internal const string Number = "0.8.1";
     internal const string Suffix = "";
     internal const string Display = Number + Suffix;
 

@@ -1,4 +1,4 @@
-# Windows 0.8.0 launcher guide
+# Windows 0.8.1 launcher guide
 
 **Home** opens the last-played configuration. Choose a named preset in the bottom bar to switch builds, menus or controls. **Edit preset** shows the choices before you save. During play, save your progress, switch to the launcher with **Alt+Tab**, then choose **Close game** on Home. The launcher requests a normal exit. If the game is still open after eight seconds, you can choose whether to force it closed. **Return to game** brings the game window back to the front.
 
@@ -21,7 +21,7 @@ If no build appears for your GPU, **Show builds with installation tests only** l
 
 ![Optional NVIDIA setup with Install Inspector and Skip available](screenshots/rc-080-nvidia-setup.png)
 
-**Upgrade in place.** Save, close the game and launcher, then replace only `LarpLauncher.exe` in your existing portable launcher folder. Leave `profile`, runtimes, saves and mods in place. Open the replacement and check your last-played setup and presets. [Download the stable executable](https://github.com/ughhlarpers/larp-launcher/releases/download/v0.8.0/LarpLauncher.exe)
+**Upgrade in place.** Save, close the game and launcher, then replace only `LarpLauncher.exe` in your existing portable launcher folder. Leave `profile`, runtimes, saves and mods in place. Open the replacement and check your last-played setup and presets. [Download the stable executable](https://github.com/ughhlarpers/larp-launcher/releases/download/v0.8.1/LarpLauncher.exe)
 
 **Optional side-by-side test.** Copy your portable installation first and replace the executable in the copy. For isolated gameplay, select a separate save directory and shader cache before playing. Copied settings can still point at the originals.
 

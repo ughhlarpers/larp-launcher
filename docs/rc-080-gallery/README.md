@@ -1,6 +1,6 @@
-# Windows 0.8.0 screenshot gallery
+# Windows 0.8.1 screenshot gallery
 
-These screenshots show the interface shipped in Windows 0.8.0. They were captured from [0.8.0-rc.2](https://github.com/ughhlarpers/larp-launcher/releases/tag/v0.8.0-rc.2) using a disposable example profile. Select an image to see the full window. [0.8.0 release](https://github.com/ughhlarpers/larp-launcher/releases/tag/v0.8.0) · [Back to the launcher guide](../../README.md)
+These screenshots show the interface shared by Windows 0.8.0 and 0.8.1. They were captured from [0.8.0-rc.2](https://github.com/ughhlarpers/larp-launcher/releases/tag/v0.8.0-rc.2) using a disposable example profile. Select an image to see the full window. [0.8.1 release](https://github.com/ughhlarpers/larp-launcher/releases/tag/v0.8.1) · [Back to the launcher guide](../../README.md)
 
 ## Play and presets
 

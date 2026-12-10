@@ -18,7 +18,7 @@ With the game closed, **Share a 20-second test** sends **Testing Rich Presence**
 
 ## Publisher setup
 
-The official Windows 0.8.0 release uses the project's registered **LARP Launcher** application. Discord supplies the application name. The card requests the same badge shown in the launcher through a public image URL pinned to a repository commit. Discord handles the image fetch. [Badge artwork](https://raw.githubusercontent.com/ughhlarpers/larp-launcher/6da5b6a2972168d1a167fdef4ca451223d8980a8/assets/larp-badge.png) · [Discord activity images](https://docs.discord.com/developers/events/gateway-events#activity-object-activity-asset-image)
+The official Windows 0.8.1 release uses the project's registered **LARP Launcher** application. Discord supplies the application name. The card requests the same badge shown in the launcher through a public image URL pinned to a repository commit. Discord handles the image fetch. [Badge artwork](https://raw.githubusercontent.com/ughhlarpers/larp-launcher/6da5b6a2972168d1a167fdef4ca451223d8980a8/assets/larp-badge.png) · [Discord activity images](https://docs.discord.com/developers/events/gateway-events#activity-object-activity-asset-image)
 
 On December 10, 2026 the Windows Discord desktop app acknowledged an earlier **Testing Rich Presence** card and its removal 20 seconds later. The updated badge and both session labels were tested through an isolated Discord connection. A second-account visual check of the badge is still pending.
 

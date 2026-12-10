@@ -1,8 +1,8 @@
-LARP Launcher 0.8.0 | Windows security notes
+LARP Launcher 0.8.1 | Windows security notes
 
 The Windows executable is unsigned. For the SHA-256 hashes of the release
 assets, the Defender version used and the tests performed, see:
-https://github.com/ughhlarpers/larp-launcher/releases/download/v0.8.0/VERIFICATION.txt
+https://github.com/ughhlarpers/larp-launcher/releases/download/v0.8.1/VERIFICATION.txt
 
 Discord Rich Presence is opt-in. The launcher connects to the local Discord
 client to publish the enabled activity fields. Custom Home artwork is
