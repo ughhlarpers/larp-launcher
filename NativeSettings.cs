@@ -87,9 +87,11 @@ sealed partial class Launcher {
         more.Click+=delegate{
             ChangeView(delegate{settingsLanding.Visible=false;settingsDetail.Visible=true;settingsDetail.BringToFront();back.Focus();});
         };
-        var footer=new Panel{Dock=DockStyle.Top,Height=54,Margin=Padding.Empty};
+        var replay=Btn("Quick tour");replay.Name="settingsQuickTour";replay.Text="Quick tour";replay.Margin=new Padding(10,14,0,0);
+        replay.Click+=delegate{StartQuickTour();};Describe(replay,"Take the three-stop tour of Home, Library and Settings.");
+        var footer=new FlowLayoutPanel{Dock=DockStyle.Top,AutoSize=true,MinimumSize=new Size(0,54),Margin=Padding.Empty};
         footer.Paint+=delegate(object sender,PaintEventArgs e){using(var edge=new Pen(Color.FromArgb(49,49,49)))e.Graphics.DrawLine(edge,0,0,footer.ClientSize.Width,0);};
-        footer.Controls.Add(more);more.Location=new Point(0,14);
+        footer.Controls.AddRange(new Control[]{more,replay});
         int last=stack.RowCount++;stack.RowStyles.Add(new RowStyle(SizeType.AutoSize));stack.Controls.Add(footer,0,last);
         settingsLanding.SizeChanged+=delegate{
             int side=(int)Math.Round(Math.Max(20*DisplayScale,Math.Min(48*DisplayScale,settingsLanding.ClientSize.Width*.044)));

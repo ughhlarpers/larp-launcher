@@ -2,7 +2,7 @@
 
 **Windows 0.7.2** · [Downloads](https://github.com/ughhlarpers/larp-launcher/releases/tag/v0.7.2) · [Release scan record](docs/SCAN-RESULTS-0.7.2.txt)
 
-**Try the Windows 0.8.0 release candidate.** The redesigned launcher adds a three-step setup, automatic NVIDIA Profile Inspector discovery and opt-in Discord activity. To try it alongside 0.7.2, put the executable in a fresh writable folder or replace the executable in a **copy** of your portable installation. [Prerelease download](https://github.com/ughhlarpers/larp-launcher/releases/tag/v0.8.0-rc.1) · [Setup and upgrade guide](docs/black-glass-preview.md)
+**Try Windows 0.8.0-rc.2.** Take the optional quick tour to find presets, mods, custom artwork and Discord activity. To try it alongside 0.7.2, put the executable in a fresh writable folder or replace the executable in a **copy** of your portable installation. [Prerelease download](https://github.com/ughhlarpers/larp-launcher/releases/tag/v0.8.0-rc.2) · [Setup and upgrade guide](docs/black-glass-preview.md)
 
 A Windows launcher for LARP. Use it to install a compatible runtime, launch your own game files, manage saves, prepare pipelines and inspect crashes. **You must supply the complete game folder yourself.** The launcher and runtime are separate downloads.
 

@@ -4,6 +4,10 @@
 
 ## First launch and upgrades
 
+Starting in **0.8.0-rc.2**, **Quick tour** walks through Home, Library and Settings. You can go straight to **Set up game** or **Play**. Choose **Skip** or **Done** to dismiss the tour for this portable profile. Open **Settings → Quick tour** to see it again.
+
+![Quick tour on Home with the preset selector visible](screenshots/rc-080-quick-tour.png)
+
 1. Extract or place the standalone Windows launcher in a writable folder.
 2. Open **Set up game**. On **Game files**, choose the folder containing your own `game_scarlett_master.exe` and its `data` folder. When the launcher finds them, choose **Next**.
 3. On **Choose a build**, check the graphics card and select a runtime. The launcher shows the available test evidence. You can also choose a supported runtime already on your PC. Choose **Next** to review.

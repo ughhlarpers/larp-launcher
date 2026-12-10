@@ -82,11 +82,12 @@ sealed partial class Launcher {
     internal string LibraryModBuild { get { return modBuild.Text; } }
 
     void ShellLayout(){
-        var shell=new TableLayoutPanel{Dock=DockStyle.Fill,RowCount=6,ColumnCount=1,Margin=Padding.Empty,Padding=Padding.Empty};
+        var shell=new TableLayoutPanel{Dock=DockStyle.Fill,RowCount=7,ColumnCount=1,Margin=Padding.Empty,Padding=Padding.Empty};
         shell.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
         shell.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        shell.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         shell.RowStyles.Add(new RowStyle(SizeType.Percent,100));
-        for(int i=2;i<6;i++)shell.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        for(int i=3;i<7;i++)shell.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         Controls.Add(shell);
         var top=new GlassPanel{Dock=DockStyle.Fill,AutoSize=true,MinimumSize=new Size(0,63),ColumnCount=3,RowCount=1,Padding=new Padding(40,0,2,0)};
         AttachCaptionSurface(top);top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
@@ -107,19 +108,21 @@ sealed partial class Launcher {
         }
         homeTab.Click+=delegate{Page(home);};
         top.Controls.Add(nav,1,0);var commands=CaptionActions();commands.Margin=new Padding(12,0,0,0);top.Controls.Add(commands,2,0);shell.Controls.Add(top,0,0);
-        pages.Dock=DockStyle.Fill;pages.Margin=Padding.Empty;shell.Controls.Add(pages,0,1);
-        sessions.Margin=Padding.Empty;shell.Controls.Add(sessions,0,2);
+        SetupQuickTour();shell.Controls.Add(quickTourBar,0,1);
+        pages.Dock=DockStyle.Fill;pages.Margin=Padding.Empty;shell.Controls.Add(pages,0,2);
+        sessions.Margin=Padding.Empty;shell.Controls.Add(sessions,0,3);
         status.AutoSize=true;status.Anchor=AnchorStyles.Left;status.ForeColor=LauncherStyle.Muted;
         status.Margin=new Padding(24,5,24,6);status.Visible=false;
         pages.Resize+=delegate{status.MaximumSize=new Size(Math.Max(80,pages.Width-status.Margin.Horizontal),0);};
         status.TextChanged+=delegate{status.Visible=!String.IsNullOrWhiteSpace(status.Text);};
-        shell.Controls.Add(status,0,3);shell.Controls.Add(details,0,4);shell.Controls.Add(updateNotice,0,5);
+        shell.Controls.Add(status,0,4);shell.Controls.Add(details,0,5);shell.Controls.Add(updateNotice,0,6);
     }
     GameSession activeHomeSession;
     void ReturnToSession(GameSession session){
         try{session.Act(false);}catch(Exception ex){status.Text=ex.Message;}
     }
     void UpdateSessionFooter(){
+        UpdateTourVisibility();
         foreach(Control row in sessions.Controls)foreach(Control item in row.Controls){
             if(item.Name=="primarySessionLabel" || (activeHomeSession!=null && item.Name=="close-"+activeHomeSession.Id))
                 item.Visible=activePage!=home;
@@ -161,6 +164,7 @@ sealed partial class Launcher {
         dock.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         var label=new Label{Text="Preset",BackColor=Color.Transparent,AutoSize=true,Anchor=AnchorStyles.Left,ForeColor=LauncherStyle.Muted,Margin=new Padding(0,0,10,0)};
         homePreset.Name="homePreset";homePreset.AccessibleName="Preset";homePreset.Dock=DockStyle.None;
+        Describe(homePreset,"Choose which saved setup Play will use.");
         var presetField=new Panel{Dock=DockStyle.Fill,Margin=Padding.Empty,Size=homePreset.Size};
         presetField.Controls.Add(homePreset);
         presetField.Layout+=delegate{

@@ -18,7 +18,7 @@ using System.Windows.Forms;
 
 internal static class LauncherIdentity {
     internal const string Number = "0.8.0";
-    internal const string Suffix = "-rc.1";
+    internal const string Suffix = "-rc.2";
     internal const string Display = Number + Suffix;
 
     internal static bool IsNewerStable(Version released) {
@@ -434,6 +434,7 @@ sealed partial class Launcher : LauncherWindow {
         SetNavigation(page);UpdateSessionFooter();
         status.Text = "";
         UpdatePlaySummary();
+        UpdateTourPage();
         AcceptButton = page == home ? play : null;
         });
     }
