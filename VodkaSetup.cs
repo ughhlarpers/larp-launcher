@@ -78,7 +78,11 @@ static class VodkaSetup {
         throw new IOException("Too many runtime download redirects.");
     }
     internal static void InstallComponent(string bin,string[][] rows) {
-        if(!Digest(Target(bin,"vodka.exe"),EngineSha256))throw new IOException("Choose the unmodified VODKA 0.5.4 runtime.");
+        InstallPinnedComponent(bin,"vodka.exe",EngineSha256,rows);
+    }
+    internal static bool MatchesEngine(string bin,string engine,string sha) {return Digest(Target(bin,engine),sha);}
+    internal static void InstallPinnedComponent(string bin,string engine,string sha,string[][] rows) {
+        if(!MatchesEngine(bin,engine,sha))throw new IOException("The installed engine does not match this repair recipe.");
         string status=Status(bin,rows);
         if(status=="Verified")return;
         if(status!="Missing")throw new IOException("Existing files differ; nothing was overwritten.");

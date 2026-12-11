@@ -271,7 +271,7 @@ static class CuratedCatalog {
             throw new IOException("The publisher no longer serves this reviewed file ("+b.Name+"). Check for a launcher update or choose another build.",ex);
         }
     }
-    static IEnumerable<string[]> Libraries(CuratedBuild b){return Rows("RuntimeLibraries.tsv").Where(v=>v.Length==9 && v[0]==b.Sha);}
+    internal static IEnumerable<string[]> Libraries(CuratedBuild b){return Rows("RuntimeLibraries.tsv").Where(v=>v.Length==9 && v[0]==b.Sha);}
     internal static void InstallLibraries(CuratedBuild b,string temp,string bin,bool onlyMissing=false){
         foreach(var group in Libraries(b).GroupBy(v=>v[2])){
             // A newer publisher package may bundle its own SDK. Never mix versions within an SDK.

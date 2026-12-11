@@ -25,3 +25,8 @@ For VODKA 0.5.4, select the build under Library → Installed builds, then use S
 
 Source reference: https://github.com/skuza-oss/vodka/blob/v0.5.4/launcher/src-tauri/src/process.rs
 Tested with a synthetic subprocess: spaced paths, exact cache, stdout/stderr, progress, failure and cancel. Publisher and mod regression tests passed; the exact candidate executable passed Defender's custom scan. These are not a real shader compile, cache-reuse, gameplay or frame-generation result.
+
+## First-open setup review
+Home offers Check game setup or Not now once per launcher profile. The same review is available under Settings → Runtime setup. If no runtime is installed, the first button opens the normal guided game/build setup. For existing installs, the read-only check lists missing and different files separately, and Apply selected fixes asks before downloading. This only repairs absent pinned core files. No unknown build is guessed, and no global GPU, HAGS, or pagefile change is made.
+
+Real package test: VODKA 0.5.2/0.5.4, MiniXS 2.1.1 and DelusionFix 1.7.2. Verified known missing core files, different SDL3 preservation, and an unknown package left untouched. Shader prep was exercised with a synthetic process; no gameplay or speedup claimed.

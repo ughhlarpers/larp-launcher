@@ -80,6 +80,8 @@ sealed partial class Launcher {
         });
         row("Discord activity",settingsActivity,"Manage activity",delegate{NativeSocial.DiscordSettings(this,root);});
         row("Game setup",settingsSetup,"Review setup",delegate{ShowGuidedSetup();});
+        var readiness=SettingsDescription();readiness.Text="Find and fix missing verified runtime files across installed builds.";
+        row("Runtime setup",readiness,"Check installed builds",delegate{ShowRuntimeReadiness();});
         var launch=SettingsDescription();launch.Text="Set the build, mods and resolution for this preset.";
         row("Launch options",launch,"Edit preset",OpenPresetEditor);
         var more=Btn("More settings");more.Text="More settings";more.Name="openMoreSettings";more.AccessibleDescription="Launch defaults, saves, players, mouse and tools";

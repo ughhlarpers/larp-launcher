@@ -1,0 +1,149 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+
+static class RuntimeReadiness {
+    internal static bool FirstReviewDue(string marker) {return !File.Exists(marker);}
+    internal sealed class Plan {
+        internal string Id,Bin,Engine,ExpectedSha,Problem;
+        internal string[][] Rows;
+        internal readonly List<string[][]> Missing=new List<string[][]>();
+        internal string Detail;
+        public override string ToString(){return Launcher.BuildCaption(Id)+" | "+Detail;}
+    }
+    internal static Plan[] Inspect(string root){
+        return Directory.GetDirectories(root).Select(Path.GetFileName).Where(Packages.IsVersion)
+            .Where(id=>File.Exists(RuntimeLayout.Executable(root,id))).OrderBy(id=>id,StringComparer.OrdinalIgnoreCase)
+            .Select(id=>InspectBuild(root,id)).ToArray();
+    }
+    internal static Plan InspectBuild(string root,string id){
+        var plan=new Plan{Id=id};
+        try{
+            if(!Packages.IsVersion(id))throw new IOException("Unsupported build name.");
+            plan.Engine=RuntimeLayout.Executable(root,id);
+            plan.Bin=Path.GetDirectoryName(plan.Engine);
+            var curated=CuratedCatalog.InstalledBuild(id);
+            if(String.Equals(id,VodkaSetup.Build,StringComparison.OrdinalIgnoreCase)){
+                plan.ExpectedSha=VodkaSetup.EngineSha256;
+                plan.Rows=VodkaSetup.ReadManifest().Where(r=>r[0]=="D3D12" || r[0]=="SDL3").ToArray();
+            }else if(curated!=null){
+                plan.ExpectedSha=curated.BinSha;
+                plan.Rows=CuratedCatalog.Libraries(curated).Select(r=>new[]{
+                    r[1],r[1],r[2],r[4],r[5],r[6],r[8]
+                }).ToArray();
+            }
+            if(plan.Rows==null || plan.Rows.Length==0){plan.Detail="No verified repair recipe; left alone";return plan;}
+            if(!VodkaSetup.MatchesEngine(plan.Bin,Path.GetFileName(plan.Engine),plan.ExpectedSha)){
+                plan.Detail="Different engine; left alone";return plan;
+            }
+            int conflicts=0;
+            foreach(var g in Groups(plan.Rows)){
+                string status=VodkaSetup.Status(plan.Bin,g);
+                if(status=="Missing")plan.Missing.Add(g);
+                else if(status!="Verified")conflicts++;
+            }
+            plan.Detail=plan.Missing.Count>0?plan.Missing.Count+" component(s) can be repaired":"Pinned core files verified";
+            if(conflicts>0)
+                plan.Detail=(plan.Missing.Count>0?plan.Detail+"; ":"")+conflicts+" component(s) contain different files; left alone";
+        }catch(Exception ex){plan.Problem=ex.Message;plan.Detail="Could not check; left alone";plan.Missing.Clear();}
+        return plan;
+    }
+    internal static IEnumerable<string[][]> Groups(string[][] rows){
+        return rows.GroupBy(r=>r[0],StringComparer.OrdinalIgnoreCase).Select(g=>g.ToArray());
+    }
+    internal static string[] Repair(string root,string id){
+        var p=InspectBuild(root,id);var results=new List<string>();
+        if(p.Problem!=null)return new[]{Launcher.BuildCaption(id)+": "+p.Problem};
+        foreach(var rows in p.Missing){
+            try{
+                VodkaSetup.InstallPinnedComponent(p.Bin,Path.GetFileName(p.Engine),p.ExpectedSha,rows);
+                results.Add(Launcher.BuildCaption(id)+": "+rows[0][1]+" verified");
+            }catch(Exception ex){results.Add(Launcher.BuildCaption(id)+": "+ex.Message);}
+        }
+        if(results.Count==0)results.Add(p.ToString());
+        return results.ToArray();
+    }
+}
+
+sealed partial class Launcher {
+    FlowLayoutPanel firstSetupBar;
+    string ReadinessMarker {get{return Path.Combine(Path.GetDirectoryName(profile),"runtime-setup-v1.seen");}}
+    void RememberSetupReview(){
+        if(firstSetupBar!=null)firstSetupBar.Visible=false;
+        try{
+            Directory.CreateDirectory(Path.GetDirectoryName(ReadinessMarker));
+            using(File.Open(ReadinessMarker,FileMode.OpenOrCreate,FileAccess.Write,FileShare.Read)){}
+        }catch(IOException){}catch(UnauthorizedAccessException){}
+    }
+    void AddFirstRunSetup(FlowLayoutPanel parent){
+        firstSetupBar=new FlowLayoutPanel{Name="firstRuntimeSetup",AutoSize=true,WrapContents=false,Margin=new Padding(0,8,0,0)};
+        var review=Btn("Check game setup");review.Name="firstRuntimeReview";
+        var later=Btn("Not now");later.Name="skipRuntimeReview";
+        review.Click+=delegate{if(!busy){if(version.Items.Count==0)ShowGuidedSetup();else ShowRuntimeReadiness();}};
+        later.Click+=delegate{RememberSetupReview();};
+        firstSetupBar.Controls.AddRange(new Control[]{review,later});parent.Controls.Add(firstSetupBar);
+        firstSetupBar.Visible=RuntimeReadiness.FirstReviewDue(ReadinessMarker);
+        homeTab.EnabledChanged+=delegate{firstSetupBar.Enabled=homeTab.Enabled;};
+    }
+    void ShowRuntimeReadiness(){
+        if(busy)return;
+        if(version.Items.Count==0){ShowGuidedSetup();return;}
+        bool advanced=false;
+        busy=true;EnabledState();
+        try{
+            using(var d=new Form{Text="Check game setup",ClientSize=new Size(720,390),StartPosition=FormStartPosition.CenterParent,ShowInTaskbar=false}){
+                var grid=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=4,Padding=new Padding(12)};
+                grid.RowStyles.Add(new RowStyle(SizeType.AutoSize));grid.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+                grid.RowStyles.Add(new RowStyle(SizeType.AutoSize));grid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+                var help=new Label{Dock=DockStyle.Fill,AutoSize=true,Text="Checks installed builds. Apply only adds missing files from each build’s verified recipe.\nExisting DLLs, mods, presets, and Windows settings are not changed."};
+                var list=new CheckedListBox{Dock=DockStyle.Fill,CheckOnClick=true,Name="buildReadinessList",HorizontalScrollbar=true};
+                var statusLine=new TextBox{Dock=DockStyle.Fill,Height=55,Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Vertical};
+                var apply=new Button{AutoSize=true,Text="Apply selected fixes",Name="repairSelectedRuntimes"};
+                var runtimes=new Button{AutoSize=true,Text="VODKA graphics runtimes",Name="reviewOptionalVodkaRuntimes"};
+                var cancel=new Button{AutoSize=true,Text="Done"};
+                var buttons=new FlowLayoutPanel{Dock=DockStyle.Fill,AutoSize=true};buttons.Controls.AddRange(new Control[]{apply,runtimes,cancel});
+                grid.Controls.Add(help,0,0);grid.Controls.Add(list,0,1);grid.Controls.Add(statusLine,0,2);grid.Controls.Add(buttons,0,3);d.Controls.Add(grid);
+                bool working=false;
+                Func<Task> refresh=async ()=>{
+                    var plans=await Task.Run(()=>RuntimeReadiness.Inspect(root));
+                    list.Items.Clear();
+                    foreach(var plan in plans)list.Items.Add(plan,plan.Missing.Count!=0);
+                    runtimes.Visible=plans.Any(p=>p.Id==VodkaSetup.Build);
+                };
+                Func<Func<Task>,Task> execute=async action=>{
+                    if(working)return;
+                    working=true;apply.Enabled=runtimes.Enabled=cancel.Enabled=list.Enabled=false;
+                    try{await action();}catch(Exception ex){statusLine.Text=ex.Message;}
+                    finally{working=false;apply.Enabled=runtimes.Enabled=cancel.Enabled=list.Enabled=true;}
+                };
+                d.Shown+=async delegate{await execute(refresh);};
+                d.FormClosing+=delegate(object sender,FormClosingEventArgs e){e.Cancel=working;};
+                cancel.Click+=delegate{d.Close();};
+                runtimes.Click+=delegate{advanced=true;d.Close();};
+                apply.Click+=async delegate{
+                    var chosen=list.CheckedItems.OfType<RuntimeReadiness.Plan>().Where(p=>p.Missing.Count>0).Select(p=>p.Id).ToArray();
+                    if(chosen.Length==0){statusLine.Text="No matching missing core files selected.";return;}
+                    if(MessageBox.Show(d,"Download and verify missing files for "+String.Join(", ",chosen.Select(BuildCaption))+"? Other installs and Windows settings will stay as they are.",
+                        "Confirm runtime repairs",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+                    await execute(async ()=>{
+                        if(Storage.AnyRuntime() || FindGameSessions(game.Text,HasPackage()?PackageExe:null).Count!=0)
+                            throw new IOException("Close the game before repairing runtime files.");
+                        var results=new List<string>();
+                        foreach(string id in chosen){
+                            statusLine.Text="Checking and fixing "+BuildCaption(id)+".";
+                            results.AddRange(await Task.Run(()=>RuntimeReadiness.Repair(root,id)));
+                        }
+                        await refresh();statusLine.Lines=results.ToArray();
+                    });
+                };
+                d.ShowDialog(this);
+            }
+            RememberSetupReview();
+        }finally{busy=false;EnabledState();}
+        if(advanced && !IsDisposed)ShowVodkaSetup();
+    }
+}

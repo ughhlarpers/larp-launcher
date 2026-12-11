@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Drawing;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -160,6 +160,7 @@ sealed partial class Launcher {
         LauncherStyle.Icon(play,"play_arrow",true);
         var playIcon=play.Image;
         hero.Controls.Add(play);
+        AddFirstRunSetup(hero);
         layout.Controls.Add(hero,0,0);
 
         var dock=new GlassPanel{Rounded=true,BackColor=Color.Transparent,Dock=DockStyle.Fill,AutoSize=true,MinimumSize=new Size(0,68),RowCount=1,ColumnCount=4,Padding=new Padding(16,12,16,12)};
