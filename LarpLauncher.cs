@@ -17,7 +17,7 @@ using System.Windows.Forms;
 [assembly: System.Reflection.AssemblyInformationalVersion(LauncherIdentity.Display)]
 
 internal static class LauncherIdentity {
-    internal const string Number = "0.8.8";
+    internal const string Number = "0.8.9";
 #if DEV_PREVIEW
     internal const string Suffix = "-preview.12";
 #else

@@ -1,5 +1,5 @@
 id	adapter	repository	label	description
-larpcity	larpcity	https://git.larpcity.xyz/larpcity/larp	LarpCity · official	LarpCity's official Windows releases for NVIDIA and AMD.
+larpcity	larpcity	https://github.com/larpcity/larp	LarpCity · official	LarpCity's official GitHub Windows releases for NVIDIA and AMD.
 codeberg	legacy	https://codeberg.org/gamingwithhomie/larp	Codeberg · archive	Older LARP packages. Choose LarpCity · official for current releases.
 dilih	dilih	https://github.com/RicerBoy/DropItLikeItsHot	DILIH · RicerBoy	An alternative Windows build with controller, keyboard and mouse fixes.
 ice-amd	ice-amd	https://github.com/iceboerg00/larp-amd	larp-amd · iceboerg	Windows Radeon builds with AMD-specific graphics settings.

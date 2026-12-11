@@ -45,7 +45,7 @@ sealed class RuntimeSource {
         return sources.ToArray();
     }
     internal static bool KnownHost(string host) {
-        return host=="github.com" || host=="git.gtahub.st" || Catalog.Any(s=>new Uri(s.Repository).Host==host);
+        return host=="github.com" || host=="git.larpcity.xyz" || host=="git.gtahub.st" || Catalog.Any(s=>new Uri(s.Repository).Host==host);
     }
     internal static RuntimeSource Parse(string input, out string tag) {
         tag="";
@@ -54,7 +54,7 @@ sealed class RuntimeSource {
         if(!Uri.TryCreate(value,UriKind.Absolute,out uri) || uri.Scheme!="https" || !uri.IsDefaultPort ||
             uri.UserInfo!="" || !KnownHost(uri.Host) || uri.Query!="")return null;
         string path=uri.AbsolutePath.TrimEnd('/');
-        if(uri.Host==new Uri(Official.Repository).Host && path.Length==0)return Official;
+        if(uri.Host=="git.larpcity.xyz" && path.Length==0)return Official;
         var m=Regex.Match(path,@"\A/(?<owner>[A-Za-z0-9_-]+)/(?<repo>[A-Za-z0-9_-][A-Za-z0-9._-]*?)(?:\.git)?(?:/releases(?:/tag/(?<tag>[A-Za-z0-9._+-]+))?)?\z",RegexOptions.IgnoreCase);
         if(!m.Success)return null;
         tag=m.Groups["tag"].Value;
@@ -64,6 +64,7 @@ sealed class RuntimeSource {
         }
         string repoPath=m.Groups["owner"].Value+"/"+m.Groups["repo"].Value;
         string url=uri.GetLeftPart(UriPartial.Authority)+"/"+repoPath;
+        if(uri.Host=="git.larpcity.xyz")return repoPath.Equals("larpcity/larp",StringComparison.OrdinalIgnoreCase)?Official:null;
         if(uri.Host=="github.com" && (repoPath.Equals("larpcity/larp",StringComparison.OrdinalIgnoreCase) ||
             repoPath.Equals("gamingwithhomie/larp",StringComparison.OrdinalIgnoreCase)))return Official;
         if(uri.Host=="github.com" && repoPath.Equals("DelusionalWizard/DelusionFix",StringComparison.OrdinalIgnoreCase))return Catalog.First(s=>s.Id=="delusionfix");

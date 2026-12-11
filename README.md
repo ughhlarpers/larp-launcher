@@ -70,7 +70,7 @@ For the exact test scope, see the [0.8.8 verification record](https://github.com
 
 | Windows publisher | What the catalog offers |
 | --- | --- |
-| [LarpCity](https://git.larpcity.xyz/larpcity/larp) | Official NVIDIA and AMD packages from LarpCity's own server. |
+| [LarpCity](https://github.com/larpcity/larp/releases) | Official NVIDIA and AMD Windows packages. Intel Arc and Linux are listed upstream, not auto-installed by this launcher. |
 | [DILIH (RicerBoy)](https://github.com/RicerBoy/DropItLikeItsHot) | An NVIDIA fork with controller, keyboard and mouse changes. Choose 1.3.1, 1.3 or 1.2.4.2. |
 | [larp-amd (iceboerg)](https://github.com/iceboerg00/larp-amd) | Radeon builds with AMD-specific graphics settings. |
 | [DelusionFix](https://github.com/DelusionalWizard/Delusion) | A fork with graphics settings for lower-memory cards. |

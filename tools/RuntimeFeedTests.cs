@@ -86,6 +86,29 @@ public static class RuntimeFeedTests {
         sources=reviewed.Cast<object>().Select(row => Read(row,"Source")).Distinct()
             .ToDictionary(source => (string)Read(source,"Id"));
 
+        var official=sources["larpcity"];
+        var srcType=official.GetType();
+        Check((string)Read(official,"Api")=="https://api.github.com/repos/larpcity/larp","LarpCity uses GitHub's official API");
+        var parseLarpCity=srcType.GetMethod("Parse",Members);
+        foreach(var host in new[]{"github.com","git.larpcity.xyz"}) {
+            var args=new object[]{"https://"+host+"/larpcity/larp/releases/tag/v1.3.1",null};
+            Check(Object.ReferenceEquals(parseLarpCity.Invoke(null,args),official) && (string)args[1]=="v1.3.1","Canonical LarpCity tag link from "+host);
+        }
+        var unrelated=new object[]{"https://git.larpcity.xyz/other/other/releases",null};
+        Check(parseLarpCity.Invoke(null,unrelated)==null,"Old publisher host is not a general trust exception");
+        var mixed=Published("larpcity","v1.3.1",new[]{
+            "larp-v1.3.1-windows-FULL.zip","larp-v1.3.1-windows-UPDATE.zip",
+            "larp-v1.3.1-amd-windows-amd-FULL.zip","larp-v1.3.1-amd-windows-amd-UPDATE.zip",
+            "larp-v1.3.1-arc-windows-arc-FULL.zip","larp-v1.3.1-arc-windows-arc-UPDATE.zip",
+            "larp-v1.3.1-linux-linux-FULL.zip","larp-v1.3.1-linux-linux-UPDATE.zip","SHA256SUMS.txt"
+        }.Select(Package).ToArray());
+        var cityMixed=Results("larpcity",PinnedFeed("larpcity").Concat(new[]{mixed}));
+        foreach(var gpu in new[]{"nvidia","amd"}){
+            var result=ExpectChannel(cityMixed,gpu,"NewVersion");
+            var selected=(Asset)Read(result,"PublisherAsset");
+            Check(selected!=null && selected.name== (gpu=="amd"?"larp-v1.3.1-amd-windows-amd-FULL.zip":"larp-v1.3.1-windows-FULL.zip"),"Only the matching GitHub Windows FULL ZIP is selected: "+gpu);
+        }
+
         var cases=new[]{
             new FeedCase("larpcity","nvidia,amd","v1.4.0","1.4.0","larp-v1.4.0-windows-FULL.zip","larp-v1.4.0-amd-windows-amd-FULL.zip"),
             new FeedCase("dilih","nvidia","v1.10.0","1.10.0","Larp-dilih-1.10.0.zip"),

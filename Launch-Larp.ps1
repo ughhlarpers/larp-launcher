@@ -23,8 +23,8 @@ if (!$Gpu) {
 }
 if ($Version -and $Version -notmatch '^v?\d+\.\d+\.\d+$') { throw 'Use a numeric runtime version.' }
 [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12
-$repo='https://git.larpcity.xyz/larpcity/larp'
-$api='https://git.larpcity.xyz/api/v1/repos/larpcity/larp/releases'
+$repo='https://github.com/larpcity/larp'
+$api='https://api.github.com/repos/larpcity/larp/releases'
 $headers=@{'User-Agent'='LarpLauncherScript'}
 function Get-ReleaseChecksum($Release,$Asset) {
     $name=[regex]::Escape($Asset.name)
@@ -54,7 +54,7 @@ function Get-ReleaseChecksum($Release,$Asset) {
 $pattern=if ($AmdTest) { '^v\d+\.\d+\.\d+-amd-(?:rc|test)\.\d+$' } elseif ($Gpu -eq 'amd') { '^v\d+\.\d+\.\d+(?:-amd)?$' } else { '^v\d+\.\d+\.\d+$' }
 $asset=$null
 for ($page=1;!$asset;$page++) {
-    $rows=Invoke-RestMethod ("${api}?limit=50&page=$page") -Headers $headers
+    $rows=Invoke-RestMethod ("${api}?per_page=50&page=$page") -Headers $headers
     foreach ($release in $rows) {
         if ($release.draft -or [bool]$release.prerelease -ne [bool]$AmdTest -or $release.tag_name -cnotmatch $pattern) { continue }
         $tag=$release.tag_name
