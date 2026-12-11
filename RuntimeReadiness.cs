@@ -12,6 +12,7 @@ static class RuntimeReadiness {
         internal string Id,Bin,Engine,ExpectedSha,Problem;
         internal string[][] Rows;
         internal readonly List<string[][]> Missing=new List<string[][]>();
+        internal bool Ready;
         internal string Detail;
         public override string ToString(){return Launcher.BuildCaption(Id)+" | "+Detail;}
     }
@@ -46,6 +47,7 @@ static class RuntimeReadiness {
                 if(status=="Missing")plan.Missing.Add(g);
                 else if(status!="Verified")conflicts++;
             }
+            plan.Ready=plan.Missing.Count==0 && conflicts==0;
             plan.Detail=plan.Missing.Count>0?plan.Missing.Count+" component(s) can be repaired":"Pinned core files verified";
             if(conflicts>0)
                 plan.Detail=(plan.Missing.Count>0?plan.Detail+"; ":"")+conflicts+" component(s) contain different files; left alone";
@@ -100,7 +102,8 @@ sealed partial class Launcher {
                 grid.RowStyles.Add(new RowStyle(SizeType.AutoSize));grid.RowStyles.Add(new RowStyle(SizeType.Percent,100));
                 grid.RowStyles.Add(new RowStyle(SizeType.AutoSize));grid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
                 var help=new Label{Dock=DockStyle.Fill,AutoSize=true,Text="Checks installed builds. Apply only adds missing files from each build’s verified recipe.\nExisting DLLs, mods, presets, and Windows settings are not changed."};
-                var list=new CheckedListBox{Dock=DockStyle.Fill,CheckOnClick=true,Name="buildReadinessList",HorizontalScrollbar=true};
+                var list=new ListView{Dock=DockStyle.Fill,View=View.Details,CheckBoxes=true,FullRowSelect=true,HeaderStyle=ColumnHeaderStyle.Nonclickable,Name="buildReadinessList"};
+                list.Columns.Add("Build",190);list.Columns.Add("Required runtimes",475);
                 var statusLine=new TextBox{Dock=DockStyle.Fill,Height=55,Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Vertical};
                 var apply=new Button{AutoSize=true,Text="Apply selected fixes",Name="repairSelectedRuntimes"};
                 var runtimes=new Button{AutoSize=true,Text="VODKA graphics runtimes",Name="reviewOptionalVodkaRuntimes"};
@@ -108,24 +111,45 @@ sealed partial class Launcher {
                 var buttons=new FlowLayoutPanel{Dock=DockStyle.Fill,AutoSize=true};buttons.Controls.AddRange(new Control[]{apply,runtimes,cancel});
                 grid.Controls.Add(help,0,0);grid.Controls.Add(list,0,1);grid.Controls.Add(statusLine,0,2);grid.Controls.Add(buttons,0,3);d.Controls.Add(grid);
                 bool working=false;
+                Action syncAction=()=>{
+                    bool actionable=list.CheckedItems.Cast<ListViewItem>().Any(i=>((RuntimeReadiness.Plan)i.Tag).Missing.Count>0);
+                    bool allReady=list.Items.Count>0 && list.Items.Cast<ListViewItem>().All(i=>((RuntimeReadiness.Plan)i.Tag).Ready);
+                    bool selectedReady=list.SelectedItems.Cast<ListViewItem>().Any(i=>((RuntimeReadiness.Plan)i.Tag).Ready);
+                    apply.Enabled=!working && actionable;
+                    apply.Text=working?"Checking runtimes…":actionable?"Apply selected fixes":(allReady || selectedReady)?"Runtimes ready":"No fixes selected";
+                };
+                list.SelectedIndexChanged+=delegate{syncAction();};
+                list.ItemCheck+=delegate(object sender,ItemCheckEventArgs args){
+                    var p=(RuntimeReadiness.Plan)list.Items[args.Index].Tag;
+                    if(p.Missing.Count==0)args.NewValue=CheckState.Unchecked;
+                    if(d.IsHandleCreated && !d.IsDisposed)d.BeginInvoke(syncAction);
+                };
                 Func<Task> refresh=async ()=>{
                     var plans=await Task.Run(()=>RuntimeReadiness.Inspect(root));
-                    list.Items.Clear();
-                    foreach(var plan in plans)list.Items.Add(plan,plan.Missing.Count!=0);
+                    list.BeginUpdate();
+                    try{
+                        list.Items.Clear();
+                        foreach(var plan in plans){
+                            var item=new ListViewItem(BuildCaption(plan.Id)){Tag=plan};
+                            item.SubItems.Add(plan.Ready?"✓ Runtimes ready":plan.Detail);
+                            if(plan.Ready)item.ForeColor=Color.FromArgb(30,115,61);
+                            list.Items.Add(item);item.Checked=plan.Missing.Count!=0;
+                        }
+                    }finally{list.EndUpdate();}
                     runtimes.Visible=plans.Any(p=>p.Id==VodkaSetup.Build);
                 };
                 Func<Func<Task>,Task> execute=async action=>{
                     if(working)return;
-                    working=true;apply.Enabled=runtimes.Enabled=cancel.Enabled=list.Enabled=false;
+                    working=true;runtimes.Enabled=cancel.Enabled=list.Enabled=false;syncAction();
                     try{await action();}catch(Exception ex){statusLine.Text=ex.Message;}
-                    finally{working=false;apply.Enabled=runtimes.Enabled=cancel.Enabled=list.Enabled=true;}
+                    finally{working=false;runtimes.Enabled=cancel.Enabled=list.Enabled=true;syncAction();}
                 };
                 d.Shown+=async delegate{await execute(refresh);};
                 d.FormClosing+=delegate(object sender,FormClosingEventArgs e){e.Cancel=working;};
                 cancel.Click+=delegate{d.Close();};
                 runtimes.Click+=delegate{advanced=true;d.Close();};
                 apply.Click+=async delegate{
-                    var chosen=list.CheckedItems.OfType<RuntimeReadiness.Plan>().Where(p=>p.Missing.Count>0).Select(p=>p.Id).ToArray();
+                    var chosen=list.CheckedItems.Cast<ListViewItem>().Select(i=>(RuntimeReadiness.Plan)i.Tag).Where(p=>p.Missing.Count>0).Select(p=>p.Id).ToArray();
                     if(chosen.Length==0){statusLine.Text="No matching missing core files selected.";return;}
                     if(MessageBox.Show(d,"Download and verify missing files for "+String.Join(", ",chosen.Select(BuildCaption))+"? Other installs and Windows settings will stay as they are.",
                         "Confirm runtime repairs",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;

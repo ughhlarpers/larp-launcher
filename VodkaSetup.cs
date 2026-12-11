@@ -166,7 +166,8 @@ sealed partial class Launcher {
                 panel.RowStyles.Add(new RowStyle(SizeType.AutoSize));panel.RowStyles.Add(new RowStyle(SizeType.Percent,100));
                 panel.RowStyles.Add(new RowStyle(SizeType.AutoSize));panel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
                 var intro=new Label{AutoSize=true,Dock=DockStyle.Fill,Text="Select missing components for VODKA 0.5.4. Existing changed files are never overwritten.\nThird-party MFG and INT8 are optional and are not preselected."};
-                var list=new CheckedListBox{Dock=DockStyle.Fill,CheckOnClick=true,Name="vodkaRuntimeComponents"};
+                var list=new ListView{Dock=DockStyle.Fill,View=View.Details,CheckBoxes=true,FullRowSelect=true,HeaderStyle=ColumnHeaderStyle.Nonclickable,Name="vodkaRuntimeComponents"};
+                list.Columns.Add("Component",345);list.Columns.Add("Status",365);
                 var result=new Label{AutoSize=true,Dock=DockStyle.Fill,MaximumSize=new System.Drawing.Size(700,0)};
                 var install=new Button{AutoSize=true,Text="Install selected",Name="installVodkaComponents"};
                 var check=new Button{AutoSize=true,Text="Recheck"};
@@ -174,27 +175,46 @@ sealed partial class Launcher {
                 var actions=new FlowLayoutPanel{Dock=DockStyle.Fill,AutoSize=true};actions.Controls.AddRange(new Control[]{install,check,close});
                 panel.Controls.Add(intro,0,0);panel.Controls.Add(list,0,1);panel.Controls.Add(result,0,2);panel.Controls.Add(actions,0,3);dialog.Controls.Add(panel);
                 var groups=VodkaSetup.ReadManifest().GroupBy(r=>r[0]).Select(g=>g.ToArray()).ToArray();
-                Func<Task> refresh=async ()=>{
-                    list.Items.Clear();
-                    var states=await Task.Run(()=>groups.Select(g=>VodkaSetup.Status(bin,g)).ToArray());
-                    for(int i=0;i<groups.Length;i++){
-                        string key=groups[i][0][0];
-                        list.Items.Add(groups[i][0][1]+"  |  "+states[i],states[i]=="Missing" && key!="MFG" && key!="DLSSINT8" && key!="DLSSRR");
-                    }
+                bool working=false, matchingEngine=false;
+                string[] states=new string[0];
+                Func<int,bool> optional=i=>new[]{"MFG","DLSSINT8","DLSSRR"}.Contains(groups[i][0][0]);
+                Action syncAction=()=>{
+                    bool actionable=matchingEngine && list.CheckedItems.Cast<ListViewItem>().Any(i=>(string)i.Tag=="Missing");
+                    bool allReady=matchingEngine && states.Length==groups.Length && states.Where((v,i)=>!optional(i)).All(v=>v=="Verified");
+                    install.Enabled=!working && actionable;
+                    install.Text=working?"Checking runtimes…":actionable?"Install selected":allReady?"Runtimes ready":"No fixes selected";
                 };
-                bool working=false;
+                list.ItemCheck+=delegate(object sender,ItemCheckEventArgs args){
+                    if(!matchingEngine || (string)list.Items[args.Index].Tag!="Missing")args.NewValue=CheckState.Unchecked;
+                    if(dialog.IsHandleCreated && !dialog.IsDisposed)dialog.BeginInvoke(syncAction);
+                };
+                Func<Task> refresh=async ()=>{
+                    matchingEngine=await Task.Run(()=>VodkaSetup.IsShaderPrepEngine(Path.Combine(bin,"vodka.exe")));
+                    states=matchingEngine?await Task.Run(()=>groups.Select(g=>VodkaSetup.Status(bin,g)).ToArray()):
+                        groups.Select(g=>"Engine differs; not checked").ToArray();
+                    list.BeginUpdate();
+                    try{
+                        list.Items.Clear();
+                        for(int i=0;i<groups.Length;i++){
+                            var item=new ListViewItem(groups[i][0][1]){Tag=states[i]};
+                            item.SubItems.Add(states[i]=="Verified"?"✓ Ready":states[i]=="Missing" && optional(i)?"Optional — not installed":states[i]);
+                            if(states[i]=="Verified")item.ForeColor=System.Drawing.Color.FromArgb(30,115,61);
+                            list.Items.Add(item);item.Checked=states[i]=="Missing" && !optional(i);
+                        }
+                    }finally{list.EndUpdate();}
+                };
                 Func<Func<Task>,Task> run=async work=>{
                     if(working)return;
-                    working=true;install.Enabled=check.Enabled=close.Enabled=list.Enabled=false;
+                    working=true;check.Enabled=close.Enabled=list.Enabled=false;syncAction();
                     try{await work();}catch(Exception ex){result.Text=ex.Message;}
-                    finally{working=false;install.Enabled=check.Enabled=close.Enabled=list.Enabled=true;}
+                    finally{working=false;check.Enabled=close.Enabled=list.Enabled=true;syncAction();}
                 };
                 dialog.FormClosing+=delegate(object sender,FormClosingEventArgs e){if(working)e.Cancel=true;};
                 close.Click+=delegate{dialog.Close();};
                 dialog.Shown+=async delegate{await run(refresh);};
                 check.Click+=async delegate{await run(refresh);};
                 install.Click+=async delegate{
-                    var selected=list.CheckedIndices.Cast<int>().ToArray();
+                    var selected=list.CheckedItems.Cast<ListViewItem>().Where(i=>(string)i.Tag=="Missing").Select(i=>i.Index).ToArray();
                     if(selected.Length==0)return;
                     if(MessageBox.Show(dialog,"Download and verify these components for this VODKA install only?\n\n"+String.Join("\n",selected.Select(i=>groups[i][0][1])),
                         "Install VODKA components",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
