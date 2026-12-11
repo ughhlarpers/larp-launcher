@@ -104,6 +104,29 @@ static class DesktopShortcutTests {
             File.Delete(newLink);
             Check(Call(Amber,false)==null && !File.Exists(newLink),"Automatic refresh recreated a deleted shortcut");
             Unchanged(untouched,before);Unchanged(steam,steamBefore);Unchanged(Launcher,engineBefore);
+            var receiptFile=Path.Combine(Root,"profile","launcher-icons","desktop-shortcut.json");
+            var previewName="LARP Launcher (Preview Badge).lnk";
+            var previewPath=Path.Combine(Desktop,previewName);
+            var currentFileName=Path.GetFileName(newLink);
+            var previewReceipt=File.ReadAllText(receiptFile).Replace(currentFileName,previewName);
+            File.WriteAllText(receiptFile,previewReceipt);
+            Check(Call(Amber,false)==null && !File.Exists(previewPath),"Orphaned Preview record recreated shortcut without consent");
+            string recovered=Call(Rose,true);
+            Check(!Ignore.Equals(recovered,previewPath),"Explicit repair used the old Preview name");
+            VerifyLink(recovered,"larp-f587ab-");
+            File.Move(recovered,previewPath);
+            File.WriteAllText(receiptFile,File.ReadAllText(receiptFile).Replace(Path.GetFileName(recovered),previewName));
+            Check(Call(Ocean,false)==previewPath,"Owned Preview shortcut not recognized by stable build");
+            VerifyLink(previewPath,"larp-5ba9ff-");
+            ShellLink(previewPath,"--user-edited");
+            var editedPreview=Bytes(previewPath);
+            try{Call(Rose,false);throw new InvalidOperationException("Edited Preview shortcut was refreshed");}
+            catch(TargetInvocationException ex){Check(ex.InnerException is IOException,"Edited Preview did not fail closed");}
+            string replacement=Call(Rose,true);
+            VerifyLink(replacement,"larp-f587ab-");
+            Unchanged(previewPath,editedPreview);
+            Unchanged(link,edited);Unchanged(untouched,before);Unchanged(steam,steamBefore);Unchanged(Launcher,engineBefore);
+            Console.WriteLine("PASS Preview-to-stable: missing link needs explicit recovery, owned link refreshes, edited link stays untouched.");
             Console.WriteLine("PASS desktop badge: separate owned link, stable target, per-accent icon paths, amber reset, no-op same color, protected edited and unrelated shortcuts, and no automatic recreation.");
             return 0;
         }catch(Exception ex){Console.Error.WriteLine(ex);return 1;}

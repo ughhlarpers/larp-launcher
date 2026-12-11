@@ -39,6 +39,11 @@ static class Support {
         string name=Path.GetFileNameWithoutExtension(ThemedLinkName(executable));
         return name+" "+Fingerprint(Encoding.UTF8.GetBytes(executable.ToUpperInvariant())).Substring(0,8)+".lnk";
     }
+    static bool IsPreviewShortcutName(string name,string executable){
+        const string preview="LARP Launcher (Preview Badge)";
+        string suffix=Fingerprint(Encoding.UTF8.GetBytes(executable.ToUpperInvariant())).Substring(0,8);
+        return IgnorePath.Equals(name,preview+".lnk") || IgnorePath.Equals(name,preview+" "+suffix+".lnk");
+    }
     static ShortcutReceipt LoadShortcutReceipt(string path,string desktop,string executable){
         NoReparseFile(path);
         if(!File.Exists(path))return null;
@@ -46,7 +51,8 @@ static class Support {
         if(file.Length>8192)throw new IOException("The shortcut receipt is too large. Existing shortcuts were not changed.");
         var receipt=new JavaScriptSerializer{MaxJsonLength=8192}.Deserialize<ShortcutReceipt>(File.ReadAllText(file.FullName));
         if(receipt==null || !IgnorePath.Equals(receipt.Desktop,desktop) || !IgnorePath.Equals(receipt.Target,executable) ||
-            !(IgnorePath.Equals(receipt.Name,ThemedLinkName(executable)) || IgnorePath.Equals(receipt.Name,AlternateThemedLinkName(executable))) ||
+            !(IgnorePath.Equals(receipt.Name,ThemedLinkName(executable)) || IgnorePath.Equals(receipt.Name,AlternateThemedLinkName(executable)) ||
+              (String.IsNullOrEmpty(LauncherIdentity.Suffix) && IsPreviewShortcutName(receipt.Name,executable))) ||
             !CuratedCatalog.Hash(receipt.Sha256))
             throw new IOException("The shortcut receipt does not match this launcher and Desktop. Existing shortcuts were not changed.");
         return receipt;
@@ -114,6 +120,9 @@ static class Support {
         if(!allowCreate && !replacing){
             if(receipt!=null && Exists(destination))throw new IOException("The existing desktop shortcut was edited and was not changed.");
             return null;
+        }
+        if(!replacing && receipt!=null && String.IsNullOrEmpty(LauncherIdentity.Suffix) && IsPreviewShortcutName(receipt.Name,executable)){
+            name=ThemedLinkName(executable); destination=Path.Combine(desktop,name);
         }
         if(!replacing && Exists(destination)){
             name=AlternateThemedLinkName(executable);
