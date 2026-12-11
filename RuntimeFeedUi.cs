@@ -80,7 +80,8 @@ sealed partial class Launcher {
         Describe(publisherBrowse,"See this build family's reviewed downloads for your graphics card.");
         publisherInstall.Name="installPublisherUpdate";
         publisherInstall.Click+=async delegate{await InstallPublisherUpdate();};
-        actions.Controls.AddRange(new Control[]{publisherInstall,publisherBrowse,publisherNotes,publisherRefresh});
+        vodkaRuntimes.Click+=delegate{ShowVodkaSetup();};
+        actions.Controls.AddRange(new Control[]{publisherInstall,publisherBrowse,publisherNotes,publisherRefresh,vodkaRuntimes});
         page.Controls.Add(publisherSummary,0,0);page.Controls.Add(publisherTable,0,1);page.Controls.Add(publisherDetail,0,2);page.Controls.Add(actions,0,3);
         publisherRows=CuratedCatalog.ReviewedBuilds.GroupBy(b=>new{b.Source,b.Gpu}).Select(group=>{
             var reviewed=group.OrderByDescending(b=>b.ReleaseVersion).ToArray();
@@ -111,6 +112,8 @@ sealed partial class Launcher {
     void ShowPublisherDetail(){
         var row=SelectedPublisherRow();
         publisherBrowse.Enabled=row!=null && !busy;publisherNotes.Enabled=row!=null;
+        vodkaRuntimes.Visible=row!=null && row.Latest.Source.Id=="vodka";
+        vodkaRuntimes.Enabled=!busy && !publisherPlaying;
         publisherInstall.Visible=row!=null && row.HasInstall;
         publisherInstall.Enabled=publisherInstall.Visible && !publisherPlaying && !busy && publisherCheck==null;
         if(row!=null && row.HasInstall)publisherInstall.Text=row.OffersPublisherBuild?"Try "+row.Result.VersionLabel+" (untested)":"Update to "+row.Latest.DisplayTag;

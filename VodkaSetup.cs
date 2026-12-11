@@ -1,0 +1,192 @@
+using System;
+using System.Collections;
+using System.Diagnostics;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Net;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+
+static class VodkaSetup {
+    internal const string Build = "vodka-0.5.4";
+    internal const string EngineSha256 = "a1cdb4bcc922100ee138f37417f5cfd5a1d8b52086bb39308131bcde8b663f77";
+    const long ArchiveLimit = 512L * 1024 * 1024, FileLimit = 128L * 1024 * 1024;
+    internal static string[][] ReadManifest() {
+        using (var stream=typeof(VodkaSetup).Assembly.GetManifestResourceStream("VodkaRuntimes.tsv"))
+        using (var reader=new StreamReader(stream)) return reader.ReadToEnd().Split('\n').Select(s=>s.TrimEnd('\r'))
+            .Where(s=>s.Length!=0 && s[0]!='#').Select(s=>s.Split('\t')).ToArray();
+    }
+    static void RejectLink(string path) {
+        try {
+            if((File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0)
+                throw new IOException("Setup does not write through a link: "+Path.GetFileName(path));
+        } catch(FileNotFoundException) {} catch(DirectoryNotFoundException) {}
+    }
+    static string Target(string root,string relative) {
+        string[] parts=relative.Split('/');
+        if(parts.Any(p=>p.Length==0 || p=="." || p==".." || p.EndsWith(".") || p.EndsWith(" ") ||
+            p.IndexOfAny(Path.GetInvalidFileNameChars())>=0))throw new IOException("Invalid runtime file path.");
+        string target=Path.GetFullPath(root);
+        for(var dir=new DirectoryInfo(target);dir!=null;dir=dir.Parent)RejectLink(dir.FullName);
+        foreach(string part in parts){target=Path.Combine(target,part);RejectLink(target);}
+        return target;
+    }
+    static bool Digest(string path,string sha){
+        return File.Exists(path) && String.Equals(Imports.Hash(path),sha,StringComparison.OrdinalIgnoreCase);
+    }
+    internal static string Status(string bin,string[][] rows) {
+        var paths=rows.Select(r=>Target(bin,r[5])).ToArray();
+        if(paths.Select((p,i)=>Directory.Exists(p) || (File.Exists(p) && !Digest(p,rows[i][6]))).Any(x=>x))
+            return "Different files present; not replaced";
+        return paths.All(File.Exists)?"Verified":"Missing";
+    }
+    static void CopyBounded(Stream input,string file,long limit) {
+        using(var output=new FileStream(file,FileMode.CreateNew,FileAccess.Write,FileShare.None)){
+            var buffer=new byte[65536]; long total=0; int count;
+            while((count=input.Read(buffer,0,buffer.Length))!=0){
+                total+=count;if(total>limit)throw new IOException("Runtime download or archive member is too large.");
+                output.Write(buffer,0,count);
+            }
+            if(total==0)throw new IOException("Empty runtime file.");
+        }
+    }
+    static bool SafeUrl(Uri u) {
+        return u!=null && u.Scheme=="https" && u.IsDefaultPort && u.UserInfo.Length==0 &&
+            (u.Host=="github.com" || u.Host=="raw.githubusercontent.com" || u.Host=="media.githubusercontent.com" ||
+             u.Host=="release-assets.githubusercontent.com" || u.Host=="api.nuget.org");
+    }
+    static void Download(string url,string file,string sha,long limit) {
+        Uri u=new Uri(url);
+        ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+        for(int i=0;i<7;i++){
+            if(!SafeUrl(u))throw new IOException("Unexpected runtime download host.");
+            var q=(HttpWebRequest)WebRequest.Create(u);
+            q.AllowAutoRedirect=false;q.UserAgent="LARP Launcher VODKA runtime setup";q.Timeout=45000;q.ReadWriteTimeout=45000;
+            using(var response=(HttpWebResponse)q.GetResponse()){
+                int status=(int)response.StatusCode;
+                if(status>=300 && status<400){
+                    if(!Uri.TryCreate(u,response.Headers["Location"],out u))throw new IOException("Invalid runtime redirect.");
+                    continue;
+                }
+                if(status!=200 || response.ContentLength>limit)throw new IOException("Invalid runtime download size.");
+                using(var input=response.GetResponseStream())CopyBounded(input,file,limit);
+            }
+            if(!Digest(file,sha))throw new IOException("Download did not match the pinned SHA-256.");
+            return;
+        }
+        throw new IOException("Too many runtime download redirects.");
+    }
+    internal static void InstallComponent(string bin,string[][] rows) {
+        if(!Digest(Target(bin,"vodka.exe"),EngineSha256))throw new IOException("Choose the unmodified VODKA 0.5.4 runtime.");
+        string status=Status(bin,rows);
+        if(status=="Verified")return;
+        if(status!="Missing")throw new IOException("Existing files differ; nothing was overwritten.");
+        string stage=Directory.CreateDirectory(Path.Combine(bin,".vodka-setup-"+Guid.NewGuid().ToString("N"))).FullName;
+        var placed=new System.Collections.Generic.List<string>();
+        try {
+            var missing=rows.Where(r=>!File.Exists(Target(bin,r[5]))).ToArray();
+            var files=new string[missing.Length];
+            var first=rows[0];
+            var archive=Path.Combine(stage,"archive.zip");
+            if(first[3].Length!=0)Download(first[2],archive,first[3],ArchiveLimit);
+            using(var zip=File.Exists(archive)?ZipFile.OpenRead(archive):null){
+                for(int i=0;i<missing.Length;i++){
+                    var row=missing[i];var file=files[i]=Path.Combine(stage,"file-"+i);
+                    if(zip==null)Download(row[2],file,row[6],FileLimit);
+                    else {
+                        var entry=zip.GetEntry(row[4]);
+                        if(entry==null || entry.Length<=0 || entry.Length>FileLimit)throw new IOException("Verified archive lacks a required runtime file.");
+                        using(var input=entry.Open())CopyBounded(input,file,FileLimit);
+                        if(!Digest(file,row[6]))throw new IOException("Archive member did not match the pinned SHA-256.");
+                    }
+                }
+            }
+            if(Status(bin,rows)=="Different files present; not replaced")throw new IOException("Runtime files changed while downloading; retry after closing other installers.");
+            for(int i=0;i<missing.Length;i++){
+                string target=Target(bin,missing[i][5]);
+                if(Digest(target,missing[i][6]))continue;
+                Directory.CreateDirectory(Path.GetDirectoryName(target));
+                File.Move(files[i],target);placed.Add(target);
+            }
+        }catch{
+            foreach(string path in placed)try{File.Delete(path);}catch(IOException){}catch(UnauthorizedAccessException){}
+            throw;
+        }finally{Imports.CleanInstallDirectory(stage);}
+    }
+    internal static void SetEnvironment(ProcessStartInfo info,string build) {
+        if(!String.Equals(build,Build,StringComparison.OrdinalIgnoreCase))return;
+        string bin=Path.GetDirectoryName(info.FileName);
+        var files=new[]{
+            new[]{"LARP_DLSS_PATH","dlss","nvngx_dlss.dll"},
+            new[]{"LARP_FSR_PATH","fsr","amd_fidelityfx_loader_dx12.dll"},
+            new[]{"LARP_STREAMLINE_DIR","streamline","sl.interposer.dll"},
+            new[]{"LARP_XESS_PATH","xess","libxess.dll"}
+        };
+        foreach(var f in files)
+            if((!info.EnvironmentVariables.ContainsKey(f[0]) || String.IsNullOrEmpty(info.EnvironmentVariables[f[0]])) && File.Exists(Path.Combine(bin,f[1],f[2])))
+                info.EnvironmentVariables[f[0]]=Path.GetFullPath(Path.Combine(bin,f[1]));
+        string mfg=Path.Combine(bin,"mfg","MFGUnlocker.dll");
+        if((!info.EnvironmentVariables.ContainsKey("LARP_MFG_UNLOCKER") || String.IsNullOrEmpty(info.EnvironmentVariables["LARP_MFG_UNLOCKER"])) &&
+           Digest(mfg,"ae31d1d40ad47c017e7a61c94b40ee828475ebc544bf4a84711c70b7fa46db7c"))
+            info.EnvironmentVariables["LARP_MFG_UNLOCKER"]=mfg;
+    }
+}
+
+sealed partial class Launcher {
+    readonly Button vodkaRuntimes=Btn("VODKA runtime setup");
+    void ShowVodkaSetup(){
+        if(busy)return;
+        var bin=Path.GetDirectoryName(RuntimeLayout.Executable(root,VodkaSetup.Build));
+        if(!File.Exists(Path.Combine(bin,"vodka.exe"))){MessageBox.Show(this,"Install VODKA 0.5.4 from Publisher updates first.","VODKA runtime setup");return;}
+        if(FindGameSessions(game.Text,HasPackage()?PackageExe:null).Count!=0){MessageBox.Show(this,"Close the game before installing runtimes.","VODKA runtime setup");return;}
+        busy=true;EnabledState();ShowPublisherDetail();
+        try{
+            using(var dialog=new Form{Text="VODKA 0.5.4 runtime setup",Width=760,Height=430,StartPosition=FormStartPosition.CenterParent,ShowInTaskbar=false}){
+                var panel=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=4,Padding=new Padding(14)};
+                panel.RowStyles.Add(new RowStyle(SizeType.AutoSize));panel.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+                panel.RowStyles.Add(new RowStyle(SizeType.AutoSize));panel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+                var intro=new Label{AutoSize=true,Dock=DockStyle.Fill,Text="Select missing components for VODKA 0.5.4. Existing changed files are never overwritten.\nThird-party MFG and INT8 are optional and are not preselected."};
+                var list=new CheckedListBox{Dock=DockStyle.Fill,CheckOnClick=true,Name="vodkaRuntimeComponents"};
+                var result=new Label{AutoSize=true,Dock=DockStyle.Fill,MaximumSize=new System.Drawing.Size(700,0)};
+                var install=new Button{AutoSize=true,Text="Install selected",Name="installVodkaComponents"};
+                var check=new Button{AutoSize=true,Text="Recheck"};
+                var close=new Button{AutoSize=true,Text="Close"};
+                var actions=new FlowLayoutPanel{Dock=DockStyle.Fill,AutoSize=true};actions.Controls.AddRange(new Control[]{install,check,close});
+                panel.Controls.Add(intro,0,0);panel.Controls.Add(list,0,1);panel.Controls.Add(result,0,2);panel.Controls.Add(actions,0,3);dialog.Controls.Add(panel);
+                var groups=VodkaSetup.ReadManifest().GroupBy(r=>r[0]).Select(g=>g.ToArray()).ToArray();
+                Func<Task> refresh=async ()=>{
+                    list.Items.Clear();
+                    var states=await Task.Run(()=>groups.Select(g=>VodkaSetup.Status(bin,g)).ToArray());
+                    for(int i=0;i<groups.Length;i++){
+                        string key=groups[i][0][0];
+                        list.Items.Add(groups[i][0][1]+"  |  "+states[i],states[i]=="Missing" && key!="MFG" && key!="DLSSINT8" && key!="DLSSRR");
+                    }
+                };
+                bool working=false;
+                Func<Func<Task>,Task> run=async work=>{
+                    if(working)return;
+                    working=true;install.Enabled=check.Enabled=close.Enabled=list.Enabled=false;
+                    try{await work();}catch(Exception ex){result.Text=ex.Message;}
+                    finally{working=false;install.Enabled=check.Enabled=close.Enabled=list.Enabled=true;}
+                };
+                dialog.FormClosing+=delegate(object sender,FormClosingEventArgs e){if(working)e.Cancel=true;};
+                close.Click+=delegate{dialog.Close();};
+                dialog.Shown+=async delegate{await run(refresh);};
+                check.Click+=async delegate{await run(refresh);};
+                install.Click+=async delegate{
+                    var selected=list.CheckedIndices.Cast<int>().ToArray();
+                    if(selected.Length==0)return;
+                    if(MessageBox.Show(dialog,"Download and verify these components for this VODKA install only?\n\n"+String.Join("\n",selected.Select(i=>groups[i][0][1])),
+                        "Install VODKA components",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+                    await run(async ()=>{
+                        if(FindGameSessions(game.Text,HasPackage()?PackageExe:null).Count!=0)throw new System.IO.IOException("Close the game first.");
+                        foreach(int i in selected){int n=i;result.Text="Verifying "+groups[n][0][1]+"…";await Task.Run(()=>VodkaSetup.InstallComponent(bin,groups[n]));}
+                        await refresh();result.Text="Selected components verified. Graphics settings were not changed.";
+                    });
+                };
+                dialog.ShowDialog(this);
+            }
+        } finally {busy=false;EnabledState();ShowPublisherDetail();}
+    }
+}

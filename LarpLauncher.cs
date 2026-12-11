@@ -218,6 +218,7 @@ static class Packages {
         else info.EnvironmentVariables.Remove("LARP_RESOLUTION");
         info.EnvironmentVariables["LARP_DISPLAY_MODE"] = mode;
         info.EnvironmentVariables["LARP_CONTROLS"] = input;
+        VodkaSetup.SetEnvironment(info,ver);
         return info;
     }
     internal static void SetExplicitResolution(ProcessStartInfo info, string size) {
