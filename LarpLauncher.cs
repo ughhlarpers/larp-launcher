@@ -856,6 +856,14 @@ sealed partial class Launcher : LauncherWindow {
         Actions("configuration",titleSettings,advanced);
 
         Actions("crash reports",previous,export);
+        var startup=Btn("Open VODKA startup log");
+        startup.Click+=delegate{try{
+            string log=Path.Combine(root,"profile","vodka-startup.log");
+            if(!File.Exists(log)){MessageBox.Show(this,"Launch VODKA 0.5.4 first.","VODKA startup log");return;}
+            Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,"notepad.exe"),
+                "\""+log+"\""){UseShellExecute=false});
+        }catch(Exception ex){status.Text=ex.Message;}};
+        Actions("runtime diagnostics",startup);
         var shortcut=Btn("create desktop shortcut");
         shortcut.Click+=delegate{
             try {
@@ -1029,7 +1037,9 @@ sealed partial class Launcher : LauncherWindow {
                 if(!warming)ApplyLaunchMod(root,build,info,launchMod);
                 if(!warming && preset!=null)StoryMod.Combine(root,build,info,launchMod,preset.AddOns);
                 if(!warming && (launchMod=="Account Name" || (preset!=null && (preset.AddOns??new string[0]).Contains("Account Name"))))info.EnvironmentVariables["IGNITION_ACCOUNT_NAME"]=PlayerName(playerId);
-                int pid=Warmup.Start(info,warming,SessionFinished,game.Text);observed[pid]=launch;details.Visible=false;if(!warming)WatchPointer(pid);
+                bool vodkaStartup=VodkaSetup.FinalizePlay(info,build,RuntimeLayout.Executable(root,build));
+                int pid=Warmup.StartWithStartupLog(info,warming,SessionFinished,game.Text,
+                    vodkaStartup && !warming?Path.Combine(root,"profile","vodka-startup.log"):null);observed[pid]=launch;details.Visible=false;if(!warming)WatchPointer(pid);
                 if(firstRebuild){try{File.WriteAllText(notice,"shown");}catch(IOException){}catch(UnauthorizedAccessException){}}
                 NoticeDuringGame();
                 if(warming){monitoredPid=pid;menuWasReady=false;status.Text="warm-up started · pid "+pid;}

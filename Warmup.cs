@@ -14,6 +14,32 @@ sealed class Warmup {
     readonly string game;
     readonly Process process;
     string cachePath;
+
+    readonly object startupLock=new object();
+    StreamWriter startupLog;
+    int startupChars;
+    void StartStartupLog(string path){
+        try{
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            startupLog=new StreamWriter(new FileStream(path,FileMode.Create,FileAccess.Write,FileShare.ReadWrite)){AutoFlush=true};
+            LogStartup("launcher","VODKA startup "+DateTime.UtcNow.ToString("o")+" | "+executable);
+        }catch(IOException){}catch(UnauthorizedAccessException){}
+    }
+    void LogStartup(string stream,string line){
+        if(line==null)return;
+        lock(startupLock){
+            if(startupLog==null || startupChars>=128*1024)return;
+            string record="["+stream+"] "+(line.Length>2048?line.Substring(0,2048):line);
+            try{startupLog.WriteLine(record);startupChars+=record.Length+2;}catch(IOException){StopStartupLog();}
+        }
+    }
+    void StopStartupLog(){
+        lock(startupLock){
+            if(startupLog==null)return;
+            try{startupLog.Dispose();}catch(IOException){}
+            finally{startupLog=null;}
+        }
+    }
     public static string SessionCache(){lock(sessions){foreach(var session in sessions.Values)return session.cachePath;return null;}}
     readonly PipelineProgress progress=new PipelineProgress("warming up · waiting for queue counts");
     public static PipelineProgress Progress(){lock(sessions){foreach(var item in sessions.Values)if(item.warm)return new PipelineProgress(item.progress.Label){Percent=item.progress.Percent};return null;}}
@@ -86,6 +112,7 @@ sealed class Warmup {
     }
     void Capture(object sender,DataReceivedEventArgs e){
         if(e.Data==null)return;
+        LogStartup("stderr",e.Data);
         bool becamePlayable=false;
         lock(sessions){
             if(recent.Count==18)recent.Dequeue();
@@ -98,7 +125,8 @@ sealed class Warmup {
         if(becamePlayable)NativeSocial.MarkPlaying(pid,start,DateTime.UtcNow);
         if(!warm)NativeSocial.Report(pid,e.Data);
     }
-    public static int Start(ProcessStartInfo info,bool warm,Action<int,DateTime,string> completed,string game){
+    public static int Start(ProcessStartInfo info,bool warm,Action<int,DateTime,string> completed,string game){ return StartWithStartupLog(info,warm,completed,game,null); }
+    internal static int StartWithStartupLog(ProcessStartInfo info,bool warm,Action<int,DateTime,string> completed,string game,string startupLogPath){
         info.RedirectStandardError=true;info.RedirectStandardOutput=true;info.CreateNoWindow=true;
         if(warm){
             string filter=info.EnvironmentVariables["LARP_LOG"]??info.EnvironmentVariables["RUST_LOG"]??"warn";
@@ -109,7 +137,8 @@ sealed class Warmup {
         string cache=info.EnvironmentVariables["LARP_CACHE_DIR"];
         if(!String.IsNullOrWhiteSpace(cache))session.cachePath=Storage.Resolve(cache,info.WorkingDirectory);
         process.ErrorDataReceived+=session.Capture;
-        process.OutputDataReceived+=delegate{};
+        process.OutputDataReceived+=delegate(object sender,DataReceivedEventArgs e){session.LogStartup("stdout",e.Data);};
+        if(!String.IsNullOrWhiteSpace(startupLogPath))session.StartStartupLog(startupLogPath);
         try{
             process.Start();
             session.pid=process.Id;session.start=process.StartTime;
@@ -118,6 +147,7 @@ sealed class Warmup {
             else NativeSocial.Begin(session.pid,session.start);
             process.BeginErrorReadLine();process.BeginOutputReadLine();
         }catch{
+            session.StopStartupLog();
             NativeSocial.End(session.pid,session.start);
             lock(sessions)sessions.Remove(session.pid);
             process.Dispose();throw;
@@ -141,6 +171,7 @@ sealed class Warmup {
             }
         }catch(Exception ex){error=ex.Message;}
         finally{
+            StopStartupLog();
             NativeSocial.End(pid,start);
             lock(sessions)sessions.Remove(pid);
             process.Dispose();

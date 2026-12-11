@@ -133,9 +133,39 @@ static class VodkaSetup {
         return info;
     }
     internal static bool IsShaderPrepEngine(string exe) {return Digest(exe,EngineSha256);}
+    // VODKA 0.5.4 launch contract: upstream launcher/src-tauri/src/process.rs at 901ec6c.
+    // Apply after preset/mod routing. Core DLLs still resolve next to the actual executable.
+    internal static bool FinalizePlay(ProcessStartInfo info,string build,string baseEngine) {
+        if(!String.Equals(build,Build,StringComparison.OrdinalIgnoreCase) ||
+           !IsShaderPrepEngine(info.FileName))return false;
+        string bin=Path.GetDirectoryName(Path.GetFullPath(info.FileName));
+        string shaders=Path.Combine(bin,"shader-replace");
+        if(!Directory.Exists(shaders))
+            throw new IOException("The selected VODKA executable has no shader-replace folder. Repair that build or its mod copy.");
+        // Keep the meaning of relative user-supplied paths when changing working folder.
+        foreach(string key in new[]{"LARP_DATA_DIR","LARP_CACHE_DIR","LARP_CONTROLS_INI","LARP_MNK_BINDINGS",
+                "LARP_SHADER_REPLACE","LARP_DLSS_PATH","LARP_FSR_PATH","LARP_XESS_PATH","LARP_STREAMLINE_DIR","LARP_DLSS_INT8_DIR"}){
+            string path=info.EnvironmentVariables[key];
+            if(!String.IsNullOrWhiteSpace(path) && !Path.IsPathRooted(path))
+                info.EnvironmentVariables[key]=Path.GetFullPath(Path.Combine(info.WorkingDirectory,path));
+        }
+        info.WorkingDirectory=bin;
+        if(String.IsNullOrWhiteSpace(info.EnvironmentVariables["LARP_SHADER_REPLACE"]))
+            info.EnvironmentVariables["LARP_SHADER_REPLACE"]=shaders;
+        // Official optional assets can be shared from the exact base engine; mod snapshots need not be rebuilt.
+        if(IsShaderPrepEngine(baseEngine)) SetEnvironment(info,build,Path.GetDirectoryName(baseEngine));
+        SetEnvironment(info,build,bin);
+        if(String.IsNullOrWhiteSpace(info.EnvironmentVariables["LARP_LOG"]) &&
+           String.IsNullOrWhiteSpace(info.EnvironmentVariables["RUST_LOG"]))
+            info.EnvironmentVariables["LARP_LOG"]="info";
+        info.EnvironmentVariables["NO_COLOR"]="1";
+        return true;
+    }
     internal static void SetEnvironment(ProcessStartInfo info,string build) {
+        SetEnvironment(info,build,Path.GetDirectoryName(info.FileName));
+    }
+    static void SetEnvironment(ProcessStartInfo info,string build,string bin) {
         if(!String.Equals(build,Build,StringComparison.OrdinalIgnoreCase))return;
-        string bin=Path.GetDirectoryName(info.FileName);
         var files=new[]{
             new[]{"LARP_DLSS_PATH","dlss","nvngx_dlss.dll"},
             new[]{"LARP_FSR_PATH","fsr","amd_fidelityfx_loader_dx12.dll"},
