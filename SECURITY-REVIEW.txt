@@ -1,3 +1,9 @@
+LARP Launcher 0.8.5 | Release security notes
+
+The Windows launcher is unsigned. Compare its SHA-256 with SHA256SUMS.txt. VERIFICATION.txt lists checks for this exact executable. Runtime setup uses pinned component publisher downloads and checks archive and file hashes. Setup skips files that already differ and does not apply Windows or driver settings. Third-party frame-generation helpers are opt-in, not a default assumption. No game files, saves, launcher profiles or compiled caches are included in the release.
+
+--- Earlier release record; does not describe the 0.8.5 executable ---
+
 LARP Launcher 0.8.4 Preview | Release security notes
 
 Publisher packages are opt-in; SHA-256 verification applies to the selected package. Verify the launcher with SHA256SUMS.txt. A checksum does not certify gameplay or make third-party mods safe. The launcher is unsigned. See VERIFICATION.txt for checks on this build. The 0.8.3 scan results below are historical and do not apply to the 0.8.4 executable.
