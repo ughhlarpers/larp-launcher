@@ -159,7 +159,15 @@ sealed partial class Launcher {
         play.Name="primaryLaunch";play.MinimumSize=new Size(130,46);play.Margin=new Padding(0,20,0,0);play.Font=new Font("Segoe UI Semibold",11.5f);play.Disposed+=delegate{play.Font.Dispose();};
         LauncherStyle.Icon(play,"play_arrow",true);
         var playIcon=play.Image;
-        hero.Controls.Add(play);
+        var playActions=new FlowLayoutPanel{AutoSize=true,WrapContents=false,Margin=Padding.Empty};
+        var runtimeSetup=Btn("VODKA runtime setup");
+        runtimeSetup.Name="homeVodkaRuntimeSetup";runtimeSetup.AccessibleName="VODKA runtime setup";
+        runtimeSetup.Margin=new Padding(10,20,0,0);runtimeSetup.MinimumSize=new Size(166,46);
+        runtimeSetup.Visible=false;
+        Describe(runtimeSetup,"Set up DLSS, frame generation and other graphics runtimes for this VODKA build.");
+        runtimeSetup.Click+=delegate{if(!busy && activeHomeSession==null)ShowVodkaSetup();};
+        playActions.Controls.AddRange(new Control[]{play,runtimeSetup});
+        hero.Controls.Add(playActions);
         AddFirstRunSetup(hero);
         layout.Controls.Add(hero,0,0);
 
@@ -218,6 +226,11 @@ sealed partial class Launcher {
             editHomePreset.Text=slot>=0?"Edit preset":"Edit presets";
             play.Image=activeHomeSession==null?playIcon:null;
             play.Enabled=HomeActionEnabled();
+            string chosenBuild=HomeBuild();
+            runtimeSetup.Visible=activeHomeSession==null &&
+                String.Equals(chosenBuild,VodkaSetup.Build,StringComparison.OrdinalIgnoreCase) &&
+                File.Exists(RuntimeLayout.Executable(root,chosenBuild));
+            runtimeSetup.Enabled=!busy;
             if(activeHomeSession!=null){
                 play.Text="Close game";
                 play.AccessibleName=play.Text;
