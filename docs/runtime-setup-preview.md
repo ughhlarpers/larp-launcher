@@ -19,3 +19,9 @@ Reuse the download, verification, staging and status UI. Add versioned profiles,
 - Linux/Proton: keep its prerequisite flow separate. Do not offer Windows PC tuning.
 
 For every new profile, test fresh install, existing installs with different files, checksum mismatch, repeated install, non-target runtimes, and actual feature activation. Preserve the current mods and presets and do not publish gameplay or performance claims from a package-only test.
+
+## Offline Prepare Shaders
+For VODKA 0.5.4, select the build under Library → Installed builds, then use Settings → More settings → Tools → Prepare shaders. The launcher runs the selected VODKA engine's documented prepare-shaders mode with --pipelines, the game directory, and that build's own gameplay cache. Press Stop shader prep to stop the owned worker. This does not run the game or invalidate the cache. The older prepare-pipelines command still requires a compatible selected engine; the launcher does not silently switch engines.
+
+Source reference: https://github.com/skuza-oss/vodka/blob/v0.5.4/launcher/src-tauri/src/process.rs
+Tested with a synthetic subprocess: spaced paths, exact cache, stdout/stderr, progress, failure and cancel. Publisher and mod regression tests passed; the exact candidate executable passed Defender's custom scan. These are not a real shader compile, cache-reuse, gameplay or frame-generation result.

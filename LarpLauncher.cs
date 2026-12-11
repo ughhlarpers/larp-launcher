@@ -650,7 +650,7 @@ sealed partial class Launcher : LauncherWindow {
         LoadRecentPlay();
         LoadPresetSlots();
         home.Dock=DockStyle.Fill; pages.Controls.Add(home);
-        var prepare=Btn("prepare pipelines");
+        var prepare=Btn("Prepare shaders");
         SetupNativeHome(prepare);
         settingsTab.Click+=delegate{Page(settingsHost);};
         updatesTab.Click+=delegate{
@@ -665,22 +665,45 @@ sealed partial class Launcher : LauncherWindow {
         setup.Click+=delegate{if(!busy)ShowGuidedSetup();};
         game.TextChanged+=delegate{RefreshSetupStatus();};version.SelectedIndexChanged+=delegate{RefreshSetupStatus();};
         if(HasPackage())packagePlay.Click+=delegate{LaunchPackage();};
-        prepare.Click+=async delegate{if(busy)return;
-            if(RuntimeLayout.RequiresOwnCache(version.Text)){status.Text="this engine builds its own shader cache. choose warm up to start it.";return;}
-            string prepareVersion=IsPrewarm(version.Text)?version.Text:version.Items.Cast<string>().FirstOrDefault(IsPrewarm);
-            if(prepareVersion==null){status.Text="offline preparation needs a compatible installed runtime. use warm up to compile while the game starts.";return;}
+        System.Threading.CancellationTokenSource shaderPrepCancel=null;
+        prepare.Click+=async delegate{
+            if(shaderPrepCancel!=null){shaderPrepCancel.Cancel();prepare.Enabled=false;return;}
+            if(busy)return;
+            string selected=version.Text;
+            bool vodka=String.Equals(selected,VodkaSetup.Build,StringComparison.OrdinalIgnoreCase);
+            if(!vodka && (RuntimeLayout.RequiresOwnCache(selected) || !IsPrewarm(selected))){
+                status.Text="Offline shader preparation is not verified for this build. Use Warm up instead.";return;
+            }
+            if(vodka && MessageBox.Show(this,"Prepare shaders for "+BuildCaption(selected)+" in its own gameplay cache? This can use substantial CPU, memory and disk. It does not open the game.",
+                "Prepare shaders",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
             try{
-                if(Storage.AnyRuntime())throw new IOException("finish the running session before preparing the shared cache");
-                var info=Packages.LaunchInfo(root,prepareVersion,game.Text,resolution.Text,mode.Text,input.Text,console.Text);
+                if(Storage.AnyRuntime() || FindGameSessions(game.Text,HasPackage()?PackageExe:null).Count!=0)
+                    throw new IOException("Close the running game before preparing shaders.");
+                var info=Packages.LaunchInfo(root,selected,game.Text,resolution.Text,mode.Text,input.Text,console.Text);
                 ApplyDefaultOverrides(info);
-                ApplyCache(info,version.Text);
-                info.Arguments="prepare-pipelines";info.CreateNoWindow=true;info.RedirectStandardOutput=true;info.RedirectStandardError=true;
+                ApplyCache(info,selected);
+                busy=true;EnabledState();prepare.Enabled=false;
+                if(vodka){
+                    string title=game.Text;
+                    if(!await Task.Run(()=>VodkaSetup.IsShaderPrepEngine(info.FileName)))throw new IOException("Shader prep is verified only for the unmodified VODKA 0.5.4 engine.");
+                    if(!RuntimeLayout.Complete(Path.GetDirectoryName(info.FileName),selected))throw new IOException("VODKA needs its Direct3D runtime and replacement shaders first.");
+                    VodkaSetup.ShaderPrepInfo(info,title,CacheFor(selected));
+                    shaderPrepCancel=new System.Threading.CancellationTokenSource();prepare.Text="Stop shader prep";prepare.Enabled=true;
+                }else info.Arguments="prepare-pipelines";
+                info.CreateNoWindow=true;info.RedirectStandardOutput=true;info.RedirectStandardError=true;
                 info.StandardOutputEncoding=System.Text.Encoding.UTF8;info.StandardErrorEncoding=System.Text.Encoding.UTF8;
-                busy=true;EnabledState();prepare.Enabled=false;status.Text="reading recorded pipelines…";
-                preparing=true;prepStats=new PipelineProgress("reading recorded pipelines…");RenderProgress(prepStats);
-                await Warmup.PrepareRecorded(info,line=>{prepStats.Read(line);RenderProgress(prepStats);status.Text=line;});
-                if(prepStats.Percent!=-2 && prepStats.Percent!=100){prepStats.Label="pipeline preparation finished";prepStats.Percent=100;}
-            }catch(Exception ex){status.Text=ex.Message;prepStats=new PipelineProgress("pipeline preparation stopped"){Percent=-2};}finally{preparing=false;RenderProgress(prepStats);busy=false;EnabledState();prepare.Enabled=true;nextScan=DateTime.MinValue;}
+                status.Text=vodka?"Preparing shaders for "+BuildCaption(selected)+".":"Reading recorded pipelines.";
+                preparing=true;prepStats=new PipelineProgress(status.Text);RenderProgress(prepStats);
+                await Warmup.PrepareRecorded(info,line=>{prepStats.Read(line);RenderProgress(prepStats);},
+                    shaderPrepCancel==null?System.Threading.CancellationToken.None:shaderPrepCancel.Token);
+                if(prepStats.Percent!=-2){prepStats.Label=vodka?"Offline shader prep finished.":"Pipeline preparation finished.";prepStats.Percent=100;}
+                status.Text=prepStats.Label;
+            }catch(OperationCanceledException){status.Text="Shader preparation stopped. Existing cache files were not cleared.";prepStats=new PipelineProgress(status.Text){Percent=-2};}
+            catch(Exception ex){status.Text=ex.Message;prepStats=new PipelineProgress("Preparation failed: "+ex.Message){Percent=-2};}
+            finally{
+                if(shaderPrepCancel!=null){shaderPrepCancel.Dispose();shaderPrepCancel=null;}
+                preparing=false;RenderProgress(prepStats);busy=false;EnabledState();prepare.Text="Prepare shaders";prepare.Enabled=true;nextScan=DateTime.MinValue;
+            }
         };
         RefreshSetupStatus();
         grid=settings;

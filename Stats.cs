@@ -18,6 +18,15 @@ sealed class PipelineProgress {
     public PipelineProgress(string label){Label=label;}
     public void Read(string line){
         if(String.IsNullOrEmpty(line))return;
+        var p=Regex.Match(line.Trim(),@"^(?:PROGRESS\s+(\d+)/(\d+)|programs\s+(\d+)\s+translated of\s+(\d+))\b");
+        if(p.Success){
+            ulong done,total;int offset=p.Groups[1].Success?1:3;
+            if(ulong.TryParse(p.Groups[offset].Value,out done) && ulong.TryParse(p.Groups[offset+1].Value,out total) && total>0){
+                Label=Math.Min(done,total)+" / "+total+" shader or pipeline jobs";
+                Percent=(int)Math.Min(99,100.0*done/total);
+            }
+            return;
+        }
         var m=jobs.Match(line);
         if(m.Success){
             double done=double.Parse(m.Groups[1].Value,CultureInfo.InvariantCulture), total=double.Parse(m.Groups[2].Value,CultureInfo.InvariantCulture);

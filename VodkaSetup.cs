@@ -114,6 +114,21 @@ static class VodkaSetup {
             throw;
         }finally{Imports.CleanInstallDirectory(stage);}
     }
+    internal static ProcessStartInfo ShaderPrepInfo(ProcessStartInfo info,string gameFile,string cache) {
+        if(!Path.GetFileName(info.FileName).Equals("vodka.exe",StringComparison.OrdinalIgnoreCase))
+            throw new IOException("Shader prep requires the selected VODKA engine.");
+        string bin=Path.GetDirectoryName(Path.GetFullPath(info.FileName));
+        string game=Path.GetDirectoryName(Path.GetFullPath(gameFile));
+        string gameArgument=game.EndsWith("\\",StringComparison.Ordinal)?game+"\\":game;
+        info.Arguments="prepare-shaders \""+gameArgument+"\" --pipelines";
+        info.WorkingDirectory=bin;
+        info.EnvironmentVariables["LARP_GAME_DIR"]=game;
+        info.EnvironmentVariables["LARP_CACHE_DIR"]=Path.GetFullPath(cache);
+        info.EnvironmentVariables["LARP_SHADER_REPLACE"]=Path.Combine(bin,"shader-replace");
+        info.EnvironmentVariables.Remove("LARP_DATA_DIR");
+        return info;
+    }
+    internal static bool IsShaderPrepEngine(string exe) {return Digest(exe,EngineSha256);}
     internal static void SetEnvironment(ProcessStartInfo info,string build) {
         if(!String.Equals(build,Build,StringComparison.OrdinalIgnoreCase))return;
         string bin=Path.GetDirectoryName(info.FileName);

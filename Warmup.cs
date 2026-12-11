@@ -57,18 +57,30 @@ sealed class Warmup {
     internal static bool Ready(string line){
         return line!=null && line.Contains("pipelines: every queued one is made, the title gets its input");
     }
-    internal static async Task PrepareRecorded(ProcessStartInfo info,Action<string> onProgress){
+    static async Task<string> ReadPreparation(StreamReader stream,Action<string> onProgress){
+        string line,last="";
+        while((line=await stream.ReadLineAsync())!=null){
+            if(line.Length>1200)line=line.Substring(0,1200);
+            if(!String.IsNullOrWhiteSpace(line)){last=line;onProgress(line);}
+        }
+        return last;
+    }
+    internal static async Task PrepareRecorded(ProcessStartInfo info,Action<string> onProgress,System.Threading.CancellationToken token){
+        token.ThrowIfCancellationRequested();
         using(var process=Process.Start(info)){
+            if(process==null)throw new IOException("Could not start shader preparation.");
             int id=process.Id;
             DateTime started=process.StartTime;
             NativeSocial.BeginPreparing(id,started);
             try{
-                var errors=process.StandardError.ReadToEndAsync();
-                string line;
-                while((line=await process.StandardOutput.ReadLineAsync())!=null)onProgress(line);
-                await Task.Run(()=>process.WaitForExit());
-                string error=await errors;
-                if(process.ExitCode!=0)throw new IOException(error.Split(new[]{'\n'},StringSplitOptions.RemoveEmptyEntries).LastOrDefault()??"pipeline preparation failed");
+                using(token.Register(()=>{try{if(!process.HasExited)process.Kill();}catch(InvalidOperationException){}catch(System.ComponentModel.Win32Exception){}})){
+                    var output=ReadPreparation(process.StandardOutput,onProgress);
+                    var errors=ReadPreparation(process.StandardError,onProgress);
+                    await Task.WhenAll(output,errors,Task.Run(()=>process.WaitForExit()));
+                    token.ThrowIfCancellationRequested();
+                    if(process.ExitCode!=0)throw new IOException("Preparation exited ("+process.ExitCode+"): "+
+                        (!String.IsNullOrWhiteSpace(errors.Result)?errors.Result:output.Result));
+                }
             }finally{NativeSocial.End(id,started);}
         }
     }
