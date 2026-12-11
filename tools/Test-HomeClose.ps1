@@ -24,6 +24,8 @@ $vodkaFixture=New-Item -ItemType Directory -Path (Join-Path $root 'vodka-0.5.2')
 Copy-Item -LiteralPath (Join-Path $runtime 'larp.exe') -Destination (Join-Path $vodkaFixture.FullName 'vodka.exe')
 & $compiler /nologo /codepage:65001 /target:exe "/out:$driver" /r:System.Drawing.dll /r:System.Windows.Forms.dll $source
 if($LASTEXITCODE){throw 'Could not build the Home test.'}
+$vodkaSetupFixture=New-Item -ItemType Directory -Path (Join-Path $root 'vodka-0.5.4')
+Copy-Item -LiteralPath (Join-Path $runtime 'larp.exe') -Destination (Join-Path $vodkaSetupFixture.FullName 'vodka.exe')
 $out=Join-Path $root 'stdout.txt'
 $err=Join-Path $root 'stderr.txt'
 $trial=Start-Process -FilePath $driver -WorkingDirectory $root -WindowStyle Hidden -PassThru -RedirectStandardOutput $out -RedirectStandardError $err

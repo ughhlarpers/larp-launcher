@@ -238,6 +238,18 @@ static class HomeCloseTests {
             Check(primary.Visible && primary.Enabled && VisibleButtons(form,"Friends")==0,
                 "Home should open with Play available and the retired Friends button absent");
             Exercise(form,primary,true);Exercise(form,primary,false);
+            var setup=Descendants(form).OfType<Button>().Single(b=>b.Name=="homeRuntimeSetup");
+            var chooser=Descendants(form).OfType<ComboBox>().Single(b=>b.Name=="homePreset");
+            var presets=(Array)form.GetType().GetField("slots",Instance).GetValue(form);
+            var slot=presets.GetValue(0);
+            var buildField=slot.GetType().GetField("Build");
+            foreach(string build in new[]{"1.3.0","vodka-0.5.4","vodka-9.9.9"}){
+                buildField.SetValue(slot,build);chooser.SelectedIndex=0;chooser.SelectedIndex=1;Application.DoEvents();
+                if(build=="vodka-9.9.9")Check(!setup.Visible,"Missing target should not offer a setup action");
+                else Check(setup.Visible && setup.Text==(build=="1.3.0"?"Check runtime setup":"VODKA runtime setup"),"Home setup action for "+build);
+            }
+            Console.WriteLine("PASS Home setup routes for general, VODKA, and missing builds");
+            chooser.SelectedIndex=0;
             CheckPresetLayout(form);form.Close();
         }
     }

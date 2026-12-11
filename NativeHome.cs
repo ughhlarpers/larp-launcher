@@ -161,11 +161,11 @@ sealed partial class Launcher {
         var playIcon=play.Image;
         var playActions=new FlowLayoutPanel{AutoSize=true,WrapContents=false,Margin=Padding.Empty};
         var runtimeSetup=Btn("VODKA runtime setup");
-        runtimeSetup.Name="homeVodkaRuntimeSetup";runtimeSetup.AccessibleName="VODKA runtime setup";
+        runtimeSetup.Name="homeRuntimeSetup";runtimeSetup.AccessibleName="VODKA runtime setup";
         runtimeSetup.Margin=new Padding(10,20,0,0);runtimeSetup.MinimumSize=new Size(166,46);
         runtimeSetup.Visible=false;
         Describe(runtimeSetup,"Set up DLSS, frame generation and other graphics runtimes for this VODKA build.");
-        runtimeSetup.Click+=delegate{if(!busy && activeHomeSession==null)ShowVodkaSetup();};
+        runtimeSetup.Click+=delegate{if(!busy && activeHomeSession==null){if(String.Equals(HomeBuild(),VodkaSetup.Build,StringComparison.OrdinalIgnoreCase))ShowVodkaSetup();else ShowRuntimeReadiness();}};
         playActions.Controls.AddRange(new Control[]{play,runtimeSetup});
         hero.Controls.Add(playActions);
         AddFirstRunSetup(hero);
@@ -227,8 +227,12 @@ sealed partial class Launcher {
             play.Image=activeHomeSession==null?playIcon:null;
             play.Enabled=HomeActionEnabled();
             string chosenBuild=HomeBuild();
-            runtimeSetup.Visible=activeHomeSession==null &&
-                String.Equals(chosenBuild,VodkaSetup.Build,StringComparison.OrdinalIgnoreCase) &&
+            bool vodkaSetup=String.Equals(chosenBuild,VodkaSetup.Build,StringComparison.OrdinalIgnoreCase);
+            runtimeSetup.Text=vodkaSetup?"VODKA runtime setup":"Check runtime setup";
+            runtimeSetup.AccessibleName=runtimeSetup.Text;
+            Describe(runtimeSetup,vodkaSetup?"Set up DLSS, frame generation and other graphics runtimes for this VODKA build.":
+                "Check all installed builds and repair missing verified runtime files.");
+            runtimeSetup.Visible=activeHomeSession==null && Packages.IsVersion(chosenBuild) &&
                 File.Exists(RuntimeLayout.Executable(root,chosenBuild));
             runtimeSetup.Enabled=!busy;
             if(activeHomeSession!=null){
