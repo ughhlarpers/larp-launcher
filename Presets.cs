@@ -117,6 +117,10 @@ sealed partial class Launcher {
         // Keep the selected data and cache locations, including the preview's isolated profile.
         foreach(var key in new[]{"LARP_DATA_DIR","LARP_CACHE_DIR","LARP_CONTROLS_INI"})
             if(overrides.ContainsKey(key))info.EnvironmentVariables[key]=overrides[key];
+        // A mod preset chooses the program and scene options, not a different graphics profile.
+        if(build==VodkaSetup.NewBuild)
+            foreach(var key in VodkaSetup.GraphicsKeys)
+                if(overrides.ContainsKey(key))info.EnvironmentVariables[key]=overrides[key];
         info.Arguments="run \""+Path.GetFullPath(game.Text)+"\" --execute";
         foreach(var key in new[]{"LARP_DISPLAY_MODE","LARP_CONTROLS"})
             info.EnvironmentVariables.Remove(key);

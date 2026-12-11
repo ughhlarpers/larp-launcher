@@ -17,7 +17,7 @@ using System.Windows.Forms;
 [assembly: System.Reflection.AssemblyInformationalVersion(LauncherIdentity.Display)]
 
 internal static class LauncherIdentity {
-    internal const string Number = "0.8.6";
+    internal const string Number = "0.8.7";
     internal const string Suffix = "";
     internal const string Display = Number + Suffix;
 
@@ -1035,6 +1035,19 @@ sealed partial class Launcher : LauncherWindow {
                 if(!warming && preset!=null)StoryMod.Combine(root,build,info,launchMod,preset.AddOns);
                 if(!warming && (launchMod=="Account Name" || (preset!=null && (preset.AddOns??new string[0]).Contains("Account Name"))))info.EnvironmentVariables["IGNITION_ACCOUNT_NAME"]=PlayerName(playerId);
                 bool vodkaStartup=VodkaSetup.FinalizePlay(info,build,RuntimeLayout.Executable(root,build));
+                if(vodkaStartup && !warming && build==VodkaSetup.NewBuild) {
+                    string data=info.EnvironmentVariables["LARP_DATA_DIR"];
+                    string settingsPath=null;
+                    try{settingsPath=Path.Combine(SaveImport.TitleFolder(game.Text,String.IsNullOrWhiteSpace(data)?ActiveDataRoot():data),"settings.ini");}
+                    catch(IOException){}catch(UnauthorizedAccessException){}catch(System.Xml.XmlException){}
+                    string missing=VodkaSetup.MissingFrameGen(info,settingsPath);
+                    if(missing!=null) {
+                        var choice=MessageBox.Show(this,missing+" was not found for the selected frame generation mode.\n\nYes: review graphics runtimes. No: launch anyway. Cancel: stay here.",
+                            "VODKA 0.5.5 frame generation",MessageBoxButtons.YesNoCancel,MessageBoxIcon.Information);
+                        if(choice==DialogResult.Yes)ShowVodkaSetup(build);
+                        if(choice!=DialogResult.No)return;
+                    }
+                }
                 int pid=Warmup.StartWithStartupLog(info,warming,SessionFinished,game.Text,
                     vodkaStartup && !warming?Path.Combine(root,"profile","vodka-startup.log"):null);observed[pid]=launch;details.Visible=false;if(!warming)WatchPointer(pid);
                 if(firstRebuild){try{File.WriteAllText(notice,"shown");}catch(IOException){}catch(UnauthorizedAccessException){}}

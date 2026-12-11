@@ -47,8 +47,8 @@ static class RuntimeReadiness {
             plan.Engine=RuntimeLayout.Executable(root,id);
             plan.Bin=Path.GetDirectoryName(plan.Engine);
             var curated=CuratedCatalog.InstalledBuild(id);
-            if(String.Equals(id,VodkaSetup.Build,StringComparison.OrdinalIgnoreCase)){
-                plan.ExpectedSha=VodkaSetup.EngineSha256;
+            if(VodkaSetup.Supported(id)){
+                plan.ExpectedSha=VodkaSetup.EngineFor(id);
                 plan.Rows=VodkaSetup.ReadManifest().Where(r=>r[0]=="D3D12" || r[0]=="SDL3").ToArray();
             }else if(curated!=null){
                 plan.ExpectedSha=curated.BinSha;
@@ -118,6 +118,7 @@ sealed partial class Launcher {
         if(busy)return;
         if(version.Items.Count==0){ShowGuidedSetup();return;}
         bool advanced=false;
+        string advancedBuild=null;
         busy=true;EnabledState();
         try{
             using(var d=new Form{Text="Check game setup",ClientSize=new Size(720,390),StartPosition=FormStartPosition.CenterParent,ShowInTaskbar=false}){
@@ -159,7 +160,7 @@ sealed partial class Launcher {
                             list.Items.Add(item);item.Checked=plan.Missing.Count!=0;
                         }
                     }finally{list.EndUpdate();}
-                    runtimes.Visible=plans.Any(p=>p.Id==VodkaSetup.Build);
+                    runtimes.Visible=plans.Any(p=>VodkaSetup.Supported(p.Id));
                 };
                 Func<Func<Task>,Task> execute=async action=>{
                     if(working)return;
@@ -170,7 +171,8 @@ sealed partial class Launcher {
                 d.Shown+=async delegate{await execute(refresh);};
                 d.FormClosing+=delegate(object sender,FormClosingEventArgs e){e.Cancel=working;};
                 cancel.Click+=delegate{d.Close();};
-                runtimes.Click+=delegate{advanced=true;d.Close();};
+                runtimes.Click+=delegate{advanced=true;var chosen=list.SelectedItems.Cast<ListViewItem>().Select(i=>(RuntimeReadiness.Plan)i.Tag).FirstOrDefault();
+                    advancedBuild=chosen==null?null:chosen.Id;d.Close();};
                 apply.Click+=async delegate{
                     var chosen=list.CheckedItems.Cast<ListViewItem>().Select(i=>(RuntimeReadiness.Plan)i.Tag).Where(p=>p.Missing.Count>0).Select(p=>p.Id).ToArray();
                     if(chosen.Length==0){statusLine.Text="No matching missing core files selected.";return;}
@@ -191,6 +193,6 @@ sealed partial class Launcher {
             }
             RememberSetupReview();
         }finally{busy=false;EnabledState();}
-        if(advanced && !IsDisposed)ShowVodkaSetup();
+        if(advanced && !IsDisposed)ShowVodkaSetup(advancedBuild);
     }
 }

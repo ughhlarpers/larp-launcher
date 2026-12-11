@@ -1,3 +1,12 @@
+LARP Launcher 0.8.7 | Release security notes
+Executable SHA-256: 2514F8A3266E2E70F6BC8C2E302FA15C4B53A5238A523D3DAA690B027D9609F9
+Unsigned Windows launcher. No game data or third-party DLLs are included in this release.
+VODKA 0.5.5 engine hash was taken from the verified publisher archive. The 0.5.4 and 0.5.5 publisher runtime download scripts are byte-identical.
+Added pinned DLL path checks and missing-component guidance for 0.5.5. Install actions require consent and never replace differing files.
+Keep Defender enabled; report unexpected detections with filename, version and detection name.
+See VERIFICATION.txt for test and scan results.
+
+--- Earlier releases ---
 LARP Launcher 0.8.6 | Release security notes
 
 The Windows launcher is unsigned. SHA256SUMS.txt identifies the published artifacts and VERIFICATION.txt records the checks. VODKA startup logs stay local and may contain local paths; review them before sharing. This update does not add new bundled runtime DLLs, enable frame generation, or change driver settings. Optional downloads keep their existing publisher checks and opt-in setup.

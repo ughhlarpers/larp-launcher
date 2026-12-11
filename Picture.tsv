@@ -6,7 +6,7 @@ picture	upscaler_mode	Upscaler mode	default, quality, balanced, performance, ult
 picture	upscaler_sharpening	Upscaler sharpening	default, off, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1	LARP_SHARPENING
 picture	exposure	exposure (ev)	default, -2.0, -1.5, -1.0, -0.75, -0.5, -0.25, 0.0, +0.25, +0.5, +0.75, +1.0, +1.5, +2.0	LARP_EXPOSURE
 picture	frame_generation	Frame generation	default, off, 2x, 3x, 4x	LARP_FRAME_GENERATION
-picture	frame_generator	Frame generator	default, dlss, fsr	LARP_FRAME_GENERATOR
+picture	frame_generator	Frame generator	default, dlss, fsr, xess	LARP_FRAME_GENERATOR
 picture	reflex	NVIDIA Reflex	default, off, on, boost	LARP_REFLEX
 picture	texture_detail	Texture detail	default, full, 1 level down, 2 levels down	LARP_TEXTURE_DETAIL
 picture	scaling_mode	Render scale (title's)	default, 1/1, 1/2, 2/3, 3/4, 4/5, 5/6, 7/8, 9/10, 11/12, 14/15, 29/30

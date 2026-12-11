@@ -11,6 +11,18 @@ using System.Windows.Forms;
 static class VodkaSetup {
     internal const string Build = "vodka-0.5.4";
     internal const string EngineSha256 = "a1cdb4bcc922100ee138f37417f5cfd5a1d8b52086bb39308131bcde8b663f77";
+    internal const string NewBuild = "vodka-0.5.5";
+    internal const string NewEngineSha256 = "19043e468089703b21f64eff8963138685ce194f60ef6ed1f82b6b791fe1e037";
+    internal static string EngineFor(string build) {
+        if(String.Equals(build,Build,StringComparison.OrdinalIgnoreCase))return EngineSha256;
+        if(String.Equals(build,NewBuild,StringComparison.OrdinalIgnoreCase))return NewEngineSha256;
+        return null;
+    }
+    internal static bool Supported(string build) {return EngineFor(build)!=null;}
+    internal static readonly string[] GraphicsKeys = {
+        "LARP_FRAME_GENERATION","LARP_FRAME_GENERATOR","LARP_XESS_FG","LARP_DLSS_INT8","LARP_DLSS_INT8_DIR",
+        "LARP_DLSS_PATH","LARP_FSR_PATH","LARP_XESS_PATH","LARP_STREAMLINE_DIR","LARP_MFG_UNLOCKER"
+    };
     const long ArchiveLimit = 512L * 1024 * 1024, FileLimit = 128L * 1024 * 1024;
     internal static string[][] ReadManifest() {
         using (var stream=typeof(VodkaSetup).Assembly.GetManifestResourceStream("VodkaRuntimes.tsv"))
@@ -133,18 +145,21 @@ static class VodkaSetup {
         return info;
     }
     internal static bool IsShaderPrepEngine(string exe) {return Digest(exe,EngineSha256);}
-    // VODKA 0.5.4 launch contract: upstream launcher/src-tauri/src/process.rs at 901ec6c.
+    // VODKA v0.5.4 and v0.5.5 share the pinned runtime download manifest.
+    static bool MatchesBuild(string exe,string build) {
+        var sha=EngineFor(build);
+        return sha!=null && Path.GetFileName(exe).Equals("vodka.exe",StringComparison.OrdinalIgnoreCase) && Digest(exe,sha);
+    }
     // Apply after preset/mod routing. Core DLLs still resolve next to the actual executable.
     internal static bool FinalizePlay(ProcessStartInfo info,string build,string baseEngine) {
-        if(!String.Equals(build,Build,StringComparison.OrdinalIgnoreCase) ||
-           !IsShaderPrepEngine(info.FileName))return false;
+        if(!MatchesBuild(info.FileName,build))return false;
         string bin=Path.GetDirectoryName(Path.GetFullPath(info.FileName));
         string shaders=Path.Combine(bin,"shader-replace");
         if(!Directory.Exists(shaders))
             throw new IOException("The selected VODKA executable has no shader-replace folder. Repair that build or its mod copy.");
         // Keep the meaning of relative user-supplied paths when changing working folder.
         foreach(string key in new[]{"LARP_DATA_DIR","LARP_CACHE_DIR","LARP_CONTROLS_INI","LARP_MNK_BINDINGS",
-                "LARP_SHADER_REPLACE","LARP_DLSS_PATH","LARP_FSR_PATH","LARP_XESS_PATH","LARP_STREAMLINE_DIR","LARP_DLSS_INT8_DIR"}){
+                "LARP_SHADER_REPLACE","LARP_DLSS_PATH","LARP_FSR_PATH","LARP_XESS_PATH","LARP_STREAMLINE_DIR","LARP_DLSS_INT8_DIR","LARP_MFG_UNLOCKER"}){
             string path=info.EnvironmentVariables[key];
             if(!String.IsNullOrWhiteSpace(path) && !Path.IsPathRooted(path))
                 info.EnvironmentVariables[key]=Path.GetFullPath(Path.Combine(info.WorkingDirectory,path));
@@ -153,7 +168,7 @@ static class VodkaSetup {
         if(String.IsNullOrWhiteSpace(info.EnvironmentVariables["LARP_SHADER_REPLACE"]))
             info.EnvironmentVariables["LARP_SHADER_REPLACE"]=shaders;
         // Official optional assets can be shared from the exact base engine; mod snapshots need not be rebuilt.
-        if(IsShaderPrepEngine(baseEngine)) SetEnvironment(info,build,Path.GetDirectoryName(baseEngine));
+        if(MatchesBuild(baseEngine,build)) SetEnvironment(info,build,Path.GetDirectoryName(baseEngine));
         SetEnvironment(info,build,bin);
         if(String.IsNullOrWhiteSpace(info.EnvironmentVariables["LARP_LOG"]) &&
            String.IsNullOrWhiteSpace(info.EnvironmentVariables["RUST_LOG"]))
@@ -162,40 +177,78 @@ static class VodkaSetup {
         return true;
     }
     internal static void SetEnvironment(ProcessStartInfo info,string build) {
-        SetEnvironment(info,build,Path.GetDirectoryName(info.FileName));
+        if(build!=NewBuild)SetEnvironment(info,build,Path.GetDirectoryName(info.FileName));
     }
     static void SetEnvironment(ProcessStartInfo info,string build,string bin) {
-        if(!String.Equals(build,Build,StringComparison.OrdinalIgnoreCase))return;
+        if(!Supported(build))return;
         var files=new[]{
-            new[]{"LARP_DLSS_PATH","dlss","nvngx_dlss.dll"},
-            new[]{"LARP_FSR_PATH","fsr","amd_fidelityfx_loader_dx12.dll"},
-            new[]{"LARP_STREAMLINE_DIR","streamline","sl.interposer.dll"},
-            new[]{"LARP_XESS_PATH","xess","libxess.dll"}
+            new[]{"LARP_DLSS_PATH","dlss","nvngx_dlss.dll","DLSS"},
+            new[]{"LARP_FSR_PATH","fsr","amd_fidelityfx_loader_dx12.dll","FSR"},
+            new[]{"LARP_STREAMLINE_DIR","streamline","sl.interposer.dll","Streamline"},
+            new[]{"LARP_XESS_PATH","xess","libxess.dll","XeSS"}
         };
         foreach(var f in files)
-            if((!info.EnvironmentVariables.ContainsKey(f[0]) || String.IsNullOrEmpty(info.EnvironmentVariables[f[0]])) && File.Exists(Path.Combine(bin,f[1],f[2])))
+            if((!info.EnvironmentVariables.ContainsKey(f[0]) || String.IsNullOrEmpty(info.EnvironmentVariables[f[0]])) &&
+               (build==NewBuild?VerifiedComponent(bin,f[3]):File.Exists(Path.Combine(bin,f[1],f[2]))))
                 info.EnvironmentVariables[f[0]]=Path.GetFullPath(Path.Combine(bin,f[1]));
+        var int8=info.EnvironmentVariables["LARP_DLSS_INT8"];
+        if(build==NewBuild && !String.IsNullOrWhiteSpace(int8) && !int8.Equals("off",StringComparison.OrdinalIgnoreCase) &&
+            String.IsNullOrWhiteSpace(info.EnvironmentVariables["LARP_DLSS_INT8_DIR"]) && VerifiedComponent(bin,"DLSSINT8"))
+            info.EnvironmentVariables["LARP_DLSS_INT8_DIR"]=Path.GetFullPath(Path.Combine(bin,"dlss-int8"));
         string mfg=Path.Combine(bin,"mfg","MFGUnlocker.dll");
         if((!info.EnvironmentVariables.ContainsKey("LARP_MFG_UNLOCKER") || String.IsNullOrEmpty(info.EnvironmentVariables["LARP_MFG_UNLOCKER"])) &&
            Digest(mfg,"ae31d1d40ad47c017e7a61c94b40ee828475ebc544bf4a84711c70b7fa46db7c"))
             info.EnvironmentVariables["LARP_MFG_UNLOCKER"]=mfg;
     }
+    static bool VerifiedComponent(string bin,string id) {
+        try {return Status(bin,ReadManifest().Where(r=>r[0]==id).ToArray())=="Verified";}
+        catch(IOException){return false;} catch(UnauthorizedAccessException){return false;}
+    }
+    internal static string MissingFrameGen(ProcessStartInfo info,string settingsPath) {
+        var saved=new System.Collections.Generic.Dictionary<string,string>();
+        try{if(File.Exists(settingsPath))saved=InputBindings.Read(File.ReadAllLines(settingsPath));}
+        catch(IOException){}catch(UnauthorizedAccessException){}
+        Func<string,string,string> setting=(env,key)=>{
+            string value=info.EnvironmentVariables[env];
+            if(String.IsNullOrWhiteSpace(value) || value=="default")saved.TryGetValue(key,out value);
+            return (value??"").Trim().ToLowerInvariant();
+        };
+        string fg=setting("LARP_FRAME_GENERATION","frame_generation");
+        string provider=setting("LARP_FRAME_GENERATOR","frame_generator");
+        string xess=info.EnvironmentVariables["LARP_XESS_FG"];
+        if(xess=="2x" || xess=="3x" || xess=="4x")provider="xess";
+        else if(fg!="2x" && fg!="3x" && fg!="4x")return null;
+        if(provider=="fsr")return MissingFiles(info,"LARP_FSR_PATH","amd_fidelityfx_loader_dx12.dll")?"AMD FidelityFX":null;
+        if(provider=="xess")return MissingFiles(info,"LARP_XESS_PATH","libxess_fg.dll")?"Intel XeSS":null;
+        if(provider!="" && provider!="dlss")return null;
+        if(MissingFiles(info,"LARP_STREAMLINE_DIR","sl.interposer.dll","sl.dlss_g.dll","nvngx_dlssg.dll"))return "NVIDIA Streamline (DLSS Frame Generation)";
+        var int8=info.EnvironmentVariables["LARP_DLSS_INT8"];
+        return !String.IsNullOrWhiteSpace(int8) && !int8.Equals("off",StringComparison.OrdinalIgnoreCase) &&
+            MissingFiles(info,"LARP_DLSS_INT8_DIR","dlssg_sm86.dll")?"DLSS INT8":null;
+    }
+    static bool MissingFiles(ProcessStartInfo info,string key,params string[] files) {
+        string path=info.EnvironmentVariables[key];
+        return String.IsNullOrWhiteSpace(path) || files.Any(file=>!File.Exists(Path.Combine(path,file)));
+    }
 }
 
 sealed partial class Launcher {
     readonly Button vodkaRuntimes=Btn("VODKA runtime setup");
-    void ShowVodkaSetup(){
+    void ShowVodkaSetup(string requested=null){
         if(busy)return;
-        var bin=Path.GetDirectoryName(RuntimeLayout.Executable(root,VodkaSetup.Build));
-        if(!File.Exists(Path.Combine(bin,"vodka.exe"))){MessageBox.Show(this,"Install VODKA 0.5.4 from Publisher updates first.","VODKA runtime setup");return;}
+        var builds=new[]{requested,HomeBuild(),version.Text,VodkaSetup.NewBuild,VodkaSetup.Build};
+        var selected=builds.FirstOrDefault(id=>VodkaSetup.Supported(id) && File.Exists(RuntimeLayout.Executable(root,id)));
+        if(selected==null){MessageBox.Show(this,"Install VODKA 0.5.4 or 0.5.5 from Publisher updates first.","VODKA runtime setup");return;}
+        var bin=Path.GetDirectoryName(RuntimeLayout.Executable(root,selected));
+        var engineSha=VodkaSetup.EngineFor(selected);
         if(FindGameSessions(game.Text,HasPackage()?PackageExe:null).Count!=0){MessageBox.Show(this,"Close the game before installing runtimes.","VODKA runtime setup");return;}
         busy=true;EnabledState();ShowPublisherDetail();
         try{
-            using(var dialog=new Form{Text="VODKA 0.5.4 runtime setup",Width=760,Height=430,StartPosition=FormStartPosition.CenterParent,ShowInTaskbar=false}){
+            using(var dialog=new Form{Text=BuildCaption(selected)+" runtime setup",Width=760,Height=430,StartPosition=FormStartPosition.CenterParent,ShowInTaskbar=false}){
                 var panel=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=4,Padding=new Padding(14)};
                 panel.RowStyles.Add(new RowStyle(SizeType.AutoSize));panel.RowStyles.Add(new RowStyle(SizeType.Percent,100));
                 panel.RowStyles.Add(new RowStyle(SizeType.AutoSize));panel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-                var intro=new Label{AutoSize=true,Dock=DockStyle.Fill,Text="Select missing components for VODKA 0.5.4. Existing changed files are never overwritten.\nThird-party MFG and INT8 are optional and are not preselected."};
+                var intro=new Label{AutoSize=true,Dock=DockStyle.Fill,Text="Select missing components for "+BuildCaption(selected)+". Existing changed files are never overwritten.\nThird-party MFG and INT8 are optional and are not preselected."};
                 var list=new ListView{Dock=DockStyle.Fill,View=View.Details,CheckBoxes=true,FullRowSelect=true,HeaderStyle=ColumnHeaderStyle.Nonclickable,Name="vodkaRuntimeComponents"};
                 list.Columns.Add("Component",345);list.Columns.Add("Status",365);
                 var result=new Label{AutoSize=true,Dock=DockStyle.Fill,MaximumSize=new System.Drawing.Size(700,0)};
@@ -219,7 +272,7 @@ sealed partial class Launcher {
                     if(dialog.IsHandleCreated && !dialog.IsDisposed)dialog.BeginInvoke(syncAction);
                 };
                 Func<Task> refresh=async ()=>{
-                    matchingEngine=await Task.Run(()=>VodkaSetup.IsShaderPrepEngine(Path.Combine(bin,"vodka.exe")));
+                    matchingEngine=await Task.Run(()=>VodkaSetup.MatchesEngine(bin,"vodka.exe",engineSha));
                     states=matchingEngine?await Task.Run(()=>groups.Select(g=>VodkaSetup.Status(bin,g)).ToArray()):
                         groups.Select(g=>"Engine differs; not checked").ToArray();
                     list.BeginUpdate();
@@ -244,13 +297,13 @@ sealed partial class Launcher {
                 dialog.Shown+=async delegate{await run(refresh);};
                 check.Click+=async delegate{await run(refresh);};
                 install.Click+=async delegate{
-                    var selected=list.CheckedItems.Cast<ListViewItem>().Where(i=>(string)i.Tag=="Missing").Select(i=>i.Index).ToArray();
-                    if(selected.Length==0)return;
-                    if(MessageBox.Show(dialog,"Download and verify these components for this VODKA install only?\n\n"+String.Join("\n",selected.Select(i=>groups[i][0][1])),
+                    var chosenComponents=list.CheckedItems.Cast<ListViewItem>().Where(i=>(string)i.Tag=="Missing").Select(i=>i.Index).ToArray();
+                    if(chosenComponents.Length==0)return;
+                    if(MessageBox.Show(dialog,"Download and verify these components for this VODKA install only?\n\n"+String.Join("\n",chosenComponents.Select(i=>groups[i][0][1])),
                         "Install VODKA components",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
                     await run(async ()=>{
                         if(FindGameSessions(game.Text,HasPackage()?PackageExe:null).Count!=0)throw new System.IO.IOException("Close the game first.");
-                        foreach(int i in selected){int n=i;result.Text="Verifying "+groups[n][0][1]+"…";await Task.Run(()=>VodkaSetup.InstallComponent(bin,groups[n]));}
+                        foreach(int i in chosenComponents){int n=i;result.Text="Verifying "+groups[n][0][1]+"…";await Task.Run(()=>VodkaSetup.InstallPinnedComponent(bin,"vodka.exe",engineSha,groups[n]));}
                         await refresh();result.Text="Selected components verified. Graphics settings were not changed.";
                     });
                 };
