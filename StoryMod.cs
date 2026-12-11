@@ -270,7 +270,7 @@ sealed class StoryMod {
             try{
                 string zip=Path.Combine(temp,"download.zip"),unpack=Path.Combine(temp,"unpack"),ready=Path.Combine(temp,"ready");
                 string plugin=EntryFor(build);
-                if(local!=null)local.CopyPayload(zip);else Download(release,zip);
+                ModUpdate.CopyVerifiedPayload(root,release,zip,local);
                 bool archive=release.communityAsset.name.EndsWith(".zip",StringComparison.OrdinalIgnoreCase);
                 if(archive && this!=ViseMenu)Imports.Extract(zip,unpack,this==Editor?"plugins":null);
                 string runtime=Path.Combine(ready,build),bin=Path.Combine(runtime,"bin");
@@ -320,7 +320,7 @@ sealed class StoryMod {
                 if(NeedsVise || bridge){
                     string bundle=Path.Combine(temp,"vise.zip");
                     var dependency=ViseBundle();
-                    Download(dependency,bundle);
+                    ModUpdate.CopyVerifiedPayload(root,dependency,bundle);
                     InstallViseFiles(bundle,dependency,bin,false);
                     string plugins=Directory.CreateDirectory(Path.Combine(bin,"plugins")).FullName;
                     if(this==Editor)Menyoo.CopyFolder(Path.Combine(unpack,"plugins"),plugins,File.Copy);

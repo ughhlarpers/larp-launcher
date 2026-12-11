@@ -8,7 +8,8 @@ $marker=Join-Path $base 'first-run.seen'
 Assert ((Method $read 'FirstReviewDue').Invoke($null,@($marker.PSObject.BaseObject))) 'Fresh profile offers setup review'
 [IO.File]::WriteAllText($marker,'')
 Assert (!(Method $read 'FirstReviewDue').Invoke($null,@($marker.PSObject.BaseObject))) 'Review is not forced again after dismissal'
-$match=Method $catalog 'InstalledBuild';$builds=$catalog.GetProperty('ReviewedBuilds',$flags).GetValue($null,$null);$srcPath='C:\Users\alex\Desktop\LARP Launcher'
+$match=Method $catalog 'InstalledBuild';$builds=$catalog.GetProperty('ReviewedBuilds',$flags).GetValue($null,$null);$srcPath=$env:LARP_INSTALLED_ROOT
+if([string]::IsNullOrWhiteSpace($srcPath) -or !(Test-Path -LiteralPath $srcPath)){throw 'Set LARP_INSTALLED_ROOT to a launcher install that contains vodka-0.5.2 and vodka-0.5.4 before running this optional local fixture.'}
 $vodkas=@('vodka-0.5.2','vodka-0.5.4')
 foreach($id in $vodkas){
  $entry=Join-Path (Join-Path $base $id) 'vodka.exe';New-Item -ItemType Directory -Path (Split-Path $entry) | Out-Null

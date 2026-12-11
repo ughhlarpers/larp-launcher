@@ -4,32 +4,150 @@ using System.Drawing;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Web.Script.Serialization;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Windows.Forms;
 
 static class Support {
-    public static bool CreateLauncherShortcut(string desktop,string executable) {
-        if(!Directory.Exists(desktop) || !File.Exists(executable))throw new IOException("desktop folder or launcher unavailable");
-        string destination=Path.Combine(desktop,"LARP Launcher.lnk");
-        if(File.Exists(destination))return false;
-        string temp=Path.Combine(desktop,"LARP-"+Guid.NewGuid().ToString("N")+".lnk");
+    sealed class ShortcutReceipt {
+        public string Name {get;set;}
+        public string Desktop {get;set;}
+        public string Target {get;set;}
+        public string Sha256 {get;set;}
+        public string Icon {get;set;}
+    }
+    const string ShortcutMarker="Open LARP Launcher (matching badge)";
+    static readonly StringComparer IgnorePath=StringComparer.OrdinalIgnoreCase;
+    [DllImport("shell32.dll",CharSet=CharSet.Unicode)]
+    static extern void SHChangeNotify(int eventId,uint flags,string item,IntPtr unused);
+    static string Fingerprint(byte[] bytes) {
+        using(var sha=SHA256.Create())return BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-","").ToLowerInvariant();
+    }
+    static void NoReparseFile(string path) {
+        try{
+            if((File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0)throw new IOException("A linked shortcut or icon was left untouched.");
+        }catch(FileNotFoundException){}catch(DirectoryNotFoundException){}
+    }
+    static bool Exists(string path){return File.Exists(path)||Directory.Exists(path);}
+    static string ThemedLinkName(string executable) {
+        return String.IsNullOrEmpty(LauncherIdentity.Suffix)?"LARP Launcher (Matching Badge).lnk":"LARP Launcher (Preview Badge).lnk";
+    }
+    static string AlternateThemedLinkName(string executable) {
+        string name=Path.GetFileNameWithoutExtension(ThemedLinkName(executable));
+        return name+" "+Fingerprint(Encoding.UTF8.GetBytes(executable.ToUpperInvariant())).Substring(0,8)+".lnk";
+    }
+    static ShortcutReceipt LoadShortcutReceipt(string path,string desktop,string executable){
+        NoReparseFile(path);
+        if(!File.Exists(path))return null;
+        var file=new FileInfo(path);
+        if(file.Length>8192)throw new IOException("The shortcut receipt is too large. Existing shortcuts were not changed.");
+        var receipt=new JavaScriptSerializer{MaxJsonLength=8192}.Deserialize<ShortcutReceipt>(File.ReadAllText(file.FullName));
+        if(receipt==null || !IgnorePath.Equals(receipt.Desktop,desktop) || !IgnorePath.Equals(receipt.Target,executable) ||
+            !(IgnorePath.Equals(receipt.Name,ThemedLinkName(executable)) || IgnorePath.Equals(receipt.Name,AlternateThemedLinkName(executable))) ||
+            !CuratedCatalog.Hash(receipt.Sha256))
+            throw new IOException("The shortcut receipt does not match this launcher and Desktop. Existing shortcuts were not changed.");
+        return receipt;
+    }
+    static string WriteThemedIcon(string iconRoot,Color accent) {
+        byte[] bytes=LauncherAppearance.BadgeIconBytes(accent);
+        string fingerprint=Fingerprint(bytes);
+        string name="larp-"+LauncherAppearance.Hex(accent).Substring(1).ToLowerInvariant()+"-"+fingerprint.Substring(0,12)+".ico";
+        string path=Path.Combine(iconRoot,name);
+        NoReparseFile(path);
+        if(Exists(path)){
+            var file=new FileInfo(path);
+            if(!file.Exists || file.Length!=bytes.Length || !IgnorePath.Equals(Imports.Hash(path),fingerprint))
+                throw new IOException("An existing badge file did not verify. It was not replaced.");
+            return path;
+        }
+        string temp=Path.Combine(iconRoot,".badge-"+Guid.NewGuid().ToString("N")+".part");
+        try {
+            using(var stream=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None))stream.Write(bytes,0,bytes.Length);
+            try{File.Move(temp,path);}
+            catch(IOException){
+                NoReparseFile(path);
+                if(!File.Exists(path)||!IgnorePath.Equals(Imports.Hash(path),fingerprint))throw;
+            }
+        }finally{if(File.Exists(temp))File.Delete(temp);}
+        return path;
+    }
+    static void SaveShellLink(string path,string executable,string iconPath) {
         dynamic shell=null,link=null;
         try {
             shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell",true));
-            link=shell.CreateShortcut(temp);
-            link.TargetPath=Path.GetFullPath(executable);
-            link.IconLocation=Path.GetFullPath(executable)+",0";
-            link.WorkingDirectory=Path.GetDirectoryName(Path.GetFullPath(executable));
-            link.Description="Open LARP Launcher";
+            link=shell.CreateShortcut(path);
+            link.TargetPath=executable;
+            link.IconLocation=iconPath+",0";
+            link.WorkingDirectory=Path.GetDirectoryName(executable);
+            link.Description=ShortcutMarker;
             link.Save();
-            try {File.Move(temp,destination);}
-            catch(IOException){if(File.Exists(destination))return false;throw;}
-            return true;
-        } finally {
-            if((object)link!=null)System.Runtime.InteropServices.Marshal.FinalReleaseComObject((object)link);
-            if((object)shell!=null)System.Runtime.InteropServices.Marshal.FinalReleaseComObject((object)shell);
-            if(File.Exists(temp))File.Delete(temp);
+        }finally{
+            if((object)link!=null)Marshal.FinalReleaseComObject((object)link);
+            if((object)shell!=null)Marshal.FinalReleaseComObject((object)shell);
+        }
+    }
+    static bool OwnsCurrentShortcut(string path,ShortcutReceipt receipt){
+        NoReparseFile(path);
+        var f=new FileInfo(path);
+        return receipt!=null && f.Exists && f.Length>0 && f.Length<=65536 && IgnorePath.Equals(Imports.Hash(path),receipt.Sha256);
+    }
+    // Only the explicitly requested shortcut, verified against its prior receipt, can be refreshed.
+    // Updating IconLocation is supported by Explorer. We intentionally do not rewrite taskbar pins or change AppUserModelID.
+    internal static string MatchingDesktopShortcut(string desktop,string executable,Color accent,bool allowCreate) {
+        executable=Path.GetFullPath(executable);
+        string launcher=Path.GetDirectoryName(executable);
+        string iconRoot=Path.Combine(launcher,"profile","launcher-icons");
+        string receiptFile=Path.Combine(iconRoot,"desktop-shortcut.json");
+        if(!allowCreate && !File.Exists(receiptFile))return null;
+        if(String.IsNullOrWhiteSpace(desktop) || !Directory.Exists(desktop) || !File.Exists(executable))
+            throw new IOException("The launcher or Desktop folder could not be found.");
+        desktop=Path.GetFullPath(desktop).TrimEnd(Path.DirectorySeparatorChar,Path.AltDirectorySeparatorChar);
+        Storage.NoLinks(desktop);Storage.NoLinks(iconRoot);
+        NoReparseFile(executable);
+        var receipt=LoadShortcutReceipt(receiptFile,desktop,executable);
+        string name=receipt==null?ThemedLinkName(executable):receipt.Name;
+        string destination=Path.Combine(desktop,name);
+        bool replacing=OwnsCurrentShortcut(destination,receipt);
+        if(!allowCreate && !replacing){
+            if(receipt!=null && Exists(destination))throw new IOException("The existing desktop shortcut was edited and was not changed.");
+            return null;
+        }
+        if(!replacing && Exists(destination)){
+            name=AlternateThemedLinkName(executable);
+            destination=Path.Combine(desktop,name);
+            if(Exists(destination))throw new IOException("Matching-badge shortcut names are already in use. Existing shortcuts were not changed.");
+        }
+        Directory.CreateDirectory(iconRoot);
+        string iconPath=WriteThemedIcon(iconRoot,accent);
+        if(replacing && IgnorePath.Equals(receipt.Icon,iconPath))return destination;
+        string nonce=Guid.NewGuid().ToString("N");
+        string stage=Path.Combine(desktop,".larp-"+nonce+".lnk");
+        string backup=Path.Combine(desktop,".larp-"+nonce+".lnk.bak");
+        string receiptStage=Path.Combine(iconRoot,".shortcut-"+nonce+".part");
+        try{
+            SaveShellLink(stage,executable,iconPath);
+            var latest=new ShortcutReceipt{Name=name,Target=executable,Desktop=desktop,Sha256=Imports.Hash(stage),Icon=iconPath};
+            File.WriteAllText(receiptStage,new JavaScriptSerializer().Serialize(latest));
+            if(replacing){
+                if(!OwnsCurrentShortcut(destination,receipt))throw new IOException("The desktop shortcut changed. Nothing was overwritten.");
+                // Keep an exact backup to catch a concurrent replacement during the final file operation.
+                File.Replace(stage,destination,backup);
+                if(!OwnsCurrentShortcut(backup,receipt)){
+                    if(OwnsCurrentShortcut(destination,latest)){File.Replace(backup,destination,null);throw new IOException("The shortcut changed while updating. Its previous contents were restored.");}
+                    throw new IOException("The shortcut changed while updating. The previous contents were preserved in "+Path.GetFileName(backup)+".");
+                }
+                File.Delete(backup);
+            }else File.Move(stage,destination);
+            NoReparseFile(receiptFile);
+            if(File.Exists(receiptFile))File.Replace(receiptStage,receiptFile,null);else File.Move(receiptStage,receiptFile);
+            SHChangeNotify(replacing?0x2000:0x0002,0x0005,destination,IntPtr.Zero);
+            return destination;
+        }finally{
+            if(File.Exists(stage))File.Delete(stage);
+            if(File.Exists(receiptStage))File.Delete(receiptStage);
         }
     }
     public static string DataRoot(IDictionary<string,string> overrides) {

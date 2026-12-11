@@ -1,3 +1,12 @@
+LARP Launcher 0.8.8 | Release security notes
+Executable SHA-256: 76C8610447F891374A36F23A61B5CDC3D5CC7ACAF8FCD63A523E30904EBB0B5C
+Unsigned Windows launcher. No game data, saves, launcher profiles, logs, local paths or bundled third-party DLLs are included in this release.
+The public build does not embed the private preview artwork or a Discord application ID.
+Controller Prompts and the keybinding editor are included for the exact VODKA 0.5.5 and game 1.0.2.1 setup. The prompt pack is not bundled: it is downloaded from its publisher only when chosen, checked by exact size and SHA-256, and staged only in a launcher-owned runtime copy. Native pack GPL-3.0-or-later, installer MIT, Kenney art CC0. The original bindings.ini is not edited.
+Build and mod downloads keep exact-size and SHA-256 checks. Runtime setup writes only approved files and does not replace files that differ. Older-build cleanup moves eligible verified build folders to the Windows Recycle Bin; it never permanently deletes them, and its confirmation defaults to Cancel.
+Microsoft Defender scanned the exact staged executable, optional archives and their extracted files on 2026-12-11 with real-time protection on. No threats were reported. See VERIFICATION.txt for the exact files, engine and signature versions.
+Keep Defender enabled. Report an unexpected detection with the filename, version, SHA-256 and detection name.
+
 LARP Launcher 0.8.7 | Release security notes
 Executable SHA-256: 2514F8A3266E2E70F6BC8C2E302FA15C4B53A5238A523D3DAA690B027D9609F9
 Unsigned Windows launcher. No game data or third-party DLLs are included in this release.

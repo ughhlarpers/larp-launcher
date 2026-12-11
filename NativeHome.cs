@@ -74,6 +74,7 @@ sealed class GameTitleLabel : Control {
     protected override void Dispose(bool disposing){if(titleFont!=IntPtr.Zero){DeleteObject(titleFont);titleFont=IntPtr.Zero;}base.Dispose(disposing);}
 }
 sealed partial class Launcher {
+    PictureBox headerBadge;
     readonly Button homeTab=Btn("Home");
     readonly ComboBox homePreset=List(false),modBuild=List();
     readonly Label homeState=new Label{AutoSize=true,Margin=new Padding(0,12,0,0),ForeColor=LauncherStyle.Muted};
@@ -89,14 +90,14 @@ sealed partial class Launcher {
         shell.RowStyles.Add(new RowStyle(SizeType.Percent,100));
         for(int i=3;i<8;i++)shell.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         Controls.Add(shell);
-        var top=new GlassPanel{Dock=DockStyle.Fill,AutoSize=true,MinimumSize=new Size(0,63),ColumnCount=3,RowCount=1,Padding=new Padding(40,0,2,0)};
-        AttachCaptionSurface(top);top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
-        top.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));top.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        var top=new GlassPanel{Dock=DockStyle.Fill,AutoSize=true,MinimumSize=new Size(0,63),ColumnCount=2,RowCount=1,Padding=new Padding(40,0,22,0)};
+        top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+        top.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         var brand=new FlowLayoutPanel{AutoSize=true,Anchor=AnchorStyles.Left,WrapContents=false,Margin=Padding.Empty};
         var badge=new PictureBox{AccessibleName="LARP",Size=new Size(25,25),SizeMode=PictureBoxSizeMode.Zoom,Anchor=AnchorStyles.Left,Margin=new Padding(0,0,8,0)};
-        using(var stream=typeof(Launcher).Assembly.GetManifestResourceStream("larp-badge.png"))
-        using(var image=new Bitmap(stream))badge.Image=new Bitmap(image);
-        badge.Disposed+=delegate{badge.Image.Dispose();};
+        headerBadge=badge;
+        badge.Image=LauncherAppearance.Badge(LauncherAppearance.Current);
+        badge.Disposed+=delegate{if(badge.Image!=null)badge.Image.Dispose();};
         var word=new Label{Text="larp",AutoSize=true,Anchor=AnchorStyles.Left,Font=new Font("Segoe UI Semibold",16),Margin=Padding.Empty};
         word.Disposed+=delegate{word.Font.Dispose();};brand.BackColor=Color.Transparent;
         brand.Controls.AddRange(new Control[]{badge,word});top.Controls.Add(brand,0,0);
@@ -107,7 +108,7 @@ sealed partial class Launcher {
             b.Padding=new Padding(2,3,2,3);b.MinimumSize=new Size(58,44);nav.Controls.Add(b);
         }
         homeTab.Click+=delegate{Page(home);};
-        top.Controls.Add(nav,1,0);var commands=CaptionActions();commands.Margin=new Padding(12,0,0,0);top.Controls.Add(commands,2,0);shell.Controls.Add(top,0,0);
+        top.Controls.Add(nav,1,0);shell.Controls.Add(top,0,0);
         SetupQuickTour();shell.Controls.Add(quickTourBar,0,1);
         pages.Dock=DockStyle.Fill;pages.Margin=Padding.Empty;shell.Controls.Add(pages,0,2);
         sessions.Margin=Padding.Empty;shell.Controls.Add(sessions,0,3);
@@ -122,6 +123,7 @@ sealed partial class Launcher {
         shell.Controls.Add(publisherNotice,0,7);
     }
     GameSession activeHomeSession;
+    string homeLibraryBuild;
     void ReturnToSession(GameSession session){
         try{session.Act(false);}catch(Exception ex){status.Text=ex.Message;}
     }
@@ -187,12 +189,20 @@ sealed partial class Launcher {
             if(chosen==null)return;
             var plan=await System.Threading.Tasks.Task.Run(()=>RuntimeReadiness.InspectBuild(root,chosen));
             if(IsDisposed || Disposing || ticket!=setupGeneration)return;
-            selectedSetup=plan;paintRuntime();
+            selectedSetup=plan; if(homeOptions!=null)RefreshSetupStatus();else paintRuntime();
         };
         Activated+=delegate{if(runtimeSetup.Visible && !busy && activeHomeSession==null)inspectRuntime(HomeBuild());};
         runtimeSetup.Click+=delegate{if(!busy && activeHomeSession==null){ShowRuntimeReadiness();if(!IsDisposed)inspectRuntime(HomeBuild());}};
         playActions.Controls.AddRange(new Control[]{play,readyMark,runtimeSetup});
-        hero.Controls.Add(playActions);
+        var updateSetup=Btn("Update & play");
+        updateSetup.Name="homeUpdatePreset";updateSetup.Margin=new Padding(0,8,10,0);
+        var undoSetup=Btn("Undo preset change");
+        undoSetup.Name="homeRollbackPreset";undoSetup.Margin=new Padding(0,8,0,0);
+        updateSetup.Click+=async delegate{await UpgradeHomeVodka();};
+        undoSetup.Click+=delegate{UndoHomePreset();};
+        var presetActions=new FlowLayoutPanel{AutoSize=true,WrapContents=false,Margin=Padding.Empty};
+        presetActions.Controls.AddRange(new Control[]{updateSetup,undoSetup});
+        hero.Controls.Add(playActions);hero.Controls.Add(presetActions);
         AddFirstRunSetup(hero);
         layout.Controls.Add(hero,0,0);
 
@@ -252,6 +262,11 @@ sealed partial class Launcher {
             play.Image=activeHomeSession==null?playIcon:null;
             play.Enabled=HomeActionEnabled();
             string chosenBuild=HomeBuild();
+            updateSetup.Visible=activeHomeSession==null && File.Exists(game.Text) &&
+                chosenBuild==VodkaSetup.Build && VodkaUpgradeSlot()>=0;
+            updateSetup.Enabled=!busy;
+            undoSetup.Visible=activeHomeSession==null && slot>=0 && File.Exists(PreviousSlotPath(slot));
+            undoSetup.Enabled=!busy;
             runtimeSetup.Visible=activeHomeSession==null && Packages.IsVersion(chosenBuild) &&
                 File.Exists(RuntimeLayout.Executable(root,chosenBuild));
             if(runtimeSetup.Visible && checkingBuild!=chosenBuild)inspectRuntime(chosenBuild);
@@ -265,11 +280,12 @@ sealed partial class Launcher {
             }
             bool known=slot>=0 && !String.IsNullOrEmpty(slots[slot].Build);
             bool hasGame=File.Exists(game.Text);
-            bool canTry=ready || (hasGame && (known || lastPlay!=null));
-            play.Text=canTry?"Play":"Set up game";
+            bool canTry=ready || (hasGame && (known || lastPlay!=null || version.SelectedIndex>=0));
+            play.Text=canTry && selectedSetup!=null && selectedSetup.Missing.Count>0?"Set up & play":canTry?"Play":"Set up game";
             play.AccessibleName=play.Text;
             Describe(play,canTry?"Launch the selected preset or last-played configuration.":"Choose your game files and a build to get started.");
-            homeState.Text=canTry?"Ready to play":"Find a tested build for your PC.";
+            homeState.Text=canTry?(selectedSetup==null?"Checking game setup":!selectedSetup.Checked?"Build selected; runtime requirements not verified":
+                selectedSetup.Ready?"Core runtimes ready":selectedSetup.Detail):"Find a tested build for your PC.";
             if(canTry && (!Packages.IsVersion(HomeBuild()) || !File.Exists(RuntimeLayout.Executable(root,HomeBuild()))))
                 homeState.Text="Selected build is missing";
         };
@@ -286,23 +302,47 @@ sealed partial class Launcher {
     void RefreshHomePresets(int selected){
         homePreset.BeginUpdate();
         try{
-            homePreset.Items.Clear();homePreset.Items.Add(lastPlay==null?"Launcher defaults":"Last played");
+            homePreset.Items.Clear();homePreset.Items.Add(homeLibraryBuild!=null?"Selected from Library":lastPlay==null?"Launcher defaults":"Last played");
             for(int i=0;i<slots.Length;i++)homePreset.Items.Add(SlotName(i));
             homePreset.SelectedIndex=Math.Min(slots.Length,Math.Max(0,selected));
         }finally{homePreset.EndUpdate();}
     }
     string HomeBuild(){
         int slot=homePreset.SelectedIndex-1;
-        return slot>=0?(String.IsNullOrEmpty(slots[slot].Build)?version.Text:slots[slot].Build):PlayBuild;
+        return slot>=0?(String.IsNullOrEmpty(slots[slot].Build)?version.Text:slots[slot].Build):(homeLibraryBuild??PlayBuild);
     }
-    void PlayHomeChoice(){
+    async System.Threading.Tasks.Task<bool> PrepareHomeCore(string id){
+        if(!Packages.IsVersion(id))return true;
+        busy=true;EnabledState();
+        try{
+            var plan=await System.Threading.Tasks.Task.Run(()=>RuntimeReadiness.InspectBuild(root,id));
+            if(!plan.Checked || plan.Ready)return true;
+            if(plan.Missing.Count==0)throw new IOException(plan.Detail+". Existing files were left alone.");
+            var required=String.Join(", ",plan.Missing.Select(rows=>rows[0][1]));
+            if(MessageBox.Show(this,"Set up "+BuildCaption(id)+" and play?\n\nRequired: "+required+
+                "\n\nLARP will reuse matching local files first and download only missing packages. Existing changed files are not replaced.",
+                "Set up & play",MessageBoxButtons.OKCancel,MessageBoxIcon.Information)!=DialogResult.OK)return false;
+            if(Storage.AnyRuntime() || FindGameSessions(game.Text,HasPackage()?PackageExe:null).Count!=0)
+                throw new IOException("Close the game before repairing runtime files.");
+            status.Text="Setting up "+BuildCaption(id)+".";
+            return await System.Threading.Tasks.Task.Run(()=>RuntimeReadiness.RepairForPlay(root,id));
+        }catch(Exception ex){status.Text=ex.Message;return false;}
+        finally{busy=false;EnabledState();RefreshSetupStatus();}
+    }
+
+    async void PlayHomeChoice(){
         if(activeHomeSession!=null){ReturnToSession(activeHomeSession);return;}
         if(busy)return;
         RefreshSetupStatus();int slot=homePreset.SelectedIndex-1;
         if(!File.Exists(game.Text)){ShowGuidedSetup();return;}
+        if(!await PrepareHomeCore(HomeBuild()))return;
         if(slot>=0){
             if(String.IsNullOrEmpty(slots[slot].Build) && version.SelectedIndex<0){ShowGuidedSetup();return;}
             Launch(false,slots[slot]);return;
+        }
+        if(homeLibraryBuild!=null){
+            if(!File.Exists(RuntimeLayout.Executable(root,homeLibraryBuild))){status.Text="The selected Library build is missing.";return;}
+            Launch(false,null,true,homeLibraryBuild);return;
         }
         if(lastPlay!=null){
             if(!File.Exists(RuntimeLayout.Executable(root,lastPlay.Build))){status.Text="Last build is missing. Select another preset or reinstall "+BuildCaption(lastPlay.Build)+".";return;}

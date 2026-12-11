@@ -26,6 +26,14 @@ sealed partial class Launcher {
     void AddPointerControls(){
         Row(PlayerLabels.Get("mouse"),lockPointer);ShortcutChoices(quitKey);ShortcutChoices(hideKey);
         Row(PlayerLabels.Get("ask to close game"),quitKey);Row(PlayerLabels.Get("show or hide cursor"),hideKey);
+        var controllerPrompts=Btn("Controller Prompts");controllerPrompts.Name="controllerPrompts";
+        controllerPrompts.Click+=delegate{ShowControllerPrompts();};
+        Describe(controllerPrompts,"Pick controller artwork or show native keyboard prompts for VODKA 0.5.5.");
+        Row("Controller icons",controllerPrompts);
+        var keybindings=Btn("Edit keybindings");keybindings.Name="settingsVodkaKeybindings";
+        keybindings.Click+=delegate{ShowVodkaKeybindings();};
+        Describe(keybindings,"Capture keys or mouse buttons for VODKA 0.5.5 in a separate launcher copy.");
+        Row("VODKA keybindings",keybindings);
         Describe(quitKey,"Only active while your game is focused. Opens the launcher to confirm closing.");
         Describe(hideKey,"Only active while your game is focused. Switching windows restores the pointer.");
         quitKey.SelectionChangeCommitted+=delegate{ReleasePointer();};hideKey.SelectionChangeCommitted+=delegate{ReleasePointer();};

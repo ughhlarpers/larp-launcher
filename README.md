@@ -6,19 +6,21 @@ Keep one preset for the game as you like it and another for trying a new build o
 
 | Choose your download | What you get |
 | --- | --- |
-| [Download LarpLauncher.exe for Windows](https://github.com/ughhlarpers/larp-launcher/releases/download/v0.8.7/LarpLauncher.exe) | **Stable 0.8.7** for Windows x64. Start here for the Home, Library and Settings screens, guided setup, presets and mods. |
-| [0.8.7 release notes](https://github.com/ughhlarpers/larp-launcher/releases/tag/v0.8.7) | [Checksums](https://github.com/ughhlarpers/larp-launcher/releases/download/v0.8.7/SHA256SUMS.txt) · [Verification and test results](https://github.com/ughhlarpers/larp-launcher/releases/download/v0.8.7/VERIFICATION.txt) · [Release source](https://github.com/ughhlarpers/larp-launcher/tree/v0.8.7) |
-| [PowerShell launcher ZIP](https://github.com/ughhlarpers/larp-launcher/releases/download/v0.8.7/larp-launcher-script.zip) | Optional command-line setup for LarpCity. The Windows GUI runs independently. |
+| [Download LarpLauncher.exe for Windows](https://github.com/ughhlarpers/larp-launcher/releases/download/v0.8.8/LarpLauncher.exe) | **Stable 0.8.8** for Windows x64. Start here for the Home, Library and Settings screens, guided setup, presets and mods. |
+| [0.8.8 release notes](https://github.com/ughhlarpers/larp-launcher/releases/tag/v0.8.8) | [Checksums](https://github.com/ughhlarpers/larp-launcher/releases/download/v0.8.8/SHA256SUMS.txt) · [Verification and test results](https://github.com/ughhlarpers/larp-launcher/releases/download/v0.8.8/VERIFICATION.txt) · [Release source](https://github.com/ughhlarpers/larp-launcher/tree/v0.8.8) |
+| [PowerShell launcher ZIP](https://github.com/ughhlarpers/larp-launcher/releases/download/v0.8.8/larp-launcher-script.zip) | Optional command-line setup for LarpCity. The Windows GUI runs independently. |
 | [Linux x86-64 preview](https://github.com/ughhlarpers/larp-launcher/releases/download/v0.8.2/larp-launcher-linux-x86_64.tar.gz) | Linux preview 0.8.2, the separate Python/Tk launcher. Use LARP through Proton or open an installed VIctory-xmem Flatpak. [Linux setup](linux/README.md) |
-| [NVIDIA profile ZIP](https://github.com/ughhlarpers/larp-launcher/releases/download/v0.8.7/nvidia-profile.zip) | Optional manual driver-profile import. Guided Setup can handle this in the GUI. [Profile details](optional/nvidia/README.md) |
+| [NVIDIA profile ZIP](https://github.com/ughhlarpers/larp-launcher/releases/download/v0.8.8/nvidia-profile.zip) | Optional manual driver-profile import. Guided Setup can handle this in the GUI. [Profile details](optional/nvidia/README.md) |
 
-**New in 0.8.7**
+**New in 0.8.8**
 
-Fixed graphics runtime DLL checks and launch integration for VODKA 0.5.5, including modded presets.
+**One place for your builds.** Library now puts Installed builds, Downloads and Mods together, and Settings opens as a card launcher. Home starts blank until you choose artwork, and the launcher uses the native Windows title bar.
 
-**Green check. Game on.** Home now shows **✓ Runtimes ready!** when the selected build’s required files verify. If files are missing, **Check runtime setup** can add the supported ones without touching your existing DLLs, mods, presets or Windows settings. First launch offers a setup check, and you can return to it any time from **Settings → Runtime setup**.
+**Verified upgrades, less disk clutter.** Moving to a reviewed runtime can carry over compatible shader pipelines, and Storage can recycle older verified build folders. Recycling is off by default, keeps the last two builds and keeps their pipelines unless you opt out. Build and mod downloads keep their checksum checks and consent prompts.
 
-**VODKA 0.5.4 and 0.5.5:** Use **Library → Publisher updates → VODKA → VODKA runtime setup** for the optional graphics components. Select VODKA 0.5.4 under Installed builds, then use **Settings → More settings → Tools → Prepare shaders** to warm that build’s cache offline. Frame generation remains optional and is not enabled by setup. The runtime checks do not guarantee gameplay or fix every crash. See [runtime setup details](docs/runtime-setup-preview.md).
+**Appearance and shortcuts.** An optional accent colour can match the launcher badge, a managed game window and a desktop shortcut. Each accent uses its own shortcut copy; edited or unrelated shortcuts are left alone.
+
+**Controller Prompts and keybindings.** For the exact VODKA 0.5.5 and game 1.0.2.1 setup, choose a controller prompt pack or edit bindings in a launcher-owned copy. The pack is downloaded from its publisher only when you choose it and is checked by size and SHA-256; the original bindings file is not edited. Other builds are refused.
 
 ![Home ready to play with the Weekend drive preset, LarpCity 1.3.0, Menyoo and x3GPS](docs/rc-080-gallery/home-ready.png)
 
@@ -28,7 +30,7 @@ Fixed graphics runtime DLL checks and launch integration for VODKA 0.5.5, includ
 
 Use Windows x64 with .NET Framework 4.8.
 
-1. Download the [Windows launcher](https://github.com/ughhlarpers/larp-launcher/releases/download/v0.8.7/LarpLauncher.exe) and place it in a writable folder you intend to keep.
+1. Download the [Windows launcher](https://github.com/ughhlarpers/larp-launcher/releases/download/v0.8.8/LarpLauncher.exe) and place it in a writable folder you intend to keep.
 2. Open it and choose **Set up game**. Select the folder that contains your own `game_scarlett_master.exe` and its `data` folder.
 3. On **Choose a build**, check the GPU and select a runtime. If the list is empty, choose **Show builds with installation tests only**. These packages passed install checks. Gameplay performance on your particular card may still be untested.
 4. On **Review and finish**, check the build and download size, then choose **Finish setup → Play**. NVIDIA users can open **Optional graphics setup** here. If you choose to install Profile Inspector, the launcher finds it after WinGet finishes and asks separately before applying the driver profile.
@@ -39,24 +41,24 @@ The **Quick tour** takes you through the three main screens. Skip it whenever yo
 ## Upgrading an existing installation
 
 1. Save your progress and close the game and launcher.
-2. Open the folder you launch from today. Replace **only** `LarpLauncher.exe` with the [0.8.7 executable](https://github.com/ughhlarpers/larp-launcher/releases/download/v0.8.7/LarpLauncher.exe). Keep `profile`, installed runtimes, mods and other folders in place.
+2. Open the folder you launch from today. Replace **only** `LarpLauncher.exe` with the [0.8.8 executable](https://github.com/ughhlarpers/larp-launcher/releases/download/v0.8.8/LarpLauncher.exe). Keep `profile`, installed runtimes, mods and other folders in place.
 3. Open the replacement. Your last-played configuration and named presets appear on Home.
 
-To try 0.8.7 side by side, copy your portable launcher folder first, then replace the executable in that copy. For isolated gameplay, also select a copy of your saves and a separate shader cache. Copied settings can still refer to the originals.
+To try 0.8.8 side by side, copy your portable launcher folder first, then replace the executable in that copy. For isolated gameplay, also select a copy of your saves and a separate shader cache. Copied settings can still refer to the originals.
 
-For the exact test scope, see the [0.8.7 verification record](https://github.com/ughhlarpers/larp-launcher/releases/download/v0.8.7/VERIFICATION.txt).
+For the exact test scope, see the [0.8.8 verification record](https://github.com/ughhlarpers/larp-launcher/releases/download/v0.8.8/VERIFICATION.txt).
 
 ## Find it in the launcher
 
-| I want to… | Where to go in 0.8.7 |
+| I want to… | Where to go in 0.8.8 |
 | --- | --- |
 | Replay my last setup or change presets | **Home → Preset**. Choose **Last played** or one of your three named slots. **Edit preset** lets you pin a build and save its mod, controls and resolution. |
 | Install a runtime or give it its own shader cache | **Library → Download builds** for downloads or **Installed builds** for a build’s cache option. Guided Setup can also recognize a supported local runtime. |
 | Check for new or replaced builds | **Library → Publisher updates**. Select a build family to see its version and release notes. |
 | Install mods for a particular build | **Library → Mods**. Select the installed build first, then choose the mod. |
 | Use my screenshot as the Home background | **Settings → Change artwork**. Choose an image, drag to frame it, adjust the zoom and apply. |
-| Manage a player, save backup or debug checkpoint | **Settings → More settings → Players** or **Saves**. Choose the correct player before exporting, importing or restoring progress. |
-| Warm up, inspect storage or share a crash log | **Settings → More settings → Tools**. Warm-up starts a game session. Offline pipeline preparation requires a compatible build and recordings. Review any crash archive before sharing it. |
+| Manage a player, save backup or debug checkpoint | **Settings → Players** or **Settings → Saves**. Choose the correct player before exporting, importing or restoring progress. |
+| Warm up, inspect storage or share a crash log | **Settings → Tools & diagnostics** or **Settings → Storage**. Warm-up starts a game session. Offline pipeline preparation requires a compatible build and recordings. Review any crash archive before sharing it. |
 
 ## Choose a build
 
@@ -97,9 +99,9 @@ While the Windows launcher is open and the game is closed, it checks all seven p
 
 ## Back up, restore, or try a checkpoint
 
-Save and close the game. In **Settings → More settings → Saves**, check the active player, then choose **Export saves** to make a ZIP you can keep or **Import saves** to bring one back. **Debug saves** downloads an individual community checkpoint when you choose it. After trying checkpoints, use **Restore previous saves** to return to the progress the launcher set aside. [Saves screen](docs/rc-080-gallery/saves.png) · [Checkpoint credits and license](saves/CREDITS.md)
+Save and close the game. In **Settings → Saves**, check the active player, then choose **Export saves** to make a ZIP you can keep or **Import saves** to bring one back. **Debug saves** downloads an individual community checkpoint when you choose it. After trying checkpoints, use **Restore previous saves** to return to the progress the launcher set aside. [Saves screen](docs/rc-080-gallery/saves.png) · [Checkpoint credits and license](saves/CREDITS.md)
 
-**More settings** also includes keyboard and mouse controls, player profiles and tools for advanced graphics settings. **Stats and warm-up** shows the pipeline counts a compatible runtime reports. Sampled FPS and session lengths are useful for comparing your own presets. New scenes can still introduce shader work.
+**Settings** groups controls, players and advanced options into separate cards. Named presets and game setup are kept out of Settings. **Stats and warm-up** shows the pipeline counts a compatible runtime reports. Sampled FPS and session lengths are useful for comparing your own presets. New scenes can still introduce shader work.
 
 ## Mix a trainer menu and add-ons
 
@@ -148,8 +150,10 @@ See [Publisher updates](docs/release-083-gallery/publisher-updates.png) and [Dow
 
 ## Source, imports and verification
 
-The Windows executable is unsigned. The release publishes the source, SHA-256 checksums and a record of what was scanned or tested. In PowerShell, run `Get-FileHash .\LarpLauncher.exe -Algorithm SHA256` from the download folder and compare the result with the entry for `LarpLauncher.exe`. A match confirms you have the published file. Defender results apply to the exact files and definitions tested. If you see a warning, keep it in place and report the version, filename and detection name so it can be compared with that record. [0.8.7 checksums](https://github.com/ughhlarpers/larp-launcher/releases/download/v0.8.7/SHA256SUMS.txt) · [0.8.7 verification](https://github.com/ughhlarpers/larp-launcher/releases/download/v0.8.7/VERIFICATION.txt) · [Security history](SECURITY-REVIEW.txt) · [Report an issue](https://github.com/ughhlarpers/larp-launcher/issues)
+The Windows executable is unsigned. The release publishes the source, SHA-256 checksums and a record of what was scanned or tested. In PowerShell, run `Get-FileHash .\LarpLauncher.exe -Algorithm SHA256` from the download folder and compare the result with the entry for `LarpLauncher.exe`. A match confirms you have the published file. Defender results apply to the exact files and definitions tested. If you see a warning, keep it in place and report the version, filename and detection name so it can be compared with that record. [0.8.8 checksums](https://github.com/ughhlarpers/larp-launcher/releases/download/v0.8.8/SHA256SUMS.txt) · [0.8.8 verification](https://github.com/ughhlarpers/larp-launcher/releases/download/v0.8.8/VERIFICATION.txt) · [Security history](SECURITY-REVIEW.txt) · [Report an issue](https://github.com/ughhlarpers/larp-launcher/issues)
 
-To build the Windows launcher yourself, check out **v0.8.7** and run `build.cmd`. The tagged source includes the standalone PowerShell launcher, the optional NVIDIA profile and its manual instructions. [0.8.7 source](https://github.com/ughhlarpers/larp-launcher/tree/v0.8.7) · [Reviewed runtime sources](docs/runtime-sources.md) · [PowerShell source](https://github.com/ughhlarpers/larp-launcher/blob/v0.8.7/Launch-Larp.ps1) · [NVIDIA profile guide](optional/nvidia/README.md) · [Linux preview setup](linux/README.md)
+To build the Windows launcher yourself, check out **v0.8.8** and run `build.cmd`. The tagged source includes the standalone PowerShell launcher, the optional NVIDIA profile and its manual instructions. [0.8.8 source](https://github.com/ughhlarpers/larp-launcher/tree/v0.8.8) · [Reviewed runtime sources](docs/runtime-sources.md) · [PowerShell source](https://github.com/ughhlarpers/larp-launcher/blob/v0.8.8/Launch-Larp.ps1) · [NVIDIA profile guide](optional/nvidia/README.md) · [Linux preview setup](linux/README.md)
 
 Community checkpoints include their own credits and license. Menu artwork comes from the loading-screen collection shared by **@mnm345x**. [Save credits](saves/CREDITS.md) · [Artwork collection, part one](https://x.com/mnm345x/status/2127394306294206635) · [Part two](https://x.com/mnm345x/status/2127394323335438377)
+
+The Home gallery includes 37 named backgrounds. The original gallery source and the additional Retro Cocktail image are credited in [the artwork notes](docs/home-artwork-credits.md).

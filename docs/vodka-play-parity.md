@@ -10,7 +10,7 @@ the verified base engine's installation; existing overrides are preserved.
 This does not enable DLSS or frame generation, change shader driver profiles,
 or silently install optional DLLs.
 
-More settings > Tools > Open VODKA startup log opens the most recent bounded
+Settings > Tools & diagnostics > Open VODKA startup log opens the most recent bounded
 local startup log. Reads both streams. The log can include local file paths;
 review it before sharing. Loaded components and actual evaluation still need
 a real launch check; the readiness badge only verifies pinned core files.

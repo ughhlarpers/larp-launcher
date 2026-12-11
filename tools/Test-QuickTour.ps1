@@ -52,7 +52,7 @@ try{
         Run-Scenario $dir $kind
         Run-Scenario $dir 'returning'
         if($kind -eq 'fresh' -and $preview){
-            foreach($name in 'quick-tour-invite.png','quick-tour-home.png','quick-tour-library.png','quick-tour-settings.png'){
+            foreach($name in 'quick-tour-invite.png','quick-tour-home.png','quick-tour-library.png','quick-tour-settings.png','settings-compact.png'){
                 Copy-Item -LiteralPath (Join-Path $dir $name) -Destination (Join-Path $preview $name) -Force
             }
         }

@@ -18,6 +18,12 @@ static class MenuArtwork {
         return i<0 ? 1 : i+1;
     }
 
+    // Stable IDs in the shipped menu-art.zip (01.jpg to 37.jpg).
+    internal static int[] HomeScenes {get{return System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Range(1,homeLabels.Length));}}
+    internal static bool SupportsHome(int scene){return scene>=1 && scene<=homeLabels.Length;}
+
+    static readonly string[] homeLabels={"Mural Walk","At the Plaza","Roadside Pickup","On the Water","Hangar Table","Sunset Strip","Yacht Deck","At the Pumps","Pier Lookout","Poolside","Motel Lot","Garage Coupe","Backstairs","Suburban Drive","Street-Side Coupe","Night Truck","Neon Lounge","Studio Session","Cell Block","Supercar Hangar","Country Store","Front Yard","Night Out","Palm Drive","Stadium Walk","Bar Counter","Airstrip","Runway Glam","Hotel Lobby","Palm Court","Boat Deck","Beach Promenade","Gym Glow","Arena Stairs","Pink Penthouse","After Hours","Retro Cocktail"};
+    internal static string HomeLabel(int scene){return homeLabels[scene-1];}
     internal static Bitmap Load(int number){
         using(var stream=typeof(MenuArtwork).Assembly.GetManifestResourceStream("menu-art.zip"))
         using(var art=new ZipArchive(stream,ZipArchiveMode.Read)){

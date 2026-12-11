@@ -81,7 +81,7 @@ static class PublisherRuntimeInstall {
         return LibraryDirs.Contains(parts[0]) && (ext==".dll" || ext==".txt");
     }
 
-    static void CopyPackage(string file,string temp,string stage,string folder,CuratedBuild family){
+    static void CopyPackage(string file,string temp,string stage,string folder,CuratedBuild family,string[] reuse){
         string engine=RuntimeLayout.FileName(folder);
         bool ice=IceAmd.IsBuild(folder);
         string bin=ice?Path.Combine(stage,"bin"):stage;
@@ -114,7 +114,11 @@ static class PublisherRuntimeInstall {
         }
         Imports.CheckWindowsBinary(Path.Combine(bin,engine));
         // These are the existing, pinned per-family libraries used by the Windows installer.
-        CuratedCatalog.InstallLibraries(family,temp,bin,true);
+        if(VodkaSetup.Supported(folder) && VodkaSetup.MatchesBuild(Path.Combine(bin,engine),folder)){
+            var core=VodkaSetup.ReadManifest().Where(r=>r[0]=="D3D12" || r[0]=="SDL3").ToArray();
+            foreach(var rows in RuntimeReadiness.Groups(core))
+                VodkaSetup.InstallPinnedComponent(bin,engine,VodkaSetup.EngineFor(folder),rows,reuse);
+        }else CuratedCatalog.InstallLibraries(family,temp,bin,true);
         if(!RuntimeLayout.Complete(bin,folder) || (family.Source.Id=="vodka" && !File.Exists(Path.Combine(bin,"SDL3.dll"))))
             throw new IOException("This publisher build is missing its required Windows graphics or controller files.");
     }
@@ -134,12 +138,13 @@ static class PublisherRuntimeInstall {
             string payload=Path.Combine(temp,"payload");
             CuratedCatalog.DownloadExact(new Uri(asset.browser_download_url),payload,asset.size,sha);
             string stage=Directory.CreateDirectory(Path.Combine(temp,"runtime")).FullName;
-            CopyPackage(payload,temp,stage,folder,family);
+            CopyPackage(payload,temp,stage,folder,family,VodkaSetup.ReusableBins(root,folder));
             if(family.Source.Adapter=="zip")File.WriteAllText(Path.Combine(stage,"launcher-source.txt"),asset.browser_download_url);
             string enginePath=Path.Combine(IceAmd.IsBuild(folder)?Path.Combine(stage,"bin"):stage,RuntimeLayout.FileName(folder));
             var receipt=new Receipt{Source=family.Source.Id,Channel=family.Gpu,Version=RuntimeFeed.PublisherVersion(family,upstream,asset).ToString(),
                 ArchiveSha256=sha,EngineSha256=Imports.Hash(enginePath),EngineBytes=new FileInfo(enginePath).Length};
             File.WriteAllText(Path.Combine(stage,ReceiptFile),new JavaScriptSerializer().Serialize(receipt));
+            BuildCleanup.RecordFresh(stage,folder,family,Version.Parse(receipt.Version),receipt.EngineSha256);
             Directory.Move(stage,dest);
             return folder;
         }finally{Imports.CleanInstallDirectory(temp);}

@@ -117,10 +117,7 @@ internal static class Menyoo {
         try {
             string zip=Path.Combine(temp,"release.zip"), unpack=Path.Combine(temp,"package");
             Asset asset=release.communityAsset;
-            if(local!=null)local.CopyPayload(zip);
-            else using(var client=Packages.Client()) client.DownloadFile(asset.browser_download_url,zip);
-            if(new FileInfo(zip).Length!=asset.size || !asset.digest.Equals("sha256:"+Imports.Hash(zip),StringComparison.OrdinalIgnoreCase))
-                throw new IOException("Menyoo download verification failed");
+            ModUpdate.CopyVerifiedPayload(root,release,zip,local);
             Imports.Extract(zip,unpack);
             string package=Path.Combine(unpack,Path.GetFileNameWithoutExtension(asset.name));
             string stage=Path.Combine(temp,"ready"), clone=Path.Combine(stage,build), target=IceAmd.Bin(clone);

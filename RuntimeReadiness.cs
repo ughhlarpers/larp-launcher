@@ -80,6 +80,15 @@ static class RuntimeReadiness {
     internal static IEnumerable<string[][]> Groups(string[][] rows){
         return rows.GroupBy(r=>r[0],StringComparer.OrdinalIgnoreCase).Select(g=>g.ToArray());
     }
+    internal static bool RepairForPlay(string root,string id){
+        var p=InspectBuild(root,id);
+        if(!p.Checked)return false;
+        string[] reusable=VodkaSetup.ReusableBins(root,id);
+        foreach(var rows in p.Missing)VodkaSetup.InstallPinnedComponent(p.Bin,Path.GetFileName(p.Engine),p.ExpectedSha,rows,reusable);
+        var result=InspectBuild(root,id);
+        if(!result.Ready)throw new IOException(result.Detail);
+        return true;
+    }
     internal static string[] Repair(string root,string id){
         var p=InspectBuild(root,id);var results=new List<string>();
         if(p.Problem!=null)return new[]{Launcher.BuildCaption(id)+": "+p.Problem};

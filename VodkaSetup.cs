@@ -19,6 +19,17 @@ static class VodkaSetup {
         return null;
     }
     internal static bool Supported(string build) {return EngineFor(build)!=null;}
+    internal static string[] ReusableBins(string root,string build){
+        if(!Supported(build))return new string[0];
+        string sibling=build==Build?NewBuild:Build,engine=RuntimeLayout.Executable(root,sibling);
+        return MatchesBuild(engine,sibling)?new[]{Path.GetDirectoryName(engine)}:new string[0];
+    }
+    internal static Release PinnedPublisherUpgrade(){
+        var asset=new Asset{name="vodka-win64.zip",size=17181336,
+            digest="sha256:a7d809ff99f24631cb1c5fc1fb583a1cd3e889ec0c46d1b867d0f00262e7e1f8",
+            browser_download_url="https://github.com/skuza-oss/vodka/releases/download/v0.5.5/vodka-win64.zip"};
+        return new Release{tag_name="v0.5.5",assets=new[]{asset}};
+    }
     internal static readonly string[] GraphicsKeys = {
         "LARP_FRAME_GENERATION","LARP_FRAME_GENERATOR","LARP_XESS_FG","LARP_DLSS_INT8","LARP_DLSS_INT8_DIR",
         "LARP_DLSS_PATH","LARP_FSR_PATH","LARP_XESS_PATH","LARP_STREAMLINE_DIR","LARP_MFG_UNLOCKER"
@@ -35,7 +46,7 @@ static class VodkaSetup {
                 throw new IOException("Setup does not write through a link: "+Path.GetFileName(path));
         } catch(FileNotFoundException) {} catch(DirectoryNotFoundException) {}
     }
-    static string Target(string root,string relative) {
+    internal static string Target(string root,string relative) {
         string[] parts=relative.Split('/');
         if(parts.Any(p=>p.Length==0 || p=="." || p==".." || p.EndsWith(".") || p.EndsWith(" ") ||
             p.IndexOfAny(Path.GetInvalidFileNameChars())>=0))throw new IOException("Invalid runtime file path.");
@@ -93,7 +104,7 @@ static class VodkaSetup {
         InstallPinnedComponent(bin,"vodka.exe",EngineSha256,rows);
     }
     internal static bool MatchesEngine(string bin,string engine,string sha) {return Digest(Target(bin,engine),sha);}
-    internal static void InstallPinnedComponent(string bin,string engine,string sha,string[][] rows) {
+    internal static void InstallPinnedComponent(string bin,string engine,string sha,string[][] rows, string[] reusable=null) {
         if(!MatchesEngine(bin,engine,sha))throw new IOException("The installed engine does not match this repair recipe.");
         string status=Status(bin,rows);
         if(status=="Verified")return;
@@ -104,11 +115,22 @@ static class VodkaSetup {
             var missing=rows.Where(r=>!File.Exists(Target(bin,r[5]))).ToArray();
             var files=new string[missing.Length];
             var first=rows[0];
+            for(int i=0;i<missing.Length;i++){
+                var row=missing[i];var file=files[i]=Path.Combine(stage,"file-"+i);
+                foreach(string source in reusable??new string[0]){
+                    string candidate=Target(source,row[5]);
+                    if(!Digest(candidate,row[6]))continue;
+                    using(var input=File.OpenRead(candidate))CopyBounded(input,file,FileLimit);
+                    if(!Digest(file,row[6]))throw new IOException("Local runtime file changed during reuse.");
+                    break;
+                }
+            }
             var archive=Path.Combine(stage,"archive.zip");
-            if(first[3].Length!=0)Download(first[2],archive,first[3],ArchiveLimit);
+            if(files.Any(file=>!File.Exists(file)) && first[3].Length!=0)Download(first[2],archive,first[3],ArchiveLimit);
             using(var zip=File.Exists(archive)?ZipFile.OpenRead(archive):null){
                 for(int i=0;i<missing.Length;i++){
-                    var row=missing[i];var file=files[i]=Path.Combine(stage,"file-"+i);
+                    var row=missing[i];var file=files[i];
+                    if(File.Exists(file))continue;
                     if(zip==null)Download(row[2],file,row[6],FileLimit);
                     else {
                         var entry=zip.GetEntry(row[4]);
@@ -146,12 +168,15 @@ static class VodkaSetup {
     }
     internal static bool IsShaderPrepEngine(string exe) {return Digest(exe,EngineSha256);}
     // VODKA v0.5.4 and v0.5.5 share the pinned runtime download manifest.
-    static bool MatchesBuild(string exe,string build) {
+    internal static bool MatchesBuild(string exe,string build) {
         var sha=EngineFor(build);
-        return sha!=null && Path.GetFileName(exe).Equals("vodka.exe",StringComparison.OrdinalIgnoreCase) && Digest(exe,sha);
+        return sha!=null && !String.IsNullOrWhiteSpace(exe) && Path.GetFileName(exe).Equals("vodka.exe",StringComparison.OrdinalIgnoreCase) && Digest(exe,sha);
     }
     // Apply after preset/mod routing. Core DLLs still resolve next to the actual executable.
     internal static bool FinalizePlay(ProcessStartInfo info,string build,string baseEngine) {
+        return FinalizePlayWithReuse(info,build,baseEngine,null);
+    }
+    internal static bool FinalizePlayWithReuse(ProcessStartInfo info,string build,string baseEngine,string siblingEngine) {
         if(!MatchesBuild(info.FileName,build))return false;
         string bin=Path.GetDirectoryName(Path.GetFullPath(info.FileName));
         string shaders=Path.Combine(bin,"shader-replace");
@@ -170,6 +195,9 @@ static class VodkaSetup {
         // Official optional assets can be shared from the exact base engine; mod snapshots need not be rebuilt.
         if(MatchesBuild(baseEngine,build)) SetEnvironment(info,build,Path.GetDirectoryName(baseEngine));
         SetEnvironment(info,build,bin);
+        string sibling=build==Build?NewBuild:Build;
+        if(MatchesBuild(siblingEngine,sibling))
+            SetEnvironment(info,build,Path.GetDirectoryName(siblingEngine),true);
         if(String.IsNullOrWhiteSpace(info.EnvironmentVariables["LARP_LOG"]) &&
            String.IsNullOrWhiteSpace(info.EnvironmentVariables["RUST_LOG"]))
             info.EnvironmentVariables["LARP_LOG"]="info";
@@ -179,7 +207,7 @@ static class VodkaSetup {
     internal static void SetEnvironment(ProcessStartInfo info,string build) {
         if(build!=NewBuild)SetEnvironment(info,build,Path.GetDirectoryName(info.FileName));
     }
-    static void SetEnvironment(ProcessStartInfo info,string build,string bin) {
+    static void SetEnvironment(ProcessStartInfo info,string build,string bin,bool pinnedOnly=false) {
         if(!Supported(build))return;
         var files=new[]{
             new[]{"LARP_DLSS_PATH","dlss","nvngx_dlss.dll","DLSS"},
@@ -189,7 +217,7 @@ static class VodkaSetup {
         };
         foreach(var f in files)
             if((!info.EnvironmentVariables.ContainsKey(f[0]) || String.IsNullOrEmpty(info.EnvironmentVariables[f[0]])) &&
-               (build==NewBuild?VerifiedComponent(bin,f[3]):File.Exists(Path.Combine(bin,f[1],f[2]))))
+               (build==NewBuild || pinnedOnly?VerifiedComponent(bin,f[3]):File.Exists(Path.Combine(bin,f[1],f[2]))))
                 info.EnvironmentVariables[f[0]]=Path.GetFullPath(Path.Combine(bin,f[1]));
         var int8=info.EnvironmentVariables["LARP_DLSS_INT8"];
         if(build==NewBuild && !String.IsNullOrWhiteSpace(int8) && !int8.Equals("off",StringComparison.OrdinalIgnoreCase) &&
@@ -241,6 +269,10 @@ sealed partial class Launcher {
         if(selected==null){MessageBox.Show(this,"Install VODKA 0.5.4 or 0.5.5 from Publisher updates first.","VODKA runtime setup");return;}
         var bin=Path.GetDirectoryName(RuntimeLayout.Executable(root,selected));
         var engineSha=VodkaSetup.EngineFor(selected);
+        var sibling=selected==VodkaSetup.Build?VodkaSetup.NewBuild:VodkaSetup.Build;
+        var siblingExe=RuntimeLayout.Executable(root,sibling);
+        var siblingBin=Path.GetDirectoryName(siblingExe);
+        var reusable=VodkaSetup.MatchesEngine(siblingBin,"vodka.exe",VodkaSetup.EngineFor(sibling))?new[]{siblingBin}:new string[0];
         if(FindGameSessions(game.Text,HasPackage()?PackageExe:null).Count!=0){MessageBox.Show(this,"Close the game before installing runtimes.","VODKA runtime setup");return;}
         busy=true;EnabledState();ShowPublisherDetail();
         try{
@@ -303,7 +335,7 @@ sealed partial class Launcher {
                         "Install VODKA components",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
                     await run(async ()=>{
                         if(FindGameSessions(game.Text,HasPackage()?PackageExe:null).Count!=0)throw new System.IO.IOException("Close the game first.");
-                        foreach(int i in chosenComponents){int n=i;result.Text="Verifying "+groups[n][0][1]+"…";await Task.Run(()=>VodkaSetup.InstallPinnedComponent(bin,"vodka.exe",engineSha,groups[n]));}
+                        foreach(int i in chosenComponents){int n=i;result.Text="Verifying "+groups[n][0][1]+"…";await Task.Run(()=>VodkaSetup.InstallPinnedComponent(bin,"vodka.exe",engineSha,groups[n],reusable));}
                         await refresh();result.Text="Selected components verified. Graphics settings were not changed.";
                     });
                 };

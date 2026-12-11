@@ -50,7 +50,7 @@ sealed partial class Launcher {
                 var saved=new JavaScriptSerializer().Deserialize<RecentLaunch>(File.ReadAllText(RecentPath));
                 if(saved!=null && Packages.IsVersion(saved.Build)){
                     if(saved.Preset!=null)saved.Preset.Build=saved.Build;
-                    lastPlay=saved;
+                    lastPlay=saved;homeLibraryBuild=null;
                 }
             }
         }catch(IOException){}catch(ArgumentException){}catch(InvalidOperationException){}
@@ -63,7 +63,7 @@ sealed partial class Launcher {
     void UpdatePlaySummary(){
         string build=HomeBuild();
         if(!Packages.IsVersion(build)){summary.Text="No runtime selected";return;}
-        var p=homePreset.SelectedIndex>0?slots[homePreset.SelectedIndex-1]:lastPlay==null?null:lastPlay.Preset;
+        var p=homePreset.SelectedIndex>0?slots[homePreset.SelectedIndex-1]:(homeLibraryBuild!=null||lastPlay==null?null:lastPlay.Preset);
         string name=p==null?"play defaults":p.Name;
         var values=p==null?new[]{resolution.Text,mode.Text,console.Text,input.Text}:new[]{p.Resolution,p.Display,p.Console,p.Input};
         var settings=String.Join(" · ",values.Where(v=>!String.IsNullOrEmpty(v)).ToArray());
@@ -76,7 +76,10 @@ sealed partial class Launcher {
         var saved=new RecentLaunch{Build=build};
         if(preset!=null)saved.Preset=new LaunchPreset{Build=build,Mod=mod,AddOns=preset.AddOns,Name=preset.Name,Resolution=preset.Resolution,
             Display=preset.Display,Console=preset.Console,Input=preset.Input};
-        lastPlay=saved;RefreshHomePresets(0);UpdatePlaySummary();
+        int selection=homePreset.SelectedIndex;
+        lastPlay=saved;homeLibraryBuild=null;
+        RefreshHomePresets(selection>0 && Object.ReferenceEquals(slots[selection-1],preset)?selection:0);
+        UpdatePlaySummary();
         string tmp=RecentPath+"."+Guid.NewGuid().ToString("N")+".tmp";
         Directory.CreateDirectory(Path.GetDirectoryName(tmp));
         try{
@@ -119,7 +122,7 @@ sealed partial class Launcher {
             if(overrides.ContainsKey(key))info.EnvironmentVariables[key]=overrides[key];
         // A mod preset chooses the program and scene options, not a different graphics profile.
         if(build==VodkaSetup.NewBuild)
-            foreach(var key in VodkaSetup.GraphicsKeys)
+            foreach(var key in VodkaSetup.GraphicsKeys.Concat(new[]{"LARP_MNK_BINDINGS","LARP_MNK","LARP_PROMPTS"}))
                 if(overrides.ContainsKey(key))info.EnvironmentVariables[key]=overrides[key];
         info.Arguments="run \""+Path.GetFullPath(game.Text)+"\" --execute";
         foreach(var key in new[]{"LARP_DISPLAY_MODE","LARP_CONTROLS"})
@@ -150,6 +153,101 @@ sealed partial class Launcher {
         }finally{if(File.Exists(temp))File.Delete(temp);}
     }
 
+    int VodkaUpgradeSlot(){
+        int active=homePreset.SelectedIndex-1;
+        if(active>=0)return active;
+        return Array.FindIndex(slots,p=>p!=null && p.Name==null && p.Build==null && p.Mod==null &&
+            p.Resolution==null && p.Display==null && p.Console==null && p.Input==null && (p.AddOns??new string[0]).Length==0);
+    }
+    internal static LaunchPreset UpgradePreset(LaunchPreset current,string inheritedMod){
+        current=current??new LaunchPreset();
+        return new LaunchPreset{Name=String.IsNullOrWhiteSpace(current.Name)?"VODKA 0.5.5":current.Name,
+            Build=VodkaSetup.NewBuild,Mod=current.Mod??inheritedMod,Resolution=current.Resolution,
+            Display=current.Display,Console=current.Console,Input=current.Input,
+            AddOns=(current.AddOns??new string[0]).ToArray()};
+    }
+    async System.Threading.Tasks.Task UpgradeHomeVodka(){
+        int slot=VodkaUpgradeSlot();
+        if(busy || slot<0 || HomeBuild()!=VodkaSetup.Build || !File.Exists(game.Text))return;
+        string oldId=VodkaSetup.Build,newId=VodkaSetup.NewBuild;
+        bool fromLastPlayed=homePreset.SelectedIndex<=0;
+        var current=!fromLastPlayed?slots[homePreset.SelectedIndex-1]:(homeLibraryBuild!=null||lastPlay==null?null:lastPlay.Preset);
+        if(current==null)current=new LaunchPreset{Resolution=resolution.Text,Display=mode.Text,Console=console.Text,Input=input.Text};
+        var candidate=UpgradePreset(current,BuildMod(root,oldId));
+        busy=true;EnabledState();
+        try{
+            if(Storage.AnyRuntime() || FindGameSessions(game.Text,HasPackage()?PackageExe:null).Count!=0)
+                throw new IOException("Close the game before updating this setup.");
+            string oldExe=RuntimeLayout.Executable(root,oldId),newExe=RuntimeLayout.Executable(root,newId);
+            if(!await System.Threading.Tasks.Task.Run(()=>VodkaSetup.MatchesBuild(oldExe,oldId)))
+                throw new IOException("LARP cannot verify this VODKA 0.5.4 engine. Your setup was not changed.");
+            var packages=new List<KeyValuePair<string,Release>>();
+            var names=new[]{candidate.Mod}.Concat(candidate.AddOns).Where(s=>s!=null && s!="no mod").Distinct().ToArray();
+            status.Text="Checking which of your mods can move to VODKA 0.5.5.";
+            foreach(string name in names){
+                var mod=StoryMod.Find(name);
+                if(mod==null && name!="Menyoo")throw new IOException("LARP has no verified install recipe for "+name+".");
+                string oldTag=mod==null?Menyoo.Installed(root,oldId):mod.Installed(root,oldId);
+                string newTag=mod==null?Menyoo.Installed(root,newId):mod.Installed(root,newId);
+                if(String.IsNullOrEmpty(oldTag))throw new IOException(name+" was not found in the old setup. Your preset was not changed.");
+                if(newTag==oldTag)continue;
+                if(!String.IsNullOrEmpty(newTag))throw new IOException(name+" has a different installed version on 0.5.5. LARP will not replace it automatically.");
+                var package=await System.Threading.Tasks.Task.Run(()=>ModUpdate.Exact(name,oldTag));
+                packages.Add(new KeyValuePair<string,Release>(name,package));
+            }
+            bool install=!File.Exists(newExe);
+            var family=CuratedCatalog.InstalledBuild("vodka-0.5.2");
+            if(install && family==null)throw new IOException("No VODKA package recipe in this launcher.");
+            var release=install?VodkaSetup.PinnedPublisherUpgrade():null;
+            var uncached=await System.Threading.Tasks.Task.Run(()=>packages.Where(p=>!ModUpdate.InCache(root,p.Value)).ToArray());
+            long bytes=(install?release.assets[0].size:0)+uncached.Sum(p=>p.Value.communityAsset.size);
+            string message="Prepare VODKA 0.5.5 with "+(names.Length==0?"no mods":String.Join(", ",names))+
+                "?\n\n"+(bytes==0?"The build and selected mod payloads can be reused locally.":
+                    String.Format("Listed download size: {0:0.0} MB.",bytes/1000000.0))+
+                "\nAny missing runtime or mod dependencies are checked separately. Your older preset files and saves stay where they are.";
+            if(MessageBox.Show(this,message,"Update & play",MessageBoxButtons.OKCancel,MessageBoxIcon.Information)!=DialogResult.OK)return;
+            if(install){
+
+                status.Text="Downloading and verifying VODKA 0.5.5.";
+                await System.Threading.Tasks.Task.Run(()=>PublisherRuntimeInstall.Install(root,family,release,release.assets[0]));
+            }
+            if(!await System.Threading.Tasks.Task.Run(()=>VodkaSetup.MatchesBuild(newExe,newId)))
+                throw new IOException("LARP cannot verify the installed 0.5.5 engine. Your preset was not changed.");
+            await System.Threading.Tasks.Task.Run(()=>{
+                RuntimeReadiness.RepairForPlay(root,newId);
+                foreach(var kv in packages){
+                    var mod=StoryMod.Find(kv.Key);
+                    if(mod==null)Menyoo.Install(root,newId,kv.Value);
+                    else mod.Install(root,newId,kv.Value,Storage.AnyRuntime);
+                }
+                StoryMod.CheckLoaders(root,newId,candidate.Mod,candidate.AddOns);
+            });
+            // Resolve the composed target now, so a broken loader does not replace the working preset.
+            var prepared=PresetInfo(candidate);
+            ApplyLaunchMod(root,newId,prepared,candidate.Mod);
+            StoryMod.Combine(root,newId,prepared,candidate.Mod,candidate.AddOns);
+            if(!VodkaSetup.MatchesBuild(prepared.FileName,newId))throw new IOException("The composed mod runtime did not match the verified engine.");
+            if(fromLastPlayed){
+                var fallback=UpgradePreset(current,BuildMod(root,oldId));
+                fallback.Build=oldId;
+                if(String.IsNullOrWhiteSpace(current.Name))fallback.Name="VODKA 0.5.4";
+                StoreSlot(slot,fallback);
+            }
+            StoreSlot(slot,candidate);
+            Versions(version.Text);RefreshHomePresets(slot+1);
+            status.Text="VODKA 0.5.5 prepared. Undo preset change restores the previous setup."+(install?await MaybeRecycleOlderBuildsAsync(newId):"");
+        }catch(Exception ex){status.Text=ex.Message;return;}
+        finally{busy=false;EnabledState();RefreshSetupStatus();}
+        Launch(false,candidate,true);
+    }
+    void UndoHomePreset(){
+        int slot=homePreset.SelectedIndex-1;if(busy || slot<0)return;
+        try{
+            var previous=PreviousSlot(slot);if(previous==null)return;
+            StoreSlot(slot,previous);RefreshHomePresets(slot+1);RefreshSetupStatus();
+            status.Text="Previous preset restored. Installed versions and saves were left alone.";
+        }catch(Exception ex){status.Text=ex.Message;}
+    }
     async System.Threading.Tasks.Task DownloadPresetMod(string build,string name,Form owner,Release chosen=null){
         var item=StoryMod.Find(name);
         if(item==null && name!="Menyoo")throw new IOException("unknown mod");

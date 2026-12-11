@@ -127,6 +127,9 @@ sealed class Warmup {
     }
     public static int Start(ProcessStartInfo info,bool warm,Action<int,DateTime,string> completed,string game){ return StartWithStartupLog(info,warm,completed,game,null); }
     internal static int StartWithStartupLog(ProcessStartInfo info,bool warm,Action<int,DateTime,string> completed,string game,string startupLogPath){
+        return StartWithLaunchBadge(info,warm,completed,game,startupLogPath,null);
+    }
+    internal static int StartWithLaunchBadge(ProcessStartInfo info,bool warm,Action<int,DateTime,string> completed,string game,string startupLogPath,System.Drawing.Icon icon){
         info.RedirectStandardError=true;info.RedirectStandardOutput=true;info.CreateNoWindow=true;
         if(warm){
             string filter=info.EnvironmentVariables["LARP_LOG"]??info.EnvironmentVariables["RUST_LOG"]??"warn";
@@ -134,12 +137,14 @@ sealed class Warmup {
         }
         var process=new Process{StartInfo=info};
         var session=new Warmup(warm,process,game);
+        System.Drawing.Icon sessionBadge=null;
         string cache=info.EnvironmentVariables["LARP_CACHE_DIR"];
         if(!String.IsNullOrWhiteSpace(cache))session.cachePath=Storage.Resolve(cache,info.WorkingDirectory);
         process.ErrorDataReceived+=session.Capture;
         process.OutputDataReceived+=delegate(object sender,DataReceivedEventArgs e){session.LogStartup("stdout",e.Data);};
         if(!String.IsNullOrWhiteSpace(startupLogPath))session.StartStartupLog(startupLogPath);
         try{
+            sessionBadge=warm||icon==null?null:(System.Drawing.Icon)icon.Clone();
             process.Start();
             session.pid=process.Id;session.start=process.StartTime;
             lock(sessions)sessions.Add(session.pid,session);
@@ -150,16 +155,16 @@ sealed class Warmup {
             session.StopStartupLog();
             NativeSocial.End(session.pid,session.start);
             lock(sessions)sessions.Remove(session.pid);
-            process.Dispose();throw;
+            process.Dispose();if(sessionBadge!=null)sessionBadge.Dispose();throw;
         }
-        Task.Run(()=>session.Finish(completed));
+        Task.Run(()=>session.Finish(completed,sessionBadge));
         return session.pid;
     }
-    void Finish(Action<int,DateTime,string> completed){
+    void Finish(Action<int,DateTime,string> completed,System.Drawing.Icon sessionBadge){
         string error=null;
         try{
             // Parameterless WaitForExit also drains both async readers before the report is saved.
-            if(!warm)PlayHistory.Track(process,IceAmd.BuildId(executable));
+            if(!warm)PlayHistory.Track(process,IceAmd.BuildId(executable),sessionBadge);
             process.WaitForExit();
             bool intentional;
             lock(sessions)intentional=ending;
@@ -175,6 +180,7 @@ sealed class Warmup {
             NativeSocial.End(pid,start);
             lock(sessions)sessions.Remove(pid);
             process.Dispose();
+            if(sessionBadge!=null)sessionBadge.Dispose();
             completed(pid,start,error);
         }
     }

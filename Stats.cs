@@ -67,10 +67,18 @@ static class PlayHistory {
     static readonly Icon badgeLarge=new Icon(badgeSmall,SystemInformation.IconSize);
     [System.Runtime.InteropServices.DllImport("user32.dll",EntryPoint="SendMessageTimeoutW")]
     static extern IntPtr SendIconMessage(IntPtr window,uint message,UIntPtr size,IntPtr icon,uint flags,uint milliseconds,out UIntPtr result);
-    internal static bool SetGameBadge(IntPtr window){
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern uint GetWindowThreadProcessId(IntPtr window,out int owner);
+    internal static bool SetOwnedGameBadge(IntPtr window,int expectedOwner,Icon matching){
+        int owner;
+        if(window==IntPtr.Zero || expectedOwner<=0 || GetWindowThreadProcessId(window,out owner)==0 || owner!=expectedOwner)
+            return false;
         UIntPtr result;
-        return SendIconMessage(window,0x0080,UIntPtr.Zero,badgeSmall.Handle,2,100,out result)!=IntPtr.Zero &&
-            SendIconMessage(window,0x0080,new UIntPtr(1),badgeLarge.Handle,2,100,out result)!=IntPtr.Zero;
+        IntPtr small=matching==null?badgeSmall.Handle:matching.Handle;
+        IntPtr large=matching==null?badgeLarge.Handle:matching.Handle;
+        return SendIconMessage(window,0x0080,UIntPtr.Zero,small,3,100,out result)!=IntPtr.Zero &&
+            GetWindowThreadProcessId(window,out owner)!=0 && owner==expectedOwner &&
+            SendIconMessage(window,0x0080,new UIntPtr(1),large,3,100,out result)!=IntPtr.Zero;
     }
     internal static bool GameCaption(string text){
         return text=="Americas" || text.StartsWith("Americas | LarpCity v",StringComparison.OrdinalIgnoreCase) || text.StartsWith("Grand Theft Auto VI | LarpCity v",StringComparison.OrdinalIgnoreCase) || text.StartsWith("Americas | larp ",StringComparison.OrdinalIgnoreCase) ||
@@ -93,7 +101,7 @@ static class PlayHistory {
             if(File.Exists(path))File.Replace(tmp,path,null);else File.Move(tmp,path);writeError=null;}
         catch(Exception ex){writeError=ex.Message;}
     }
-    public static void Track(Process proc,string build){
+    public static void Track(Process proc,string build,Icon matching=null){
         lock(gate){if(active)return;active=true;record.Started=proc.StartTime.ToUniversalTime().ToString("o");record.SessionSeconds=0;record.High=record.Low=null;}
         var clock=Stopwatch.StartNew();
         long readings=0,sum=0;
@@ -104,7 +112,7 @@ static class PlayHistory {
                 proc.Refresh();
                 string caption=proc.MainWindowTitle??"";
                 var window=proc.MainWindowHandle;
-                if(window!=IntPtr.Zero && window!=badgedWindow && (GameCaption(caption) || caption=="Grand Theft Auto VI") && SetGameBadge(window))
+                if(window!=IntPtr.Zero && window!=badgedWindow && (GameCaption(caption) || caption=="Grand Theft Auto VI") && SetOwnedGameBadge(window,proc.Id,matching))
                     badgedWindow=window;
                 var match=fps.Match(caption);int value;
                 lock(gate){
@@ -152,6 +160,14 @@ static class PlayHistory {
 }
 
 sealed partial class Launcher {
+    Icon matchingGameBadge;
+    // Snapshotted per launch. Disabling matching preserves the existing default LARP badge.
+    internal void SetMatchingGameBadge(Icon icon){
+        var previous=matchingGameBadge;
+        matchingGameBadge=icon==null?null:(Icon)icon.Clone();
+        if(previous!=null)previous.Dispose();
+    }
+
     readonly Label cacheStats=StatLabel(),playStats=StatLabel(),jobStats=StatLabel(),buildStats=StatLabel();
     readonly ProgressBar jobBar=new ProgressBar{Width=500,Height=7,Minimum=0,Maximum=100,Visible=false};
     PipelineProgress prepStats;

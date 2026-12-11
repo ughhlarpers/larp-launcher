@@ -1,0 +1,14 @@
+# Manage older builds (Windows)
+
+**Library → Builds → Clean up old builds** opens the same review as Settings → Storage. Select an eligible row to recycle just that build, or review eligible builds with verified receipts together. Older installs without a receipt may qualify for **manual review only**. Select one, review every item and the total size, then choose **Recycle build, keep pipelines**. Automatic cleanup never touches them. Custom or unidentified contents, shared paths, presets, rollback versions, and active builds stay protected.
+
+- **Keep pipelines** is the default. Build files go to the Recycle Bin. Compatible newer builds can still reuse their supported pipeline blobs, including verified source blobs preserved before cleanup. Other builds may compile on first launch.
+- **Also recycle pipelines** is optional and only offered for a separate managed pipeline directory. It affects the selected old builds, not the active/new build. Shared or custom paths, shader caches, saves and mods are not included. Unrecognized or linked pipeline data is refused. No permanent-delete fallback.
+
+Open **Settings → Storage → Manage older builds**. The list previews Windows builds next to this portable launcher and explains what is kept. Use **Recycle eligible builds** to review and move only the eligible folders to Windows’ Recycle Bin. Cleanup does not empty the bin; Windows does not reclaim that disk space until the bin is emptied.
+
+**Recycle eligible older builds after a verified update** is off by default. It is saved in this launcher’s own profile. When enabled, only older builds from the successfully updated publisher and GPU channel are considered; installing an update does not prove it is gameplay-compatible. At least two intact, strictly newer versions on that same channel must remain. Current selections, last played, all saved presets and their recorded rollback presets are kept separately. The launcher refuses cleanup during a detected game or warm-up session and checks again immediately before each recycle request.
+
+Only fresh, verified launcher-managed installs receive a content receipt. Existing folders without that receipt, imported/external folders, dependency trees altered outside the pinned manifest, changed files, unknown additions, and link/shared-file trees stay untouched. A copied or moved launcher may need to review all locations again. Installed mods, working saves and caches are not part of build cleanup. If Windows cannot recycle a folder, cleanup stops rather than permanently deleting it. Some earlier candidates may already have been recycled; refresh the list to check what remains.
+
+Development checks: run .\tools\Test-BuildCleanup.ps1 -Launcher .\dist\LarpLauncher.exe. The fixture exercises planning, guards, and the recycle handoff with disposable files and an injected callback. It does not use the system Recycle Bin.

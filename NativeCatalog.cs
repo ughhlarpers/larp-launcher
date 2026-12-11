@@ -155,6 +155,7 @@ static class CuratedCatalog {
         if(list.Any(t=>!builds.Any(b=>b.ReceiptKey==t.Sha)))throw new InvalidDataException("Unknown archive in gameplay receipt.");
         return list;
     }
+    internal static bool GameplayTested(CuratedBuild b){return Eligible(b);}
     static bool Eligible(CuratedBuild b){return trials.Any(t=>t.Sha==b.ReceiptKey);}
     internal static RuntimeSource[] Sources {get{return builds.Select(b=>b.Source).Distinct().ToArray();}}
     internal static CuratedBuild[] ReviewedBuilds {get{return builds.ToArray();}}

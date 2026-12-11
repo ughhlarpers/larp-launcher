@@ -1,4 +1,4 @@
-param([Parameter(Mandatory=$true)][string]$Launcher, [string]$PreviewDirectory)
+param([Parameter(Mandatory=$true)][string]$Launcher, [string]$PreviewDirectory,[string]$VodkaFixture)
 $ErrorActionPreference='Stop'
 $binary=(Resolve-Path -LiteralPath $Launcher).Path
 $tempParent=(Get-Item -LiteralPath ([IO.Path]::GetTempPath())).FullName.TrimEnd('\')
@@ -12,6 +12,10 @@ $marker=Join-Path $root 'guided-setup-qa.txt'
 [IO.File]::WriteAllText($marker,'isolated guided setup fixture')
 try {
     Copy-Item -LiteralPath $binary -Destination (Join-Path $root 'LarpLauncher.exe')
+    if($VodkaFixture){
+        Copy-Item -LiteralPath (Join-Path $VodkaFixture 'vodka.exe') -Destination (Join-Path $root 'fixture-vodka.exe')
+        Copy-Item -LiteralPath (Join-Path $VodkaFixture 'bindings.ini') -Destination (Join-Path $root 'fixture-bindings.ini')
+    }
     $references=@('/r:System.Drawing.dll','/r:System.Windows.Forms.dll','/r:System.Web.Extensions.dll')
     & $compiler /nologo /codepage:65001 /target:exe "/out:$driver" @references $source
     if($LASTEXITCODE){throw 'Could not compile the UI test'}
@@ -37,7 +41,10 @@ try {
         if($trial.ExitCode -ne 0){throw (Get-Content -LiteralPath $err -Raw)}
     }finally{$trial.Dispose()}
     if($preview){
-        foreach($name in 'guided-setup.png','nvidia-setup.png'){Copy-Item -LiteralPath (Join-Path $root $name) -Destination (Join-Path $preview $name) -Force}
+        foreach($name in 'guided-setup.png','nvidia-setup.png','controller-prompts.png'){
+            $image=Join-Path $root $name
+            if(Test-Path -LiteralPath $image){Copy-Item -LiteralPath $image -Destination (Join-Path $preview $name) -Force}
+        }
     }
     Write-Output ("Tested executable SHA-256 "+(Get-FileHash -LiteralPath $binary -Algorithm SHA256).Hash)
 }finally{

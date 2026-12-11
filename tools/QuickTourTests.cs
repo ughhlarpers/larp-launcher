@@ -77,6 +77,77 @@ static class QuickTourTests {
             image.Save(Path.Combine(Root,file),ImageFormat.Png);
         }
     }
+    static Form FindModal(Form owner,string word){
+        return Application.OpenForms.Cast<Form>().FirstOrDefault(window=>window!=owner &&
+            window.Text.IndexOf(word,StringComparison.OrdinalIgnoreCase)>=0);
+    }
+    static void EnsureOpens(Form form,string launcherControl,string title){
+        var elapsed=Stopwatch.StartNew();bool found=false;
+        using(var timer=new System.Windows.Forms.Timer {Interval=30}){
+            timer.Tick+=delegate{
+                var dialog=FindModal(form,title);
+                if(dialog!=null){found=true;dialog.Close();timer.Stop();}
+                else if(elapsed.ElapsedMilliseconds>3000){
+                    // Unwind an unexpected child dialog instead of leaving the suite blocked.
+                    foreach(var other in Application.OpenForms.Cast<Form>().Where(x=>x!=form).ToArray())other.Close();
+                    timer.Stop();
+                }
+            };
+            timer.Start();Click(form,launcherControl);
+        }
+        Check(found,launcherControl+" did not open "+title);
+    }
+    static void ExerciseSettings(Form form){
+        var landing=(Panel)ControlByName(form,"settingsOverview");
+        var cards=(FlowLayoutPanel)ControlByName(form,"settingsCards");
+        var names=new[]{"settingsStorage","settingsDiscord","settingsAppearance","settingsSaves","settingsPlayers","settingsMouse","settingsDefaults","settingsTools","settingsQuickTour"};
+        bool profilesInsideSaves=!cards.Controls.Cast<Control>().Any(c=>c.Name=="settingsPlayers");
+        if(profilesInsideSaves)names=names.Where(n=>n!="settingsPlayers").ToArray();
+        Check(cards.Controls.Count==names.Length,"Unexpected Settings card count");
+        Check(!Contents(landing).Any(c=>c.Name=="openMoreSettings" || c.Text=="Review setup" || c.Text=="Edit preset"),"Duplicate setup/preset menu in Settings");
+        foreach(var width in new[]{620,1080}){
+            form.ClientSize=new Size(width,478);form.PerformLayout();Application.DoEvents();
+            var top=cards.Controls[0].Top;
+            Check(cards.Controls.Cast<Control>().Count(c=>c.Top==top)==(width==620?2:3),"Unexpected card columns at "+width);
+            Check(!landing.HorizontalScroll.Visible,"Settings added horizontal scrolling at "+width);
+            if(width==620){
+                landing.AutoScrollPosition=Point.Empty;Application.DoEvents();
+                Capture(form,"settings-compact.png");
+            }
+            foreach(var key in names){
+                var tile=Action(form,key);
+                Check(tile.AccessibleName.Length>0 && tile.AccessibleDescription.Length>0 && tile.Height>=78,"Card accessibility or target size: "+key);
+                landing.ScrollControlIntoView(tile);Application.DoEvents();
+                Fits(landing,tile);
+            }
+        }
+        foreach(var spec in new[]{
+            new[]{"settingsAppearance","settingsAppearanceSection","settingsChangeArtwork"},
+            new[]{"settingsSaves","settingsSavesSection",""},
+            new[]{"settingsPlayers","settingsPlayersSection",""},
+            new[]{"settingsMouse","settingsMouseSection",""},
+            new[]{"settingsDefaults","settingsPlayDefaultsSection",""},
+            new[]{"settingsTools","settingsToolsSection",""}
+        }){
+            if(profilesInsideSaves&&spec[0]=="settingsPlayers")continue;
+            Click(form,spec[0]);Check(ControlByName(form,spec[1])!=null,"Section did not open: "+spec[0]);
+            if(profilesInsideSaves&&spec[0]=="settingsSaves"){
+                Check(ControlByName(form,"manageSaveProfiles")==null,"Unused save profiles appear for a clean setup");
+                var existing=Path.Combine(Root,@"profile\players",Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(existing);
+                Click(form,"settingsBack");Click(form,"settingsSaves");
+                Click(form,"manageSaveProfiles");Check(ControlByName(form,"settingsPlayersSection")!=null,"Saves did not expose existing profiles");
+                Click(form,"settingsBack");Check(ControlByName(form,"settingsSavesSection")!=null,"Profiles back did not return to Saves");
+                Directory.Delete(existing);
+            }
+            if(spec[2].Length!=0)Action(form,spec[2]);
+            Check(!Contents(Field(form,"settingsSectionBody")).Any(c=>c.Text=="guided setup" || c.Text=="Review setup"),"Setup appeared in a Settings section");
+            Click(form,"settingsBack");Check(ControlByName(form,"settingsOverview")!=null,"Back did not restore Settings");
+        }
+        EnsureOpens(form,"settingsStorage","storage");
+        EnsureOpens(form,"settingsDiscord","discord");
+        Console.WriteLine("PASS Settings card layout at 620 and 1080 px, direct Storage and Discord, six sections, named actions and Back. No game or data writes.");
+    }
     static void Exercise(Form form,string scenario){
         OnPage(form,"home");
         if(scenario=="returning"){
@@ -114,7 +185,7 @@ static class QuickTourTests {
         Click(form,"tourStart");OnPage(form,"home");Action(form,"tourNext");VerifyLayout(form);Capture(form,"quick-tour-home.png");
         Click(form,"tourNext");OnPage(form,"buildsHost");VerifyLayout(form);Capture(form,"quick-tour-library.png");
         Click(form,"tourBack");OnPage(form,"home");Click(form,"tourNext");OnPage(form,"buildsHost");
-        Click(form,"tourNext");OnPage(form,"settingsHost");VerifyLayout(form);Capture(form,"quick-tour-settings.png");
+        Click(form,"tourNext");OnPage(form,"settingsHost");VerifyLayout(form);Capture(form,"quick-tour-settings.png");ExerciseSettings(form);
         Click(form,"tourNext");
         Check(ControlByName(form,"quickTourBar")==null,"Finishing the guide left the tour open");
     }

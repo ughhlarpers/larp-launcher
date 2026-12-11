@@ -1,4 +1,13 @@
 dist/
+dist-*/
+parity-fixture*/
+prompts-fixture*/
+qa-*/
+release-check*/
+reuse-fixture/
+revision*-fixture/
+art-review-sheet.png
+Create-Preview4DesktopBadge.ps1
 *.user
 *.pdb
 /discord-application-id.txt

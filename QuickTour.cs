@@ -50,7 +50,7 @@ sealed partial class Launcher {
         GoToTourPage(home);
     }
     void GoToTourPage(Control page){
-        if(page==buildsHost)buildSection(InstalledPage);
+        if(page==buildsHost)buildSection(PublisherUpdatesPage);
         Page(page);
         if(tourNext.CanFocus)tourNext.Focus();
     }
@@ -78,8 +78,8 @@ sealed partial class Launcher {
         if(!tourActive)tourTip.Text=returningProfile?"Welcome back. Take a quick tour of the new layout.":
             "New here? Take a quick tour or choose Set up game to start.";
         else if(activePage==home)tourTip.Text="1 of 3 · Home\nChoose a preset below. Edit it to save a build, mods and resolution. During play, come back here to close the game.";
-        else if(activePage==buildsHost)tourTip.Text="2 of 3 · Library\nOpen Download builds to get a runtime. Open Mods to add a trainer or add-on to an installed build.";
-        else if(activePage==settingsHost)tourTip.Text="3 of 3 · Settings\nChoose Change artwork to use your own screenshot, or Manage activity to share gameplay on Discord.";
+        else if(activePage==buildsHost)tourTip.Text="2 of 3 · Library\nBuilds keeps your installs and available versions together. Mods shows the add-ons for your selected build.";
+        else if(activePage==settingsHost)tourTip.Text="3 of 3 · Settings\nOpen Storage, Appearance or Discord Activity directly from its card.";
         UpdateTourVisibility();
     }
 }

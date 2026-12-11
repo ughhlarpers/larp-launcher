@@ -1,0 +1,11 @@
+# Controller Prompts (Windows, VODKA 0.5.5)
+
+Open Settings → Keybinds, Mouse & Hotkeys → Controller Prompts. Select Xbox Color, PlayStation Classic, or Switch Solid. Select Original to stop staging test copies. Keyboard + Mouse uses native VODKA keycaps from a byte-for-byte snapshot of the existing bindings. It does not inject a mod DLL or edit the original INI. No changes to saves or support claim for other runtimes.
+
+**Edit keybindings** opens the built-in dark editor. Double-click an action to replace its current assignment, or use **Add alternate** to keep it and add a key, mouse button, or scroll. **Save keybindings** stores a separate launcher copy, selects native Keyboard + Mouse prompts, and applies on the next launch. **Use original** stops using this copy; the real bindings are not edited.
+
+The picker is included in this Windows build for the exact setup below. v0.8.11 is downloaded once from the official named Source.zip release asset, verified by exact size and SHA-256. Only its pinned native DLL and the selected art entry are used. The launcher does not run the installer or any downloaded script. [Release, sources and credits](https://github.com/thyaguster/gta-vi-controller-icons-mod/releases/tag/v0.8.11); native GPL-3.0-or-later, installer MIT, Kenney art CC0. No publisher payload is committed or distributed in the launcher EXE.
+
+The exact VODKA 0.5.5 and title 1.0.2.1 executable are required. Play stages an independent runtime copy with the resolved preset, no changes to source DLLs. A preset that already owns dxgi.dll is rejected; choose Original to run it normally. Up to eight isolated test copies, each bounded to 1 GiB. Cached downloads and prior copies remain on disk when turning the picker off. The game's regular launcher data/cache/graphics settings still apply while playing.
+
+Offline Windows checks: Tools/Test-ControllerPrompts.ps1 stages two genuine publisher styles using an existing modded VODKA fixture and verifies conflict and title guards; Tools/Test-GuidedSetup.ps1 checks picker, default and cancel. These do not load the DLL or verify gameplay, prompts, or frame generation. On a setup with no existing bindings.ini, the editor's real-file snapshot cannot be checked offline; the runtime is expected to create its defaults at the launcher-owned path, and that path is part of the in-game check.

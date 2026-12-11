@@ -86,38 +86,84 @@ static class GuidedSetupTests {
         Check(!Directory.Exists(At("1.3.0")),"Opening and cancelling a review installed a build");
         Console.WriteLine("PASS no installed runtime, catalog selection, download review and Cancel without installing");
     }
+    static DataGridViewRow LibraryRow(DataGridView grid,string name,string tag){
+        return grid.Rows.Cast<DataGridViewRow>().Single(r=>Convert.ToString(r.Cells[0].Value).StartsWith(name,StringComparison.OrdinalIgnoreCase)
+            && Convert.ToString(r.Cells[1].Value)==tag);
+    }
+    static void Captions(Form owner,string screen){
+        int count=0;
+        var basis=owner.GetType().Assembly.GetType("LauncherButton");
+        var required=basis.GetProperty("RequiredCaptionSize",Instance);
+        foreach(var button in Children(owner).OfType<Button>().Where(b=>b.Visible&&b.Text.Length>0&&b.Width>0&&b.Height>0)){
+            if(!basis.IsInstanceOfType(button)||button.GetType().Name=="SettingsActionCard")continue;
+            var expected=(Size)required.GetValue(button,null);
+            Check(button.ClientSize.Width>=expected.Width&&button.ClientSize.Height>=expected.Height,
+                screen+": clipped "+button.Name+" \""+button.Text+"\". Actual "+button.ClientSize+" needs "+expected);
+            count++;
+        }
+        Console.WriteLine("PASS "+screen+" button captions ("+count+" checked)");
+    }
+    static void PrimaryCaptions(Form form){
+        foreach(int width in new[]{620,1080}){
+            form.ClientSize=new Size(width,520);Application.DoEvents();
+            Click(NamedButton(form,"navHome"));Captions(form,"Home "+width);
+            Click(ButtonText(form,"Library"));Captions(form,"Library Builds "+width);
+            Click(ButtonText(form,"Mods"));Captions(form,"Library Mods "+width);
+            Click(NamedButton(form,"navSettings"));
+            Click(NamedButton(form,"settingsMouse"));Captions(form,"Controls "+width);
+            Click(NamedButton(form,"settingsBack"));Click(NamedButton(form,"settingsSaves"));Captions(form,"Saves "+width);
+            Click(NamedButton(form,"settingsBack"));Click(NamedButton(form,"settingsAppearance"));Captions(form,"Appearance "+width);
+            Click(NamedButton(form,"settingsBack"));Click(NamedButton(form,"settingsDefaults"));Captions(form,"Play defaults "+width);
+            Click(NamedButton(form,"settingsBack"));Click(NamedButton(form,"settingsTools"));Captions(form,"Tools "+width);
+        }
+    }
     static void LibraryManualInstall(Form form){
         Click(ButtonText(form,"Library"));
-        var family=Children(form).OfType<ComboBox>().SingleOrDefault(c=>c.Visible && c.AccessibleName=="Build family");
-        Check(family!=null,"Opening a fresh Library should show the Build family picker");
-        var releases=Children(form).OfType<ComboBox>().Single(c=>c.Visible && c.AccessibleName=="Build release");
-        Until(()=>family.Enabled && releases.SelectedIndex>=0,"Opening a fresh Library did not populate the compatible releases");
-        Console.WriteLine("PASS empty Library opens Download builds with a release available");
-        family.SelectedItem=family.Items.Cast<object>().Single(p=>p.ToString().StartsWith("DILIH",StringComparison.OrdinalIgnoreCase));
-        Click(ButtonText(form,"check releases"));
-        Until(()=>releases.Enabled && releases.Items.Count>0,"No DILIH builds in Library");
-        var item=releases.Items.Cast<object>().First(r=>r.ToString().Contains("install tested only"));
-        releases.SelectedItem=item;
-        Check(Children(form).OfType<Label>().Any(c=>c.Visible && c.Text.Contains("Gameplay is unverified")),"Missing install-only explanation");
-        // A pre-existing conflicting file exercises the same install click and catalog authorization
-        // without a live download, replacing a runtime, or entering guided setup.
-        string id=(string)item.GetType().GetProperty("Folder",Instance).GetValue(item,null);
-        string fake=Path.Combine(At(id),"larp.exe");
-        Directory.CreateDirectory(At(id));File.WriteAllText(fake,"simulated installed build");
-        Click(ButtonText(form,"install build"));
-        var status=(Label)form.GetType().GetField("status",Instance).GetValue(form);
-        Until(()=>status.Text.Contains("different runtime"),"Manual Install did not reach the verified existing-file check: "+status.Text);
-        Check(File.ReadAllText(fake)=="simulated installed build","Manual Install changed conflicting files");
-        File.Delete(fake);Directory.Delete(At(id));
-        Console.WriteLine("PASS Library manual DILIH selection, evidence label and install action");
-        Click(ButtonText(form,"mods"));
-        var group=Children(form).OfType<ComboBox>().Single(c=>c.Visible && c.Items.Contains("trainer menus"));
-        var mods=Children(form).OfType<ComboBox>().Single(c=>c.Visible && c.Items.Contains("VISE Menu"));
-        mods.SelectedItem="VISE Menu";
-        Check(mods.Text=="VISE Menu" && group.Text=="trainer menus","VISE Menu is unavailable as a trainer");
-        group.SelectedItem="add-ons";
-        Check(mods.Items.Contains("Window Title") && !mods.Items.Contains("VISE Menu"),"Trainer and add-on categories are mixed");
-        Console.WriteLine("PASS selected VISE Menu in Library trainers and Window Title in add-ons");
+        var grid=Named<DataGridView>(form,"publisherUpdates");
+        Check(grid!=null && grid.Columns.Count==5,"Fresh Library must open the Builds table");
+        Check(ButtonText(form,"Find builds")==null&&ButtonText(form,"Publisher updates")==null,"Old Library tabs are still exposed");
+        ClickBuild(grid,LibraryRow(grid,"VODKA","v0.5.5"));
+        Check(NamedButton(form,"installPublisherUpdate").Enabled,"Pinned VODKA 0.5.5 requires no live publisher result");
+        Check(Convert.ToString(grid.CurrentRow.Cells[4].Value)=="Untested","Untested .5 was presented as verified gameplay");
+        ClickBuild(grid,LibraryRow(grid,"VODKA","v0.5.2"));
+        Check(Convert.ToString(grid.CurrentRow.Cells[4].Value).Contains("tested"),"Reviewed older build evidence missing");
+        var filter=Named<TextBox>(form,"buildFilter");
+        filter.Text="VODKA";Application.DoEvents();
+        Check(grid.Rows.Count>=2&&grid.Rows.Cast<DataGridViewRow>().All(r=>Convert.ToString(r.Cells[0].Value).Contains("VODKA")),"Version filter is wrong");
+        filter.Text="";Application.DoEvents();
+        Click(ButtonText(form,"Mods"));
+        Check(Named<Button>(form,"controllerPrompts")==null,"Controller Prompts stayed in Mods.");
+        Click(NamedButton(form,"navSettings"));Click(NamedButton(form,"settingsMouse"));
+        var prompts=Named<Button>(form,"controllerPrompts");
+        if(prompts!=null)using(var timer=new System.Windows.Forms.Timer{Interval=40}){
+            Check(Named<Button>(form,"settingsVodkaKeybindings")!=null,"Controls Settings did not expose the direct editor.");
+            bool original=false;
+            timer.Tick+=delegate{
+                var sheet=Application.OpenForms.Cast<Form>().FirstOrDefault(f=>f.Text.StartsWith("Controller Prompts"));
+                if(sheet==null)return;
+                var style=Named<ComboBox>(sheet,"controllerPromptStyle");
+                Captions(sheet,"Controller Prompts");
+                Capture(sheet,"controller-prompts.png");
+                original=style!=null&&style.Items.Count==5&&style.SelectedIndex==0&&Named<Button>(sheet,"editVodkaKeybindings")!=null;
+                timer.Stop();sheet.DialogResult=DialogResult.Cancel;
+            };
+            timer.Start();Click(prompts);
+            Check(original&&!File.Exists(At(@"profile\controller-prompts\preview-pack.txt")),"Controller Prompts did not default to Original or Cancel wrote a setting");
+            Console.WriteLine("PASS Controller Prompts opens from Controls Settings, defaults to Original, and Cancel changes nothing");
+        }
+        Click(ButtonText(form,"Library"));Click(ButtonText(form,"Mods"));
+        var group=Named<ComboBox>(form,"modCategory");
+        var mods=Named<DataGridView>(form,"modCards");
+        Check(mods!=null&&mods.Columns.Count==4&&mods.Rows.Count>=4,"Mods did not open a shared table");
+        group.SelectedItem="Trainer menus";
+        Check(mods.Rows.Cast<DataGridViewRow>().Any(r=>Convert.ToString(r.Cells[0].Value)=="VISE Menu"),"VISE Menu is not in trainers");
+        group.SelectedItem="Add-ons";
+        Check(mods.Rows.Cast<DataGridViewRow>().Any(r=>Convert.ToString(r.Cells[0].Value)=="Window Title") &&
+              !mods.Rows.Cast<DataGridViewRow>().Any(r=>Convert.ToString(r.Cells[0].Value)=="VISE Menu"),"Trainer and add-on categories are mixed");
+        Console.WriteLine("PASS Library opens Builds and Mods tables; pinned VODKA .5 remains selectable with offline publisher; explicit untested label and category filters.");
+    }
+    static void ClickBuild(DataGridView grid,DataGridViewRow row){
+        grid.CurrentCell=row.Cells[0];Application.DoEvents();
     }
     static void Wizard(Form form){
         var primary=NamedButton(form,"primaryLaunch");
@@ -127,7 +173,7 @@ static class GuidedSetupTests {
         var folder=Named<TextBox>(form,"setupFolder");
         var first=NamedButton(form,"setupNext");
         Check(!first.Enabled && folder.Text.Length==0,"Missing game files must block Next");
-        Capture(form,"guided-setup.png");
+        Captions(form,"Guided setup");Capture(form,"guided-setup.png");
         form.Size=form.MinimumSize;Application.DoEvents();InWindow(form,first);
         folder.Text=At("incomplete game");Application.DoEvents();
         Check(!first.Enabled,"Missing game database must block Next");
@@ -156,12 +202,12 @@ static class GuidedSetupTests {
         string saved=File.ReadAllText(settingsFile);
         var settings=new JavaScriptSerializer().Deserialize<string[]>(saved);
         Check(String.Equals(settings[0],At(@"sample game\game_scarlett_master.exe"),StringComparison.OrdinalIgnoreCase) && settings[1]=="1.3.0","Unexpected saved game or build: '"+settings[0]+"' / '"+settings[1]+"'");
-        Click(ButtonText(form,"Settings"));Click(ButtonText(form,"Review setup"));
+        Click(ButtonText(form,"Library"));Click(NamedButton(form,"libraryBuildOptions"));Click(NamedButton(form,"libraryGameSetup"));
         Until(()=>Named<TextBox>(form,"setupFolder")!=null,"Could not reopen setup");
         folder=Named<TextBox>(form,"setupFolder");
         Check(folder.Text==At("sample game"),"Existing installation did not retain its game folder");
         folder.Text=At("incomplete game");Application.DoEvents();Click(NamedButton(form,"setupCancel"));
-        Until(()=>ButtonText(form,"Review setup")!=null,"Cancel did not restore Settings");
+        Until(()=>Named<Button>(form,"libraryGameSetup")!=null,"Cancel did not restore Build options");
         Check(File.ReadAllText(settingsFile)==saved,"Cancel modified an existing setup");
         Console.WriteLine("PASS fresh setup, incomplete files and build gating, Back/Next, optional skip, Finish, existing configuration and Cancel");
     }
@@ -207,7 +253,7 @@ static class GuidedSetupTests {
         Until(()=>Named<Button>(form,"driverNext")!=null && NamedButton(form,"driverNext").Enabled,"Driver steps did not open");
         var next=NamedButton(form,"driverNext");
         Check(next.Text.IndexOf("install",StringComparison.OrdinalIgnoreCase)>=0,"Expected a fresh install");
-        InWindow(form,next);Capture(form,"nvidia-setup.png");
+        InWindow(form,next);Captions(form,"Graphics setup");Capture(form,"nvidia-setup.png");
         File.WriteAllText(At("fail-install.once"),"Simulated package-manager error");
         Click(next);
         Until(()=>next.Enabled && Named<Button>(form,"driverBrowse")!=null,"Failed install did not offer recovery");
@@ -248,45 +294,165 @@ static class GuidedSetupTests {
         Action refresh=()=>type.GetMethod("RefreshPublisherUpdatesView",Instance).Invoke(form,null);
         game(false);
         var builds=(ComboBox)type.GetField("version",Instance).GetValue(form);
-        var provider=(ComboBox)type.GetField("provider",Instance).GetValue(form);
-        object startingFamily=provider.SelectedItem;
         var pages=(DataGridView)type.GetField("publisherTable",Instance).GetValue(form);
-        Check(pages.Rows.Count==9,"Expected one row per reviewed source and GPU channel");
-        var dilih=pages.Rows.Cast<DataGridViewRow>().Single(row=>row.Cells[0].Value.ToString().StartsWith("DILIH"));
-        builds.Items.Add("1.2.4.2-dilih");refresh();
-        var notice=NamedButton(form,"publisherUpdateNotice");Click(notice);
-        Check(pages.Visible && pages.CurrentRow==dilih && dilih.Cells[1].Value.ToString().Contains("v1.3.1"),
-            "The Home notice should select DILIH and show its reviewed upgrade version");
-        var detail=Named<Label>(form,"publisherDetail");
-        Check(detail.Text.Contains("Installed v1.2.4.2"),"Missing installed version: "+detail.Text);
-        Check(provider.SelectedItem==startingFamily,"Reading publisher announcements changed the selected build family");
+        string id="1.2.4.2-dilih";
+        builds.Items.Add(id);refresh();
+        Click(NamedButton(form,"publisherUpdateNotice"));
+        Check(pages.Visible,"Home update notice does not lead to Builds");
+        var older=LibraryRow(pages,"DILIH","v1.2.4.2");
+        Check(Convert.ToString(older.Cells[3].Value)=="Update available","An older installed build was not marked");
+        ClickBuild(pages,LibraryRow(pages,"DILIH","v1.3.1"));
         form.Size=form.MinimumSize;Application.DoEvents();
-        foreach(var name in new[]{"refreshPublishers","openPublisherReleases","browseReviewedBuilds"})InWindow(form,NamedButton(form,name));
-        var selected=pages.CurrentRow;refresh();Check(pages.CurrentRow==selected,"Refreshing moved the selected publisher");
+        foreach(var name in new[]{"refreshPublishers","openPublisherReleases","libraryBuildOptions"})InWindow(form,NamedButton(form,name));
+        var selected=pages.CurrentRow;refresh();Check(pages.CurrentRow==selected,"Refreshing moved the selected release");
+        var cleanup=NamedButton(form,"libraryCleanUpBuilds");InWindow(form,cleanup);
+        using(var timer=new System.Windows.Forms.Timer{Interval=40}){
+            bool reached=false;
+            timer.Tick+=delegate{
+                var dialog=Application.OpenForms.Cast<Form>().FirstOrDefault(f=>f.Text=="Manage older builds");
+                if(dialog==null)return;
+                Captions(dialog,"Clean up old builds");
+                reached=Named<ListView>(dialog,"olderBuildReview")!=null;
+                timer.Stop();dialog.DialogResult=DialogResult.Cancel;
+            };
+            timer.Start();Click(cleanup);
+            Check(reached,"Library entry did not open the old-build review");
+        }
+        var rowType=type.Assembly.GetType("BuildCleanup").GetNestedType("Row",BindingFlags.NonPublic);
+        var cleanupRow=Activator.CreateInstance(rowType,true);
+        rowType.GetField("Build",Instance).SetValue(cleanupRow,"vodka-0.5.2");
+        var cleanupRows=Array.CreateInstance(rowType,1);cleanupRows.SetValue(cleanupRow,0);
+        var confirmation=type.GetMethod("ConfirmOlderBuildCleanup",Instance);
+        foreach(int count in new[]{0,1}){
+            bool defaultsCorrect=false;
+            using(var timer=new System.Windows.Forms.Timer{Interval=40}){
+                timer.Tick+=delegate{
+                    var dialog=Application.OpenForms.Cast<Form>().FirstOrDefault(f=>f.Text=="Clean up old build");
+                    if(dialog==null)return;
+                    var keep=NamedButton(dialog,"keepBuildPipelines");
+                    var fresh=NamedButton(dialog,"recycleBuildPipelines");
+                    var cancel=ButtonText(dialog,"Cancel");
+                    defaultsCorrect=ReferenceEquals(dialog.AcceptButton,cancel)&&ReferenceEquals(dialog.CancelButton,cancel)&&keep.Enabled&&fresh.Enabled==(count!=0);
+                    timer.Stop();dialog.DialogResult=DialogResult.Cancel;
+                };
+                timer.Start();
+                var decision=(DialogResult)confirmation.Invoke(form,new object[]{form,cleanupRows,count});
+                Check(defaultsCorrect&&decision==DialogResult.Cancel,"Cleanup choices or safe default were incorrect");
+            }
+        }
+        Console.WriteLine("PASS Library cleanup review, Keep pipelines default, and conditional fresh-compile choice");
         game(true);Check(!NamedButton(form,"refreshPublishers").Enabled,"Publisher checks were available during gameplay");
-        game(false);Click(NamedButton(form,"browseReviewedBuilds"));
-        var releases=Children(form).OfType<ComboBox>().Single(c=>c.Visible && c.AccessibleName=="Build release");
-        Until(()=>releases.SelectedIndex>=0,"DILIH reviewed builds did not populate");
-        Check(provider.Text.StartsWith("DILIH") && builds.SelectedItem==null,"Browsing reviewed releases changed the installed build");
-        Console.WriteLine("PASS publisher update list, DILIH reviewed upgrade, Home notice, selection, minimum size, gameplay pause and reviewed downloads");
+        game(false);builds.Items.Remove(id);refresh();
+        Console.WriteLine("PASS Builds update state, Home route, preserved row selection, minimum size and gameplay pause");
     }
     static void Restart(Form form){
         Check(NamedButton(form,"primaryLaunch").Text=="Play","Restart did not pick up the saved setup");
         Click(ButtonText(form,"Library"));
-        var installed=Children(form).OfType<ComboBox>().Single(c=>c.Visible && c.Items.Contains("1.3.0"));
-        Click(ButtonText(form,"download builds"));
-        var releases=Children(form).OfType<ComboBox>().Single(c=>c.Visible && c.AccessibleName=="Build release");
-        Until(()=>releases.SelectedIndex>=0,"Download builds did not populate releases on an existing install");
-        Click(ButtonText(form,"installed builds"));
-        Check(installed.Visible && installed.Text=="1.3.0","Browsing releases lost the installed build selection");
-        Console.WriteLine("PASS existing Library opens Installed builds and can switch to downloads and back");
-        Click(ButtonText(form,"Settings"));Click(ButtonText(form,"Review setup"));
+        var table=Named<DataGridView>(form,"publisherUpdates");
+        var indexed=table.Rows.Cast<DataGridViewRow>().First(r=>Convert.ToString(r.Cells[1].Value)=="v1.3.0" &&
+            (Convert.ToString(r.Cells[3].Value)=="Installed"||Convert.ToString(r.Cells[3].Value)=="Update available"));
+        ClickBuild(table,indexed);
+        Click(NamedButton(form,"libraryBuildOptions"));
+        var selected=Children(form).OfType<ComboBox>().Single(c=>c.Visible && c.Items.Contains("1.3.0"));
+        Check(selected.Text=="1.3.0","Browsing releases lost the installed build selection");
+        Click(ButtonText(form,"Back to Builds"));
+        Check(table.Visible,"Build options did not return to Builds");
+        Click(ButtonText(form,"Library"));Click(NamedButton(form,"libraryBuildOptions"));Click(NamedButton(form,"libraryGameSetup"));
         Until(()=>Named<TextBox>(form,"setupFolder")!=null,"Could not reopen setup on a fresh launcher instance");
         Check(String.Equals(Named<TextBox>(form,"setupFolder").Text,At("sample game"),StringComparison.OrdinalIgnoreCase),"Restart lost the confirmed game folder");
         Click(NamedButton(form,"setupNext"));
         Check(Equals(Named<ComboBox>(form,"setupRuntime").SelectedItem,"1.3.0"),"Restart lost the confirmed build");
         Click(NamedButton(form,"setupCancel"));
-        Console.WriteLine("PASS saved folder and build after restarting the launcher");
+        Console.WriteLine("PASS installed builds and options; saved folder and build after restarting the launcher");
+    }
+
+    static void GameplayFeedback(Form form){
+        var type=form.GetType();var asm=type.Assembly;
+        var statics=BindingFlags.Static|BindingFlags.Public|BindingFlags.NonPublic;
+        string path=At(@"profile\gameplay-feedback.json");
+        string engine=At(@"1.3.0\larp.exe");
+        object record=type.GetMethod("CaptureFeedback",Instance).Invoke(form,new object[]{"1.3.0",engine,"no mod",new string[0]});
+        Check(record!=null,"Runtime session was not identified");
+        var complete=type.GetMethod("SessionFinished",Instance);
+        Action<string> finish=choice=>{
+            using(var polling=new System.Windows.Forms.Timer{Interval=40}){
+                polling.Tick+=delegate{
+                    var prompt=Application.OpenForms.Cast<Form>().FirstOrDefault(f=>f.Text=="How was your gameplay?");
+                    if(prompt==null)return;
+                    polling.Stop();
+                    if(choice=="Not now")Click(ButtonText(prompt,choice));
+                    else {
+                        var option=Named<RadioButton>(prompt,choice);Check(option!=null,"Missing gameplay option");
+                        option.Checked=true;
+                        Click(ButtonText(prompt,"Save on this PC"));
+                    }
+                };
+                polling.Start();
+                try{
+                    complete.Invoke(form,new object[]{-1,DateTime.Now,null,record});
+                    Until(()=>!polling.Enabled,"Session completion did not offer local gameplay feedback");
+                }finally{polling.Stop();}
+            }
+        };
+        finish("Not now");
+        Check(!File.Exists(path),"Not now wrote gameplay feedback");
+        finish("gameplayPlayable");
+        Check(File.Exists(path)&&File.ReadAllText(path).Contains("Playable"),"Playability was not written to the local profile");
+        Click(ButtonText(form,"Library"));
+        var table=Named<DataGridView>(form,"publisherUpdates");
+        Until(()=>table.Rows.Cast<DataGridViewRow>().Any(r=>Convert.ToString(r.Cells[4].Value)=="Locally tested, playable"),"Build did not show local feedback");
+        object existing=asm.GetType("LocalGameplay",true).GetMethod("Load",statics).Invoke(null,new object[]{path});
+        var key=record.GetType().GetProperty("Hardware").GetValue(record,null);
+        Check(asm.GetType("LocalGameplay",true).GetMethod("Find",statics).Invoke(null,new[]{existing,(object)"1.3.0",new string('f',64),key})==null,
+            "Different engine hash inherited playability");
+        Check(asm.GetType("LocalGameplay",true).GetMethod("Find",statics).Invoke(null,new[]{existing,(object)"1.3.0",record.GetType().GetProperty("EngineSha").GetValue(record,null),(object)"Other GPU"})==null,
+            "Different GPU configuration inherited playability");
+        Console.WriteLine("PASS session callback prompts, skip is read-only, local result changes the correct build only; different engine/GPU gets no result");
+    }
+    static void KeyboardEditor(Form form){
+        Click(NamedButton(form,"navSettings"));Click(NamedButton(form,"settingsMouse"));
+        var target=At(@"profile\controller-prompts\custom-bindings.ini");
+        var original=At(@"vodka-0.5.5\bindings.ini");
+        string before=File.ReadAllText(original);
+        var prompts=NamedButton(form,"settingsVodkaKeybindings");
+        int phase=1;Exception error=null;
+        using(var timer=new System.Windows.Forms.Timer{Interval=40}){
+            timer.Tick+=delegate{
+                try{
+                    var forms=Application.OpenForms.Cast<Form>().ToArray();
+                    if(phase==1){
+                        var panel=forms.FirstOrDefault(f=>f.Text=="VODKA 0.5.5 keybindings");
+                        if(panel==null)return;
+                        Captions(panel,"VODKA keybinding editor");
+                        Named<TextBox>(panel,"filterVodkaBindings").Text="DpadRight";
+                        var entries=Named<ListView>(panel,"vodkaKeybindings");
+                        Check(entries.Items.Count==1,"Filtering did not find the existing interaction binding");
+                        entries.Items[0].Selected=true;
+                        phase=2;NamedButton(panel,"rebindVodkaKey").PerformClick();
+                    }else if(phase==2){
+                        var capture=forms.FirstOrDefault(f=>f.Text=="Press a key or mouse button");
+                        if(capture==null)return;
+                        phase=3;
+                        var msg=new Message();
+                        capture.GetType().GetMethod("ProcessCmdKey",Instance).Invoke(capture,new object[]{msg,Keys.K});
+                    }else if(phase==3){
+                        var panel=forms.FirstOrDefault(f=>f.Text=="VODKA 0.5.5 keybindings");
+                        if(panel==null)return;
+                        var save=NamedButton(panel,"saveVodkaKeybindings");
+                        Check(save.Enabled,"Captured key did not activate Save");
+                        phase=4;timer.Stop();save.PerformClick();
+                    }
+                }catch(Exception ex){
+                    error=ex;timer.Stop();
+                    foreach(var open in Application.OpenForms.Cast<Form>().Where(f=>f!=form).ToArray())open.DialogResult=DialogResult.Cancel;
+                }
+            };
+            timer.Start();Click(prompts);
+        }
+        if(error!=null)throw error;
+        Check(phase==4&&File.Exists(target)&&File.ReadAllText(target).Contains("DpadRight = K")&&File.ReadAllText(original)==before,
+            "Launcher UI did not save the rebound key in a separate copy");
+        Console.WriteLine("PASS Controls Settings direct editor, filter, key capture and save on real bindings copy");
     }
     static int FakeTool(string name,string[] args){
         Check(!String.IsNullOrEmpty(Root) && File.Exists(At("guided-setup-qa.txt")),"Missing test marker");
@@ -298,7 +464,8 @@ static class GuidedSetupTests {
             Directory.CreateDirectory(Path.GetDirectoryName(Inspector));File.Copy(exe,Inspector);
         }else{
             Check(name=="nvidiaprofileinspector" && exe==Inspector,"Unexpected Inspector location");
-            File.WriteAllLines(At("inspector-args.txt"),args);
+            File.WriteAllLines(At("inspector-args.tmp"),args);
+            File.Move(At("inspector-args.tmp"),At("inspector-args.txt"));
         }
         return 0;
     }
@@ -335,6 +502,14 @@ static class GuidedSetupTests {
             RunLauncher(asm,Driver);
             RunLauncher(asm,Wizard);
             RunLauncher(asm,Restart);
+            RunLauncher(asm,GameplayFeedback);
+            RunLauncher(asm,PrimaryCaptions);
+            if(File.Exists(At("fixture-vodka.exe"))){
+                Directory.CreateDirectory(At("vodka-0.5.5"));
+                File.Copy(At("fixture-vodka.exe"),At(@"vodka-0.5.5\vodka.exe"));
+                File.Copy(At("fixture-bindings.ini"),At(@"vodka-0.5.5\bindings.ini"));
+                RunLauncher(asm,KeyboardEditor);
+            }
             return 0;
         }catch(Exception ex){Console.Error.WriteLine(ex);return 1;}
     }
