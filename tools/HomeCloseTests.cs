@@ -78,7 +78,7 @@ static class HomeCloseTests {
     }
     static void Fixture(string[] args) {
         if(args.Contains("--window")){
-            using(var f=new Form{Text="Home Close QA fixture",ShowInTaskbar=true,StartPosition=FormStartPosition.Manual,Location=new Point(-28000,-28000),Size=new Size(80,80)})
+            using(var f=new Form{Text="Grand Theft Auto VI | larp 42 fps",ShowInTaskbar=true,StartPosition=FormStartPosition.Manual,Location=new Point(-28000,-28000),Size=new Size(80,80)})
             using(var ttl=new System.Windows.Forms.Timer{Interval=65000}){
                 ttl.Tick+=delegate{f.Close();};ttl.Start();Application.Run(f);
             }
@@ -109,6 +109,29 @@ static class HomeCloseTests {
             catch(TargetInvocationException e){if(!(e.InnerException is InvalidOperationException))throw;refused=true;}
             Check(refused && !child.HasExited,"Force-close must refuse changed process "+fieldName);
         }finally{field.SetValue(session,original);}
+    }
+    static void CheckRuntimeCaption(Assembly launcher) {
+        const string caption="Grand Theft Auto VI | larp 42 fps";
+        var start=launcher.GetType("Warmup",true).GetMethod("Start",Static);
+        using(var complete=new ManualResetEventSlim()){
+            Action<int,DateTime,string> finished=(childId,time,error)=>complete.Set();
+            int pid=(int)start.Invoke(null,new object[]{ChildInfo(true,Title,"--window"),false,finished,Title});
+            using(var child=Process.GetProcessById(pid)){
+                try{
+                    Until(()=>{child.Refresh();return child.MainWindowTitle==caption;},"Runtime caption was not created.");
+                    var clock=Stopwatch.StartNew();
+                    while(clock.ElapsedMilliseconds<2300){
+                        child.Refresh();
+                        Check(child.MainWindowTitle==caption,"Launcher rewrote the runtime FPS caption.");
+                        Thread.Sleep(35);
+                    }
+                }finally{
+                    if(!child.HasExited && !child.CloseMainWindow())child.Kill();
+                    Check(complete.Wait(10000),"Caption test runtime did not finish");
+                }
+            }
+        }
+        Console.WriteLine("PASS runtime FPS caption retained even with legacy profile setting off");
     }
     static void CheckManagedFallback(Assembly launcher) {
         var warm=launcher.GetType("Warmup",true);
@@ -231,6 +254,7 @@ static class HomeCloseTests {
         WebRequest.DefaultWebProxy=new WebProxy("http://127.0.0.1:1");
         var type=Assembly.LoadFrom(Path.Combine(Root,"LarpLauncher.exe")).GetType("Launcher",true);
         CheckManagedFallback(type.Assembly);
+        CheckRuntimeCaption(type.Assembly);
         using(var form=(Form)Activator.CreateInstance(type,true)){
             form.ShowInTaskbar=false;form.StartPosition=FormStartPosition.Manual;form.Location=new Point(-24000,-24000);
             form.Show();var primary=Descendants(form).OfType<Button>().Single(b=>b.Name=="primaryLaunch");

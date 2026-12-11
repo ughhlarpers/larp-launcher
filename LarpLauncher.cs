@@ -567,7 +567,6 @@ sealed partial class Launcher : LauncherWindow {
     }
     readonly CheckBox latestInstalled=new CheckBox {Text="automatically update runtime",AutoSize=true,Checked=true};
     readonly CheckBox privateCache=new CheckBox{Text="separate cache for this build",AutoSize=true};
-    readonly CheckBox titleDetails=new CheckBox{Text="show runtime details in game title",AutoSize=true};
     readonly HashSet<string> separateCaches=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     string CacheFor(string build){
         if(Packages.IsVersion(build) && (separateCaches.Contains(build) || RuntimeLayout.RequiresOwnCache(build)))
@@ -915,9 +914,7 @@ sealed partial class Launcher : LauncherWindow {
             try{Process.Start("https://github.com/ughhlarpers/larp-launcher/releases");}
             catch(System.ComponentModel.Win32Exception ex){status.Text=ex.Message;}
         };
-        Row("launcher "+LauncherIdentity.Display,titleDetails,history);grid=pointerPage;AddPointerControls();
-        Describe(titleDetails,"Keep the game's original window title and FPS counter. Applies to games started here.");
-        titleDetails.CheckedChanged+=delegate{PlayHistory.ShowTitleDetails=titleDetails.Checked;};
+        Row("launcher "+LauncherIdentity.Display,history);grid=pointerPage;AddPointerControls();
         grid=updates;
         var match=Btn("why this build?");match.Click+=delegate{ShowHardwareMatch();};
         var buildSetup=Btn("choose a build in setup");buildSetup.Click+=delegate{ShowGuidedSetup();};
@@ -1071,7 +1068,7 @@ sealed partial class Launcher : LauncherWindow {
         return new[]{game.Text,version.Text,resolution.Text,mode.Text,input.Text,console.Text,channel.Text,repo.Text,
             new JavaScriptSerializer().Serialize(overrides),source!=null?source.Id:(previousSource??""),
             latestInstalled.Checked.ToString(),previousSourceList,new JavaScriptSerializer().Serialize(separateCaches.OrderBy(s=>s).ToArray()),
-            titleDetails.Checked.ToString(),playerId,lockPointer.Checked.ToString(),quitKey.Text,hideKey.Text};
+            Boolean.TrueString,playerId,lockPointer.Checked.ToString(),quitKey.Text,hideKey.Text};
     }
     void SaveProfile(){WriteProfile(false);}
     void WriteProfile(bool confirmSetup) {
@@ -1113,7 +1110,6 @@ sealed partial class Launcher : LauncherWindow {
             if(v.Length>=12)previousSourceList=v[11];
             if(v.Length>=18){lockPointer.Checked=v[15]=="True";SelectValue(quitKey,v[16]);SelectValue(hideKey,v[17]);}
             Guid savedId;if(v.Length>=15 && Guid.TryParseExact(v[14],"N",out savedId) && Directory.Exists(PlayerFolder(v[14])))playerId=v[14];
-            if(v.Length>=14)titleDetails.Checked=String.Equals(v[13],"True",StringComparison.OrdinalIgnoreCase);
             if(v.Length>=10){previousSource=v[9];provider.SelectedIndex=SourceIndex(previousSource);}
             if(v.Length>=9){repo.Text=v[7];overrides=new JavaScriptSerializer().Deserialize<Dictionary<string,string>>(v[8])??new Dictionary<string,string>();}
             if(v.Length>=13)foreach(string id in new JavaScriptSerializer().Deserialize<string[]>(v[12])??new string[0])if(Packages.IsVersion(id))separateCaches.Add(id);

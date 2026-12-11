@@ -63,9 +63,6 @@ public sealed class BuildRecord {
 }
 
 static class PlayHistory {
-    internal static volatile bool ShowTitleDetails;
-    [System.Runtime.InteropServices.DllImport("user32.dll",CharSet=System.Runtime.InteropServices.CharSet.Unicode)]
-    static extern IntPtr SendMessageTimeout(IntPtr window,uint message,UIntPtr wParam,string text,uint flags,uint milliseconds,out UIntPtr result);
     static readonly Icon badgeSmall=new Icon(typeof(PlayHistory),"larp.ico");
     static readonly Icon badgeLarge=new Icon(badgeSmall,SystemInformation.IconSize);
     [System.Runtime.InteropServices.DllImport("user32.dll",EntryPoint="SendMessageTimeoutW")]
@@ -110,10 +107,6 @@ static class PlayHistory {
                 if(window!=IntPtr.Zero && window!=badgedWindow && (GameCaption(caption) || caption=="Grand Theft Auto VI") && SetGameBadge(window))
                     badgedWindow=window;
                 var match=fps.Match(caption);int value;
-                if(!ShowTitleDetails && GameCaption(caption) && proc.MainWindowHandle!=IntPtr.Zero){
-                    UIntPtr result;
-                    SendMessageTimeout(proc.MainWindowHandle,0x000C,UIntPtr.Zero,"Grand Theft Auto VI",2,100,out result);
-                }
                 lock(gate){
                     UpdateTime(clock.Elapsed.TotalSeconds);
                     if(match.Success && int.TryParse(match.Groups[1].Value,out value)){
