@@ -6,15 +6,15 @@ Keep one preset for the game as you like it and another for trying a new build o
 
 | Choose your download | What you get |
 | --- | --- |
-| [Download LarpLauncher.exe for Windows](https://github.com/ughhlarpers/larp-launcher/releases/download/v0.8.3/LarpLauncher.exe) | **Stable 0.8.3** for Windows x64. Start here for the Home, Library and Settings screens, guided setup, presets and mods. |
-| [0.8.3 release notes](https://github.com/ughhlarpers/larp-launcher/releases/tag/v0.8.3) | [Checksums](https://github.com/ughhlarpers/larp-launcher/releases/download/v0.8.3/SHA256SUMS.txt) · [Verification and test results](https://github.com/ughhlarpers/larp-launcher/releases/download/v0.8.3/VERIFICATION.txt) · [Release source](https://github.com/ughhlarpers/larp-launcher/tree/v0.8.3) |
-| [PowerShell launcher ZIP](https://github.com/ughhlarpers/larp-launcher/releases/download/v0.8.3/larp-launcher-script.zip) | Optional command-line setup for LarpCity. The Windows GUI runs independently. |
+| [Download LarpLauncher.exe for Windows](https://github.com/ughhlarpers/larp-launcher/releases/download/v0.8.4/LarpLauncher.exe) | **Stable 0.8.4** for Windows x64. Start here for the Home, Library and Settings screens, guided setup, presets and mods. |
+| [0.8.4 release notes](https://github.com/ughhlarpers/larp-launcher/releases/tag/v0.8.4) | [Checksums](https://github.com/ughhlarpers/larp-launcher/releases/download/v0.8.4/SHA256SUMS.txt) · [Verification and test results](https://github.com/ughhlarpers/larp-launcher/releases/download/v0.8.4/VERIFICATION.txt) · [Release source](https://github.com/ughhlarpers/larp-launcher/tree/v0.8.4) |
+| [PowerShell launcher ZIP](https://github.com/ughhlarpers/larp-launcher/releases/download/v0.8.4/larp-launcher-script.zip) | Optional command-line setup for LarpCity. The Windows GUI runs independently. |
 | [Linux x86-64 preview](https://github.com/ughhlarpers/larp-launcher/releases/download/v0.8.2/larp-launcher-linux-x86_64.tar.gz) | Linux preview 0.8.2, the separate Python/Tk launcher. Use LARP through Proton or open an installed VIctory-xmem Flatpak. [Linux setup](linux/README.md) |
-| [NVIDIA profile ZIP](https://github.com/ughhlarpers/larp-launcher/releases/download/v0.8.3/nvidia-profile.zip) | Optional manual driver-profile import. Guided Setup can handle this in the GUI. [Profile details](optional/nvidia/README.md) |
+| [NVIDIA profile ZIP](https://github.com/ughhlarpers/larp-launcher/releases/download/v0.8.4/nvidia-profile.zip) | Optional manual driver-profile import. Guided Setup can handle this in the GUI. [Profile details](optional/nvidia/README.md) |
 
-**New in 0.8.3**
+**New in 0.8.4**
 
-Home can now tell you when any of the seven Windows build publishers has an update. Open **Library → Publisher updates** to see which build changed and what you can install. This release also restores Leonida All-in-One downloads for NVIDIA and AMD after the publisher replaced its ZIP.
+You do not have to wait for launcher review to try a newer supported publisher build. Open **Library → Publisher updates** and choose Install when the publisher package is eligible. New builds install side by side. Automatic updates still use reviewed builds. Supported mods can be checked from the mod library, and Home gives clearer controls for sessions without a game window.
 
 ![Home ready to play with the Weekend drive preset, LarpCity 1.3.0, Menyoo and x3GPS](docs/rc-080-gallery/home-ready.png)
 
@@ -24,7 +24,7 @@ Home can now tell you when any of the seven Windows build publishers has an upda
 
 Use Windows x64 with .NET Framework 4.8.
 
-1. Download the [Windows launcher](https://github.com/ughhlarpers/larp-launcher/releases/download/v0.8.3/LarpLauncher.exe) and place it in a writable folder you intend to keep.
+1. Download the [Windows launcher](https://github.com/ughhlarpers/larp-launcher/releases/download/v0.8.4/LarpLauncher.exe) and place it in a writable folder you intend to keep.
 2. Open it and choose **Set up game**. Select the folder that contains your own `game_scarlett_master.exe` and its `data` folder.
 3. On **Choose a build**, check the GPU and select a runtime. If the list is empty, choose **Show builds with installation tests only**. These packages passed install checks. Gameplay performance on your particular card may still be untested.
 4. On **Review and finish**, check the build and download size, then choose **Finish setup → Play**. NVIDIA users can open **Optional graphics setup** here. If you choose to install Profile Inspector, the launcher finds it after WinGet finishes and asks separately before applying the driver profile.
@@ -35,16 +35,16 @@ The **Quick tour** takes you through the three main screens. Skip it whenever yo
 ## Upgrading an existing installation
 
 1. Save your progress and close the game and launcher.
-2. Open the folder you launch from today. Replace **only** `LarpLauncher.exe` with the [0.8.3 executable](https://github.com/ughhlarpers/larp-launcher/releases/download/v0.8.3/LarpLauncher.exe). Keep `profile`, installed runtimes, mods and other folders in place.
+2. Open the folder you launch from today. Replace **only** `LarpLauncher.exe` with the [0.8.4 executable](https://github.com/ughhlarpers/larp-launcher/releases/download/v0.8.4/LarpLauncher.exe). Keep `profile`, installed runtimes, mods and other folders in place.
 3. Open the replacement. Your last-played configuration and named presets appear on Home.
 
-To try 0.8.3 side by side, copy your portable launcher folder first, then replace the executable in that copy. For isolated gameplay, also select a copy of your saves and a separate shader cache. Copied settings can still refer to the originals.
+To try 0.8.4 side by side, copy your portable launcher folder first, then replace the executable in that copy. For isolated gameplay, also select a copy of your saves and a separate shader cache. Copied settings can still refer to the originals.
 
-For exact upgrade, restart and file-preservation checks, see the [0.8.3 verification record](https://github.com/ughhlarpers/larp-launcher/releases/download/v0.8.3/VERIFICATION.txt).
+For the exact test scope, see the [0.8.4 verification record](https://github.com/ughhlarpers/larp-launcher/releases/download/v0.8.4/VERIFICATION.txt).
 
 ## Find it in the launcher
 
-| I want to… | Where to go in 0.8.3 |
+| I want to… | Where to go in 0.8.4 |
 | --- | --- |
 | Replay my last setup or change presets | **Home → Preset**. Choose **Last played** or one of your three named slots. **Edit preset** lets you pin a build and save its mod, controls and resolution. |
 | Install a runtime or give it its own shader cache | **Library → Download builds** for downloads or **Installed builds** for a build’s cache option. Guided Setup can also recognize a supported local runtime. |
@@ -83,7 +83,7 @@ While the Windows launcher is open and the game is closed, it checks all seven p
 | What you see | What to do |
 | --- | --- |
 | **Reviewed upgrade** | Select the row and click **Browse reviewed builds** to install it. A preset pinned to an older build keeps that selection. |
-| **New upstream release** | Click **Publisher releases** to see what changed. **Download builds** offers the new package once its files and installation have been reviewed. |
+| **New upstream release** | Choose Install when the update page offers a supported package and matching checksum. Otherwise open the publisher release notes or wait for a reviewed download. |
 | **Publisher replaced the download** | The publisher changed an attachment under an existing version. Your installed copy can still be used. The launcher checks replacement files before offering them for download. |
 | **Check failed** or **last known** | The launcher will retry. You can keep using an installed build or choose **Refresh publishers** later. |
 
@@ -124,7 +124,7 @@ The mod page and preset editor also show add-on shortcuts. Custom bindings may d
 
 ## Discord activity and co-op
 
-**Settings → Manage activity** lets you opt in to Discord Rich Presence, preview your card and choose whether to show elapsed time. The launcher can show the LARP badge with **Preparing shaders** or **Playing Grand Theft Auto VI**. A 20-second test is available with the game closed. Mission names, locations and room counts require reliable runtime data.
+On builds with Discord activity configured, **Settings → Manage activity** lets you opt in to Discord Rich Presence, preview your card and choose whether to show elapsed time. The launcher can show the LARP badge with **Preparing shaders** or **Playing Grand Theft Auto VI**. A 20-second test is available with the game closed. Mission names, locations and room counts require reliable runtime data.
 
 To try co-op, both players launch a preset with a compatible **Menyoo** version. The host creates a room in Menyoo’s **Online** menu and shares the full invite. The guest pastes it in the same menu. Discord sharing is optional. Two-PC gameplay and friend-visible Discord presentation are still awaiting independent confirmation. [Discord settings and version-specific co-op steps](docs/native-social.md)
 
@@ -144,10 +144,8 @@ See [Publisher updates](docs/release-083-gallery/publisher-updates.png) and [Dow
 
 ## Source, imports and verification
 
-The Windows executable is unsigned. The release publishes the source, SHA-256 checksums and a record of what was scanned or tested. In PowerShell, run `Get-FileHash .\LarpLauncher.exe -Algorithm SHA256` from the download folder and compare the result with the entry for `LarpLauncher.exe`. A match confirms you have the published file. Defender results apply to the exact files and definitions tested. If you see a warning, keep it in place and report the version, filename and detection name so it can be compared with that record. [0.8.3 checksums](https://github.com/ughhlarpers/larp-launcher/releases/download/v0.8.3/SHA256SUMS.txt) · [0.8.3 verification](https://github.com/ughhlarpers/larp-launcher/releases/download/v0.8.3/VERIFICATION.txt) · [Security history](SECURITY-REVIEW.txt) · [Report an issue](https://github.com/ughhlarpers/larp-launcher/issues)
+The Windows executable is unsigned. The release publishes the source, SHA-256 checksums and a record of what was scanned or tested. In PowerShell, run `Get-FileHash .\LarpLauncher.exe -Algorithm SHA256` from the download folder and compare the result with the entry for `LarpLauncher.exe`. A match confirms you have the published file. Defender results apply to the exact files and definitions tested. If you see a warning, keep it in place and report the version, filename and detection name so it can be compared with that record. [0.8.4 checksums](https://github.com/ughhlarpers/larp-launcher/releases/download/v0.8.4/SHA256SUMS.txt) · [0.8.4 verification](https://github.com/ughhlarpers/larp-launcher/releases/download/v0.8.4/VERIFICATION.txt) · [Security history](SECURITY-REVIEW.txt) · [Report an issue](https://github.com/ughhlarpers/larp-launcher/issues)
 
-To build the Windows launcher yourself, check out **v0.8.3** and run `build.cmd`. The tagged source includes the standalone PowerShell launcher, the optional NVIDIA profile and its manual instructions. [0.8.3 source](https://github.com/ughhlarpers/larp-launcher/tree/v0.8.3) · [Reviewed runtime sources](docs/runtime-sources.md) · [PowerShell source](https://github.com/ughhlarpers/larp-launcher/blob/v0.8.3/Launch-Larp.ps1) · [NVIDIA profile guide](optional/nvidia/README.md) · [Linux preview setup](linux/README.md)
+To build the Windows launcher yourself, check out **v0.8.4** and run `build.cmd`. The tagged source includes the standalone PowerShell launcher, the optional NVIDIA profile and its manual instructions. [0.8.4 source](https://github.com/ughhlarpers/larp-launcher/tree/v0.8.4) · [Reviewed runtime sources](docs/runtime-sources.md) · [PowerShell source](https://github.com/ughhlarpers/larp-launcher/blob/v0.8.4/Launch-Larp.ps1) · [NVIDIA profile guide](optional/nvidia/README.md) · [Linux preview setup](linux/README.md)
 
 Community checkpoints include their own credits and license. Menu artwork comes from the loading-screen collection shared by **@mnm345x**. [Save credits](saves/CREDITS.md) · [Artwork collection, part one](https://x.com/mnm345x/status/2127394306294206635) · [Part two](https://x.com/mnm345x/status/2127394323335438377)
-
-**Windows 0.8.4 Preview:** See the [preview release](https://github.com/ughhlarpers/larp-launcher/releases/tag/v0.8.4) for opt-in publisher and mod installs and the revised session controls. The links above remain the 0.8.3 stable downloads.
