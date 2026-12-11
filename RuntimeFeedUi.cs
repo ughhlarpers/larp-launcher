@@ -13,31 +13,38 @@ sealed partial class Launcher {
         internal CuratedBuild Latest;
         internal CuratedBuild Installed;
         internal CuratedBuild[] Reviewed;
+        internal Version InstalledPublisherVersion;
         internal RuntimeFeedResult Result;
-        internal bool LatestCheckFailed;
+        internal bool LatestCheckFailed, PublisherInstalled;
         internal string Failure;
-        internal bool ReviewedUpgrade {get{return Installed!=null && Installed!=Latest && (Result==null || !Result.ReviewedAssetChanged);}}
-        internal bool HasNews {get{return ReviewedUpgrade || Result!=null &&
-            (Result.State==RuntimeFeedState.NewVersion || Result.State==RuntimeFeedState.Replaced || Result.ReviewedAssetChanged);}}
+        internal bool ReviewedUpgrade {get{return (Installed!=null || InstalledPublisherVersion!=null) && Installed!=Latest &&
+            (InstalledPublisherVersion==null || Latest.ReleaseVersion>InstalledPublisherVersion) && (Result==null || !Result.ReviewedAssetChanged);}}
+        internal bool LatestPublisherIsNewer {get{return InstalledPublisherVersion==null || (Result!=null && Result.PublisherAsset!=null &&
+            RuntimeFeed.PublisherVersion(Latest,Result.PublisherRelease,Result.PublisherAsset)>InstalledPublisherVersion);}}
+        internal bool OffersPublisherBuild {get{return !LatestCheckFailed && Result!=null && Result.PublisherAsset!=null && !PublisherInstalled && LatestPublisherIsNewer;}}
+        internal bool HasInstall {get{return OffersPublisherBuild || ReviewedUpgrade;}}
+        internal bool HasNews {get{return HasInstall || Result!=null &&
+            ((Result.State==RuntimeFeedState.NewVersion && !PublisherInstalled) || Result.State==RuntimeFeedState.Replaced || Result.ReviewedAssetChanged);}}
         internal string Status {
             get {
-                string text=Result==null?(LatestCheckFailed?"Check failed":"Awaiting check"):Result.State==RuntimeFeedState.NewVersion?"New upstream release "+Result.VersionLabel:
+                string text=Result==null?(LatestCheckFailed?"Check failed":"Awaiting check"):Result.State==RuntimeFeedState.NewVersion?
+                    (PublisherInstalled?"Installed · publisher build ":OffersPublisherBuild?"Available to try · ":"Publisher release · details only ")+Result.VersionLabel:
                     Result.State==RuntimeFeedState.Replaced?"Publisher replaced the download":
                     Result.State==RuntimeFeedState.Unavailable?"Reviewed download unconfirmed":"Matches reviewed release";
-                if(ReviewedUpgrade)text=(Result==null || Result.State==RuntimeFeedState.Current)?"Reviewed upgrade "+Latest.DisplayTag:text+" · reviewed upgrade";
+                if(ReviewedUpgrade)text=(Result==null || Result.State==RuntimeFeedState.Current)?"Ready to update to "+Latest.DisplayTag:text+" · reviewed update available";
                 return LatestCheckFailed && Result!=null?text+" (last known)":text;
             }
         }
     }
 
     readonly Button publisherNotice=Btn("Build updates available");
-    readonly Button publisherRefresh=Btn("Refresh publishers"),publisherNotes=Btn("Publisher releases"),publisherBrowse=Btn("Browse reviewed builds");
+    readonly Button publisherInstall=Btn("Install update"),publisherRefresh=Btn("Refresh publishers"),publisherNotes=Btn("Publisher releases"),publisherBrowse=Btn("Browse reviewed builds");
     readonly Label publisherSummary=new Label{AutoSize=true,Dock=DockStyle.Fill,ForeColor=LauncherStyle.Muted};
     readonly Label publisherDetail=new Label{AutoSize=true,Dock=DockStyle.Fill};
     readonly DataGridView publisherTable=new DataGridView();
     PublisherRow[] publisherRows;
     bool publisherPlaying=true;
-    int publishersWithNews;
+    int publishersWithNews,publishersWithInstalls;
     DateTime nextPublisherCheck=DateTime.MinValue,lastPublisherCheck=DateTime.MinValue;
     CancellationTokenSource publisherCheck;
 
@@ -71,7 +78,9 @@ sealed partial class Launcher {
         Describe(publisherRefresh,"Check each supported publisher for new releases and changes to reviewed packages.");
         Describe(publisherNotes,"Open this publisher's release page in your browser.");
         Describe(publisherBrowse,"See this build family's reviewed downloads for your graphics card.");
-        actions.Controls.AddRange(new Control[]{publisherBrowse,publisherNotes,publisherRefresh});
+        publisherInstall.Name="installPublisherUpdate";
+        publisherInstall.Click+=async delegate{await InstallPublisherUpdate();};
+        actions.Controls.AddRange(new Control[]{publisherInstall,publisherBrowse,publisherNotes,publisherRefresh});
         page.Controls.Add(publisherSummary,0,0);page.Controls.Add(publisherTable,0,1);page.Controls.Add(publisherDetail,0,2);page.Controls.Add(actions,0,3);
         publisherRows=CuratedCatalog.ReviewedBuilds.GroupBy(b=>new{b.Source,b.Gpu}).Select(group=>{
             var reviewed=group.OrderByDescending(b=>b.ReleaseVersion).ToArray();
@@ -102,15 +111,59 @@ sealed partial class Launcher {
     void ShowPublisherDetail(){
         var row=SelectedPublisherRow();
         publisherBrowse.Enabled=row!=null && !busy;publisherNotes.Enabled=row!=null;
+        publisherInstall.Visible=row!=null && row.HasInstall;
+        publisherInstall.Enabled=publisherInstall.Visible && !publisherPlaying && !busy && publisherCheck==null;
+        if(row!=null && row.HasInstall)publisherInstall.Text=row.OffersPublisherBuild?"Try "+row.Result.VersionLabel+" (untested)":"Update to "+row.Latest.DisplayTag;
         if(row==null){publisherDetail.Text="Select a build family for details.";return;}
         var lines=new List<string>();
-        if(row.Installed!=null)lines.Add("Installed "+row.Installed.DisplayTag+".");
+        if(row.InstalledPublisherVersion!=null && (row.Installed==null || row.InstalledPublisherVersion>row.Installed.ReleaseVersion))
+            lines.Add("Installed v"+row.InstalledPublisherVersion+" (publisher build).");
+        else if(row.Installed!=null)lines.Add("Installed "+row.Installed.DisplayTag+".");
         lines.Add("Latest reviewed "+row.Latest.DisplayTag+".");
-        if(row.Result!=null)lines.Add(row.Result.Detail);
+        if(row.Result!=null && !row.PublisherInstalled){
+            if(row.Result.PublisherAsset!=null && !row.LatestPublisherIsNewer)
+                lines.Add("The publisher download is the same version as, or older than, an existing publisher install.");
+            else lines.Add(row.Result.Detail);
+        }
+        if(row.PublisherInstalled)lines.Add("Choose this version in Home → Edit preset to play it.");
+        if(row.HasInstall && publisherPlaying)lines.Add("Close the game to install.");
         if(row.Result!=null && row.Result.ReviewedAssetChanged && row.Result.State!=RuntimeFeedState.Replaced)
             lines.Add("The publisher also changed the reviewed download.");
         if(row.LatestCheckFailed)lines.Add(row.Failure);
         publisherDetail.Text=String.Join(" ",lines.Where(s=>!String.IsNullOrEmpty(s)));
+    }
+    async Task InstallPublisherUpdate(){
+        var row=SelectedPublisherRow();
+        if(row==null || !row.HasInstall || publisherPlaying || publisherCheck!=null || busy)return;
+        var upstream=row.OffersPublisherBuild?row.Result:null;
+        busy=true;EnabledState();ShowPublisherDetail();
+        try{
+            var hardware=await LocalHardware();
+            if(!hardware.WindowsX64 || !hardware.Adapters.Any(row.Latest.Supports))
+                throw new InvalidOperationException("This package does not support your graphics card or operating system.");
+            if(FindGameSessions(game.Text,HasPackage()?PackageExe:null).Count!=0)
+                throw new InvalidOperationException("Close the game before installing a build update.");
+            string installed;
+            if(upstream!=null){
+                string question=row.Latest.Source.Label+" "+upstream.VersionLabel+" has not been tested by the launcher team.\n\n"+
+                    "Publisher: "+row.Latest.Source.Repository+"\nFile: "+upstream.PublisherAsset.name+"\n\n"+
+                    "Install it alongside your current build? You can choose it in a preset after installation.";
+                if(MessageBox.Show(this,question,"Try publisher build",MessageBoxButtons.YesNo,MessageBoxIcon.Question,
+                    MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+                status.Text="Downloading and verifying "+upstream.VersionLabel+"…";
+                installed=await Task.Run(()=>PublisherRuntimeInstall.Install(root,row.Latest,upstream.PublisherRelease,upstream.PublisherAsset));
+            }else{
+                var release=row.Latest.Release();
+                CuratedCatalog.ConfirmLibraryChoice(release,hardware);
+                if(PublisherPackageUnavailable(release))throw new InvalidOperationException("The reviewed package changed at the publisher.");
+                status.Text="Downloading and verifying "+row.Latest.DisplayTag+"…";
+                await Task.Run(()=>InstallBuild(release));installed=release.Folder;
+            }
+            // Trying an update must preserve the currently selected build and every pinned preset.
+            Versions(version.Text);
+            status.Text="Installed "+BuildCaption(installed)+". Choose it in Home → Edit preset.";
+        }catch(Exception ex){status.Text=ex.Message;}
+        finally{busy=false;EnabledState();RefreshPublisherUpdatesView();}
     }
     void OpenPublisherRelease(){
         var row=SelectedPublisherRow();if(row==null)return;
@@ -126,34 +179,44 @@ sealed partial class Launcher {
         return publisherRows.Any(row=>row.Result!=null && row.Result.ReviewedAssetChanged &&
             row.Latest.Source==release.source && row.Latest.Release().Folder==release.Folder && row.Latest.Name==release.assets[0].name);
     }
+    void FindInstalledPublisherBuilds(){
+        if(publisherRows==null)return;
+        var ids=version.Items.Cast<string>().ToArray();
+        foreach(var row in publisherRows)
+            row.InstalledPublisherVersion=ids.Select(id=>PublisherRuntimeInstall.InstalledVersion(root,id,row.Latest))
+                .Where(v=>v!=null).OrderByDescending(v=>v).FirstOrDefault();
+    }
     void RefreshPublisherUpdatesView(){
         if(publisherRows==null || publisherTable.Rows.Count!=publisherRows.Length || IsDisposed || Disposing)return;
         var installed=new HashSet<string>(version.Items.Cast<string>(),StringComparer.OrdinalIgnoreCase);
         for(int i=0;i<publisherRows.Length;i++){
             var row=publisherRows[i];row.Installed=row.Reviewed.FirstOrDefault(b=>installed.Contains(b.Release().Folder));
+            row.PublisherInstalled=row.Result!=null && row.Result.PublisherAsset!=null &&
+                installed.Contains(PublisherRuntimeInstall.Folder(row.Latest,row.Result.PublisherRelease,row.Result.PublisherAsset)) &&
+                PublisherRuntimeInstall.MatchesInstalled(root,row.Latest,row.Result.PublisherRelease,row.Result.PublisherAsset);
             if(!Equals(publisherTable.Rows[i].Cells[1].Value,row.Status))publisherTable.Rows[i].Cells[1].Value=row.Status;
         }
         publishersWithNews=publisherRows.Where(row=>row.HasNews).Select(row=>row.Latest.Source).Distinct().Count();
+        publishersWithInstalls=publisherRows.Where(row=>row.HasInstall).Select(row=>row.Latest.Source).Distinct().Count();
         int errors=publisherRows.Where(row=>row.LatestCheckFailed).Select(row=>row.Latest.Source).Distinct().Count();
         publisherSummary.Text=publisherPlaying?"Publisher checks resume when the game is closed.":
             publisherCheck!=null?"Checking publisher release pages…":lastPublisherCheck==DateTime.MinValue?"Waiting to check publishers.":
-            "Checked "+lastPublisherCheck.ToLocalTime().ToShortTimeString()+" · "+(publishersWithNews==0?"No updates reported":publishersWithNews+" with updates")+
+            "Checked "+lastPublisherCheck.ToLocalTime().ToShortTimeString()+" · "+(publishersWithNews==0?"No updates reported":publishersWithInstalls+" with downloads available")+
+            (publishersWithNews>publishersWithInstalls?" · "+(publishersWithNews-publishersWithInstalls)+" with news only":"")+
             (errors==0?"":" · "+errors+" could not be checked");
         publisherRefresh.Enabled=!publisherPlaying && publisherCheck==null;
         ShowPublisherDetail();UpdatePublisherNotice();
     }
     void UpdatePublisherNotice(){
         publisherNotice.Visible=activePage==home && !publisherPlaying && publishersWithNews>0;
-        publisherNotice.Text=publishersWithNews==1?"Build update available · view details":"Build updates available ("+publishersWithNews+") · view details";
+        publisherNotice.Text=publishersWithInstalls>0?"Build updates available ("+publishersWithInstalls+")":"Publisher news · view details";
     }
     void OpenPublisherNews(){
         buildSection(PublisherUpdatesPage);Page(buildsHost);
         var current=SelectedPublisherRow();
-        if(current!=null && current.HasNews)return;
-        foreach(DataGridViewRow row in publisherTable.Rows){
-            if(!((PublisherRow)row.Tag).HasNews)continue;
-            publisherTable.CurrentCell=row.Cells[0];break;
-        }
+        if(current!=null && (publishersWithInstalls>0?current.HasInstall:current.HasNews))return;
+        var first=publisherTable.Rows.Cast<DataGridViewRow>().FirstOrDefault(r=>publishersWithInstalls>0?((PublisherRow)r.Tag).HasInstall:((PublisherRow)r.Tag).HasNews);
+        if(first!=null)publisherTable.CurrentCell=first.Cells[0];
     }
     void ObservePublisherUpdates(bool playing){
         if(publisherPlaying!=playing){

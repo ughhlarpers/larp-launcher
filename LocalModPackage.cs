@@ -22,7 +22,7 @@ internal sealed class LocalModPackage {
         string ignored;
         var source=RuntimeSource.Parse("https://github.com/"+(mod==null?"joeplenty/menyoo-dx12":mod.Repository),out ignored);
         // The reviewed Windows VISE bundle can also be imported offline.
-        if(mod==StoryMod.ViseMenu)return Match(path,mod,source,new[]{mod.Latest()});
+        if(mod==StoryMod.ViseMenu)return Match(path,mod,source,StoryMod.ReviewedViseBundles());
         return Match(path,mod,source,source.PublishedReleases());
     }
     internal static LocalModPackage Match(string path,StoryMod mod,RuntimeSource source,System.Collections.Generic.IEnumerable<Release> releases) {

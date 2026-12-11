@@ -7,7 +7,6 @@ using System.Text.RegularExpressions;
 using System.Web.Script.Serialization;
 
 internal static class Menyoo {
-    const string Repo = "joeplenty/menyoo-dx12";
     const string Manifest = ".menyoo-files.json";
     static readonly Regex Tag = new Regex(@"\Av([0-9]+\.[0-9]+\.[0-9]+)\z");
     static string Home(string root, string build) {
@@ -46,18 +45,7 @@ internal static class Menyoo {
         return installed==null || new Version(installed.Substring(1))<new Version(latest.Substring(1));
     }
     internal static Release Latest() {
-        using(var client=Packages.Client()) {
-            var release = new JavaScriptSerializer().Deserialize<Release>(
-                client.DownloadString("https://api.github.com/repos/"+Repo+"/releases/latest"));
-            if (release==null || release.draft || release.prerelease || !Tag.IsMatch(release.tag_name??""))
-                throw new IOException("no supported stable Menyoo release found");
-            string name="Menyoo-DX12-"+release.tag_name+"-Windows-x64.zip";
-            release.communityAsset=(release.assets??new Asset[0]).SingleOrDefault(a=>a.name==name &&
-                a.browser_download_url=="https://github.com/"+Repo+"/releases/download/"+release.tag_name+"/"+name &&
-                a.size>0 && a.size<=256L*1024*1024 && Regex.IsMatch(a.digest??"",@"\Asha256:[0-9a-fA-F]{64}\z"));
-            if(release.communityAsset==null) throw new IOException("the stable release has no verified Windows x64 ZIP");
-            return release;
-        }
+        return ModUpdate.Check("Menyoo").SupportedPackage();
     }
     internal static void CopyFolder(string source,string dest,Action<string,string> copy) {
         Directory.CreateDirectory(dest);

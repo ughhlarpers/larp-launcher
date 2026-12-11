@@ -19,12 +19,16 @@ sealed class StoryMod {
     static readonly StoryMod Account=new StoryMod("Account Name","zro-zro-zro-zro/Account-Name",@"account-name\.asi","plugins/account-name.asi");
     static readonly StoryMod Title=new StoryMod("Window Title","zro-zro-zro-zro/Window-Title",@"window-title\.asi","plugins/window-title.asi");
     internal static readonly StoryMod ViseMenu=new StoryMod("VISE Menu","letilav0/VISE",@"VISE-Runner-Bundle-[\w.-]+-windows-x64\.zip","plugins/vise-menu.asi");
-    const string ViseVersion="0.3.2";
-    static Release ViseBundle(){
-        string name="VISE-Runner-Bundle-"+ViseVersion+"-windows-x64.zip";
-        var asset=new Asset{name=name,size=3768827,digest="sha256:0041315ed9634add93ee2ebeb27105f3e9d0e62cf5c114d355ac969be8e21c42",
-            browser_download_url="https://github.com/letilav0/VISE/releases/download/v"+ViseVersion+"/"+name};
-        return new Release{tag_name="v"+ViseVersion,assets=new[]{asset},communityAsset=asset};
+    const string ViseVersion="0.4.0";
+    static Release ReviewedVise(string version,long size,string hash){
+        string name="VISE-Runner-Bundle-"+version+"-windows-x64.zip";
+        var asset=new Asset{name=name,size=size,digest="sha256:"+hash,
+            browser_download_url="https://github.com/letilav0/VISE/releases/download/v"+version+"/"+name};
+        return new Release{tag_name="v"+version,assets=new[]{asset},communityAsset=asset};
+    }
+    static Release ViseBundle(){return ReviewedVise(ViseVersion,4385860,"63ff34f61f2b126630fc43480197d867b86408a5a78d6c2753c1d1d8a7e20e6e");}
+    internal static Release[] ReviewedViseBundles(){
+        return new[]{ViseBundle(),ReviewedVise("0.3.2",3768827,"0041315ed9634add93ee2ebeb27105f3e9d0e62cf5c114d355ac969be8e21c42")};
     }
     internal static readonly StoryMod[] Catalog={Kerosene,Vice,ViseMenu,Gps,Merit,Editor,Account,Title,Swap};
     internal static StoryMod Find(string name){return Catalog.FirstOrDefault(m=>m.Name==name);}
@@ -78,7 +82,6 @@ sealed class StoryMod {
     internal string DependencyNote(string build){
         string loader=LoaderForEntry(EntryFor(build));
         if(loader!="")return " Includes "+loader+" for this mod copy. VISE targets game version 1.0.2.1 for single-player.";
-        if(this==Merit)return " Meritline v1.0.0 is an upstream prerelease.";
         return "";
     }
     internal static readonly StoryMod[] AddOns={Gps,Merit,Editor,Account,Title,Swap};
@@ -155,14 +158,14 @@ sealed class StoryMod {
             try{
                 string runtime=Path.Combine(stage,build),bin=Path.Combine(runtime,"bin");
                 Menyoo.CopyFolder(primaryRoot,flat?bin:runtime,File.Copy);
-                foreach(var name in extras)Find(name).Overlay(root,build,bin);
+                foreach(var name in extras)Find(name).Overlay(root,build,bin,primary==ViseMenu.Name);
                 File.WriteAllText(Path.Combine(runtime,marker),fingerprint.ToString());
                 Menyoo.Commit(stage,home,key,build,marker);
             }finally{Imports.CleanInstallDirectory(stage);}
         }
         info.FileName=Path.Combine(result,"bin",RuntimeLayout.FileName(build));
     }
-    void Overlay(string root,string build,string dest){
+    void Overlay(string root,string build,string dest,bool useMenuLoader){
         string source=Path.Combine(Folder(root,build),Installed(root,build),build,"bin");
         string plugin=InstalledEntry(build,source);
         Action<string,string> merge=(from,to)=>{
@@ -180,7 +183,18 @@ sealed class StoryMod {
         if(this==Swap && File.Exists(Path.Combine(source,"protagonist-swap.ini")))copy("protagonist-swap.ini");
         bool bridge=NeedsBridge(plugin);
         if(NeedsVise || bridge){
-            foreach(var part in new[]{"xinput1_4.dll","vise_core.dll","vise.ini","profiles","licenses"})copy(part);
+            // The trainer owns its loader and configuration. The 0.4.0 host supports
+            // the plugin ABI used by 0.3.2. Other unknown combinations retain hash checks.
+            bool compatible=false;
+            string host=Path.Combine(dest,"vise_core.dll"),dependency=Path.Combine(source,"vise_core.dll");
+            if(useMenuLoader && File.Exists(host) && File.Exists(dependency)){
+                string hostHash=Imports.Hash(host),dependencyHash=Imports.Hash(dependency);
+                compatible=hostHash==dependencyHash ||
+                    (hostHash=="ffe6ce2996e8a93981e0eb60d647c5e9237b1d4aab5bf16f00e7591a9ff3d23b" &&
+                     dependencyHash=="d6cbfdacbc998752bf6c19d9351f4e39e14cff321d3946bafb0970704326d882");
+            }
+            if(!compatible)
+                foreach(var part in new[]{"xinput1_4.dll","vise_core.dll","vise.ini","profiles","licenses"})copy(part);
             if(bridge)copy("plugins/dll-bridge.asi");
             if(this==Editor)copy("plugins");
         }
@@ -214,30 +228,33 @@ sealed class StoryMod {
     internal bool Recognizes(string file){return Regex.IsMatch(file??"", @"\A(?:"+pattern+@")\z");}
     internal Release Latest(){
         if(this==ViseMenu)return ViseBundle();
-        using(var client=Packages.Client()){
-            var r=new JavaScriptSerializer().Deserialize<Release>(client.DownloadString("https://api.github.com/repos/"+Repository+(this==Merit?"/releases/tags/v1.0.0":"/releases/latest")));
-            if(r==null || r.draft || !ValidTag(r.tag_name))throw new IOException("no supported release found");
-            r.communityAsset=(r.assets??new Asset[0]).SingleOrDefault(a=>Regex.IsMatch(a.name??"",@"\A(?:"+pattern+@")\z") &&
-                a.browser_download_url=="https://github.com/"+Repository+"/releases/download/"+r.tag_name+"/"+a.name &&
-                a.size>0 && a.size<256L*1024*1024 && Regex.IsMatch(a.digest??"",@"\Asha256:[0-9a-fA-F]{64}\z"));
-            if(r.communityAsset==null)throw new IOException("no verified CNF package found");
-            return r;
-        }
+        return ModUpdate.Check(Name).SupportedPackage();
     }
-    static void InstallViseFiles(string bundle,string bin,bool menu){
+    static void InstallViseFiles(string bundle,Release release,string bin,bool menu){
         if(File.Exists(Path.Combine(bin,"xinput1_4.dll")))
             throw new IOException("This runtime already has an XInput loader. Choose a clean build for VISE.");
-        var asset=ViseBundle().communityAsset;
-        string prefix=Path.GetFileNameWithoutExtension(asset.name)+"/";
+        if(!Regex.IsMatch(release.tag_name??"", @"\Av\d+\.\d+\.\d+\z"))
+            throw new InvalidDataException("Unsupported VISE release version.");
+        string folder="VISE-Runner-Bundle-"+release.tag_name.Substring(1)+"-windows-x64";
+        if(release.communityAsset.name!=folder+".zip")
+            throw new InvalidDataException("Choose the VISE Windows x64 runner bundle for this version.");
+        string prefix=folder+"/";
         string[] files={"xinput1_4.dll","vise_core.dll","vise.ini","profiles/1.0.2.1.json",
-            "profiles/natives.1.0.2.1.json","profiles/natives.example.json","licenses/VISE.txt","licenses/Luau.txt"};
+            "profiles/natives.1.0.2.1.json","licenses/VISE.txt","licenses/Luau.txt"};
         using(var zip=ZipFile.OpenRead(bundle)){
-            foreach(string name in menu?files.Concat(new[]{"plugins/vise-menu.asi"}):files){
-                var entry=zip.GetEntry(prefix+name);
-                if(entry==null)throw new InvalidDataException("The VISE package is missing "+name+".");
+            var wanted=menu?files.Concat(new[]{"plugins/vise-menu.asi"}):files;
+            if(zip.GetEntry(prefix+"profiles/natives.example.json")!=null)wanted=wanted.Concat(new[]{"profiles/natives.example.json"});
+            foreach(string name in wanted){
+                var entries=zip.Entries.Where(e=>String.Equals(e.FullName,prefix+name,StringComparison.OrdinalIgnoreCase)).Take(2).ToArray();
+                if(entries.Length!=1 || entries[0].Length<1 || entries[0].Length>64L*1024*1024)
+                    throw new InvalidDataException("The VISE package has a missing, duplicated or oversized "+name+".");
                 string path=Path.Combine(bin,name);
                 Directory.CreateDirectory(Path.GetDirectoryName(path));
-                entry.ExtractToFile(path);
+                entries[0].ExtractToFile(path);
+                if(name.EndsWith(".dll") || name.EndsWith(".asi")){
+                    try{Imports.CheckWindowsBinary(path);}
+                    catch(IOException ex){throw new InvalidDataException("VISE component "+name+" is not a Windows x64 binary.",ex);}
+                }
             }
         }
     }
@@ -258,7 +275,20 @@ sealed class StoryMod {
                 if(archive && this!=ViseMenu)Imports.Extract(zip,unpack,this==Editor?"plugins":null);
                 string runtime=Path.Combine(ready,build),bin=Path.Combine(runtime,"bin");
                 Menyoo.CopyFolder(original,IceAmd.IsBuild(build)?runtime:bin,File.Copy);
-                if(this==ViseMenu)InstallViseFiles(zip,bin,true);
+                if(this==ViseMenu){
+                    InstallViseFiles(zip,release,bin,true);
+                    string defaults=Imports.Hash(Path.Combine(bin,"vise.ini"));
+                    const string configStamp=".vise-default-sha256";
+                    File.WriteAllText(Path.Combine(runtime,configStamp),defaults);
+                    if(old!=""){
+                        string config=Path.Combine(folder,old,build,"bin","vise.ini");
+                        string oldDefault=Read(Path.Combine(folder,old,build,configStamp));
+                        // Prior launcher versions used the 0.3.2 default without recording its hash.
+                        if(oldDefault=="" && old=="v0.3.2")oldDefault="adc50389f75a8c5065051f8d81d16e1084f9dc2cdcd319033944fb181411cc47";
+                        if(File.Exists(config) && Imports.Hash(config)!=oldDefault)
+                            File.Copy(config,Path.Combine(bin,"vise.ini"),true);
+                    }
+                }
                 else if(this==Swap){
                     File.Copy(Path.Combine(unpack,"for-CNF","winmm.dll"),Path.Combine(bin,"winmm.dll"));
                     if(old!=""){
@@ -289,8 +319,9 @@ sealed class StoryMod {
                 bool bridge=NeedsBridge(plugin);
                 if(NeedsVise || bridge){
                     string bundle=Path.Combine(temp,"vise.zip");
-                    Download(ViseBundle(),bundle);
-                    InstallViseFiles(bundle,bin,false);
+                    var dependency=ViseBundle();
+                    Download(dependency,bundle);
+                    InstallViseFiles(bundle,dependency,bin,false);
                     string plugins=Directory.CreateDirectory(Path.Combine(bin,"plugins")).FullName;
                     if(this==Editor)Menyoo.CopyFolder(Path.Combine(unpack,"plugins"),plugins,File.Copy);
                     else if(bridge){

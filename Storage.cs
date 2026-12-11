@@ -43,8 +43,9 @@ static class Storage {
         return files;
     }
     internal static bool AnyRuntime() {
+        if(Warmup.Active)return true;
         var processes=RuntimeLayout.EngineNames.SelectMany(name=>Process.GetProcessesByName(Path.GetFileNameWithoutExtension(name))).ToArray();
-        try{return processes.Any(p=>!p.HasExited);}
+        try{return processes.Any(p=>GameSession.IsEngineRunning(p.Id));}
         finally{foreach(var p in processes)p.Dispose();}
     }
     internal static long Reset(string cache,string data,string gameFolder,string runtime,Func<bool> inUse) {

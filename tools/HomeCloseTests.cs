@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -12,9 +13,10 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
-// Integration test of the packaged GUI, using this same fixture compiled as an inert larp.exe.
+// Integration test of the packaged GUI with temporary LarpCity and VODKA stand-ins.
 static class HomeCloseTests {
     const BindingFlags Instance=BindingFlags.Public|BindingFlags.NonPublic|BindingFlags.Instance;
+    const BindingFlags Static=BindingFlags.Public|BindingFlags.NonPublic|BindingFlags.Static;
     static readonly string Root=AppDomain.CurrentDomain.BaseDirectory;
     static readonly string Title=Path.Combine(Root,"test-title.exe");
     static void Check(bool ok,string message){if(!ok)throw new Exception(message);}
@@ -80,13 +82,67 @@ static class HomeCloseTests {
             using(var ttl=new System.Windows.Forms.Timer{Interval=65000}){
                 ttl.Tick+=delegate{f.Close();};ttl.Start();Application.Run(f);
             }
-        } else Thread.Sleep(65000);
+        } else if(args.Contains("--managed-fixture")){
+            string release=Path.Combine(Path.GetDirectoryName(args[1]),"finish-managed-fixture");
+            var clock=Stopwatch.StartNew();
+            while(!File.Exists(release) && clock.ElapsedMilliseconds<65000)Thread.Sleep(25);
+        } else if(args.Contains("--headless"))Thread.Sleep(65000);
+        else if(args.Length>=2 && File.Exists(Path.Combine(Path.GetDirectoryName(args[1]),"qa-fixture.txt"))){
+            // A second launch from the real Play handler would reach this branch.
+            File.WriteAllText(Path.Combine(Path.GetDirectoryName(args[1]),"duplicate-launch"),"started");
+        }
     }
-    static Process StartChild(bool window) {
-        var exe=Path.Combine(Root,"1.3.0","larp.exe");
-        return Process.Start(new ProcessStartInfo(exe,"run \""+Title+"\" --execute "+(window?"--window":"--headless")){
+    static ProcessStartInfo ChildInfo(bool window,string title,string mode) {
+        var exe=window?Path.Combine(Root,"1.3.0","larp.exe"):Path.Combine(Root,"vodka-0.5.2","vodka.exe");
+        return new ProcessStartInfo(exe,"run \""+title+"\" --execute "+mode){
             WorkingDirectory=Root,UseShellExecute=false,CreateNoWindow=true
-        });
+        };
+    }
+    static void CheckChangedIdentity(object session,Process child,string fieldName,object replacement) {
+        var type=session.GetType();
+        var field=type.GetField(fieldName);
+        var original=field.GetValue(session);
+        try{
+            field.SetValue(session,replacement);
+            bool refused=false;
+            try{type.GetMethod("Act").Invoke(session,new object[]{true});}
+            catch(TargetInvocationException e){if(!(e.InnerException is InvalidOperationException))throw;refused=true;}
+            Check(refused && !child.HasExited,"Force-close must refuse changed process "+fieldName);
+        }finally{field.SetValue(session,original);}
+    }
+    static void CheckManagedFallback(Assembly launcher) {
+        var warm=launcher.GetType("Warmup",true);
+        var session=launcher.GetType("GameSession",true);
+        var list=typeof(List<>).MakeGenericType(session);
+        var merge=warm.GetMethod("IncludeManaged",Static);
+        var start=warm.GetMethod("Start",Static);
+        using(var complete=new ManualResetEventSlim()){
+            string monitorError=null;
+            Action<int,DateTime,string> finished=(childId,time,error)=>{monitorError=error;complete.Set();};
+            var info=ChildInfo(false,Title,"--managed-fixture");
+            int pid=(int)start.Invoke(null,new object[]{info,false,finished,Title});
+            try{
+                var found=(IList)Activator.CreateInstance(list);
+                merge.Invoke(null,new object[]{found,Path.Combine(Root,"other-title.exe")});
+                Check(found.Count==0,"Managed fallback incorrectly claimed another title");
+                merge.Invoke(null,new object[]{found,Title});
+                Check(found.Count==1 && (int)session.GetField("Id").GetValue(found[0])==pid,
+                    "Managed fallback must find the running headless child when discovery has no rows");
+                Check(String.Equals((string)session.GetField("Executable").GetValue(found[0]),info.FileName,StringComparison.OrdinalIgnoreCase),
+                    "Managed fallback must retain the actual executable");
+                var fromWmi=(IList)session.GetMethod("Find",Static).Invoke(null,new object[]{Title,null});
+                Check(fromWmi.Count==1,"Synthetic title should have one running process");
+                merge.Invoke(null,new object[]{fromWmi,Title});
+                Check(fromWmi.Count==1,"WMI and managed process must yield a single session");
+            }finally{
+                File.WriteAllText(Path.Combine(Root,"finish-managed-fixture"),"exit normally");
+                Check(complete.Wait(10000),"Managed test runtime did not finish");
+            }
+            Check(monitorError==null,"Managed test runtime monitor: "+monitorError);
+            var after=(IList)Activator.CreateInstance(list);merge.Invoke(null,new object[]{after,Title});
+            Check(after.Count==0,"Managed fallback must release an exited runtime");
+        }
+        Console.WriteLine("PASS managed VODKA fallback, title isolation, deduplication and normal exit");
     }
     delegate bool EnumCallback(IntPtr window,IntPtr extra);
     [DllImport("user32.dll")] static extern bool EnumThreadWindows(uint thread,EnumCallback callback,IntPtr extra);
@@ -125,7 +181,7 @@ static class HomeCloseTests {
         throw new TimeoutException("Missing "+(force?"force-close":"save-before-close")+" dialog");
     }
     static void Exercise(Form form,Button primary,bool visibleChild) {
-        using(var child=StartChild(visibleChild))try {
+        using(var child=Process.Start(ChildInfo(visibleChild,Title,visibleChild?"--window":"--headless")))try {
             Until(()=>String.Equals(primary.Text,"Close game",StringComparison.OrdinalIgnoreCase) &&
                 VisibleButtons(form,"Return to game")== (visibleChild?1:0),"Running Home must show primary Close game and only an available Return action");
             Check(VisibleButtons(form,"Close game")==1,"Home must have exactly one close action");
@@ -138,10 +194,20 @@ static class HomeCloseTests {
             Check(dispatched && no.GetAwaiter().GetResult() && !child.HasExited,"Enter/No must leave the game running");
             Check(primary.Enabled,"Cancel must restore Close game");
             if(!visibleChild) {
+                var launcher=form.GetType();
+                var sessionType=launcher.Assembly.GetType("GameSession",true);
+                var find=sessionType.GetMethod("Find",Static);
+                var found=(IList)find.Invoke(null,new object[]{Title,null});
+                Check(found.Count==1 && (int)sessionType.GetField("Id").GetValue(found[0])==child.Id,"Windowless VODKA must be discovered");
+                Check(((IList)find.Invoke(null,new object[]{Path.Combine(Root,"other-title.exe"),null})).Count==0,"A different title must not claim this VODKA process");
+                CheckChangedIdentity(found[0],child,"Start",child.StartTime.AddHours(-1));
+                CheckChangedIdentity(found[0],child,"Executable",Path.Combine(Root,"different","vodka.exe"));
+                launcher.GetMethod("Launch",Instance).Invoke(form,new object[]{false,null,true,"1.3.0"});
                 var cancelForce=Task.Run(()=> {AnswerDialog(owner,false,true);return AnswerDialog(owner,true,false);});
                 var clock=Stopwatch.StartNew();primary.PerformClick();
                 Until(()=>cancelForce.IsCompleted,"Missing fallback confirmation",15500);
                 Check(cancelForce.GetAwaiter().GetResult() && clock.ElapsedMilliseconds>=7900 && !child.HasExited,"Force-close needs a fresh choice after the graceful timeout");
+                Check(!File.Exists(Path.Combine(Root,"duplicate-launch")),"A headless VODKA session allowed a second runtime to launch");
                 Until(()=>primary.Enabled,"Cancelled force-close must restore primary action");
             }
             var finish=Task.Run(()=>{AnswerDialog(owner,false,true);if(!visibleChild)AnswerDialog(owner,true,true);});
@@ -151,7 +217,7 @@ static class HomeCloseTests {
             Until(()=>VisibleButtons(form,"Close game")==0 && VisibleButtons(form,"Return to game")==0,
                 "Stale running controls after exit: "+String.Join(", ",Descendants(form).OfType<Button>().Where(b=>b.Visible).Select(b=>b.Name+"="+b.Text)),6000);
             if(visibleChild)Check(child.ExitCode==0,"Visible stand-in did not close normally");
-            Console.WriteLine(visibleChild?"PASS visible session, keyboard cancel, graceful exit, Home reset":"PASS headless session, 8-second wait, force cancel, explicit force close, Home reset");
+            Console.WriteLine(visibleChild?"PASS visible session, keyboard cancel, graceful exit, Home reset":"PASS headless VODKA, title and identity guards, duplicate launch blocked, 8-second wait, force cancel, explicit force close, Home reset");
         }catch{
             var status=(Label)form.GetType().GetField("status",Instance).GetValue(form);
             Console.Error.WriteLine("Test status: "+status.Text+"; primary="+primary.Text+"/"+primary.Enabled+"; child exited="+child.HasExited+"; session="+form.GetType().GetField("sessionKey",Instance).GetValue(form));
@@ -164,6 +230,7 @@ static class HomeCloseTests {
         Check(File.Exists(Path.Combine(Root,"qa-fixture.txt")) && File.Exists(Title),"Run from a fresh synthetic QA folder");
         WebRequest.DefaultWebProxy=new WebProxy("http://127.0.0.1:1");
         var type=Assembly.LoadFrom(Path.Combine(Root,"LarpLauncher.exe")).GetType("Launcher",true);
+        CheckManagedFallback(type.Assembly);
         using(var form=(Form)Activator.CreateInstance(type,true)){
             form.ShowInTaskbar=false;form.StartPosition=FormStartPosition.Manual;form.Location=new Point(-24000,-24000);
             form.Show();var primary=Descendants(form).OfType<Button>().Single(b=>b.Name=="primaryLaunch");

@@ -221,7 +221,7 @@ sealed partial class Launcher {
                 play.Text="Close game";
                 play.AccessibleName=play.Text;
                 Describe(play,"Save your progress first. The launcher will ask before closing the game.");
-                homeState.Text=activeHomeSession.HasWindow?"Game running":"Game running · waiting for window";
+                homeState.Text=activeHomeSession.HasWindow?"Game running":BuildCaption(activeHomeSession.VersionName(root))+" · running without a window";
                 return;
             }
             bool known=slot>=0 && !String.IsNullOrEmpty(slots[slot].Build);

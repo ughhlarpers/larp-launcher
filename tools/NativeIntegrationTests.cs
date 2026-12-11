@@ -20,6 +20,22 @@ static partial class NativeIntegrationTests {
     static string Hash(string path){using(var s=File.OpenRead(path))using(var sha=SHA256.Create())return BitConverter.ToString(sha.ComputeHash(s)).Replace("-","").ToLowerInvariant();}
     static Array One(Type type,object item){var a=Array.CreateInstance(type,1);a.SetValue(item,0);return a;}
     static void Rejected(Action action,string step){try{action();}catch(TargetInvocationException ex){if(ex.InnerException is IOException)return;throw;}throw new Exception("Expected rejection: "+step);}
+    static string CrashExplanation(string details){
+        var type=T("CrashReport");
+        var report=Activator.CreateInstance(type,true);
+        type.GetField("Details").SetValue(report,details);
+        Call("CrashReport","Explain",report);
+        return (string)type.GetField("Explanation").GetValue(report);
+    }
+    static void ViseCrashSignature(){
+        const string fault="larp: unhandled exception 0xc0000005 at vise-menu.asi+0x52943 (read 0x18: nothing mapped there)";
+        Check(CrashExplanation(fault).Contains("VISE Menu"),"documented VISE fault");
+        foreach(var other in new[]{fault.Replace("52943","52944"),fault.Replace("0xc0000005","0x80000003"),
+            "larp: host GPU failure: no breadcrumbs\r\n  #5 vise-menu.asi+0x52943",
+            "larp: unhandled exception 0xc0000005 at other.dll+0x123\r\n  #7 vise-menu.asi+0x52943"})
+            Check(!CrashExplanation(other).Contains("VISE Menu"),"different fault must keep its own diagnosis");
+        Console.WriteLine("PASS VISE crash signature and unrelated GPU, address, exception and stack-frame cases");
+    }
     static void ModDependencies(string root){
         var title=Call("StoryMod","Find",null,"Window Title");
         var gps=Call("StoryMod","Find",null,"x3GPS");
@@ -107,7 +123,7 @@ static partial class NativeIntegrationTests {
             Check(next.Equals(Call("Launcher","NewerVersionAtReleaseLink",null,prefix+next)), "new stable update");
         foreach(string link in new[]{route+"0.0.0",route+next+"-rc.1","https://example.com"+route+next,"/other/launcher/releases/tag/v"+next,""})
             Check(Call("Launcher","NewerVersionAtReleaseLink",null,link)==null,"unrelated link, older version or prerelease");
-        string expected=args[1]=="none"?null:args[1];Presence(root,expected);Import(root);ModDependencies(root);ModFolderRouting(root);
+        string expected=args[1]=="none"?null:args[1];Presence(root,expected);Import(root);ModDependencies(root);ModFolderRouting(root);ViseCrashSignature();
         Console.WriteLine("PASS: exact executable "+Hash(path)+". "+(expected==null?"No Discord ID or resource and no IPC connection on opt-in.":"Embedded Discord application ID, opt-out default, mock READY/SET_ACTIVITY/clear.")+" Mod ZIP exact digest accepted and copied, incorrect digest rejected, same-length post-review replacement rejected.");
     }
 }

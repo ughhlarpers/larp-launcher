@@ -1,3 +1,9 @@
+LARP Launcher 0.8.4 Preview | Release security notes
+
+Publisher packages are opt-in; SHA-256 verification applies to the selected package. Verify the launcher with SHA256SUMS.txt. A checksum does not certify gameplay or make third-party mods safe. The launcher is unsigned. See VERIFICATION.txt for checks on this build. The 0.8.3 scan results below are historical and do not apply to the 0.8.4 executable.
+
+--- Prior release record ---
+
 LARP Launcher 0.8.3 | Release security notes
 
 The Windows executable is unsigned. For the SHA-256 hashes of the release

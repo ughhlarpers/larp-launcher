@@ -17,7 +17,7 @@ using System.Windows.Forms;
 [assembly: System.Reflection.AssemblyInformationalVersion(LauncherIdentity.Display)]
 
 internal static class LauncherIdentity {
-    internal const string Number = "0.8.3";
+    internal const string Number = "0.8.4";
     internal const string Suffix = "";
     internal const string Display = Number + Suffix;
 
@@ -319,7 +319,7 @@ sealed partial class Launcher : LauncherWindow {
             if(folder.Length==0)throw new IOException("choose a game folder with configure.cmd first");
             string title=Path.GetFullPath(Path.Combine(root,folder,"game_scarlett_master.exe"));
             if(!File.Exists(title))throw new IOException("game-dir.txt points to a missing game; run configure.cmd");
-            if(GameSession.Find(title,PackageExe).Count!=0)throw new IOException("a game session is already running");
+            if(!CanStartGame(title,PackageExe))return;
             if(packageWindow!=null)packageWindow.Dispose();
             packageWindow=Process.Start(new ProcessStartInfo(PackageCommand){WorkingDirectory=root,UseShellExecute=true,Verb="open"});
             NoticeDuringGame();
@@ -332,7 +332,7 @@ sealed partial class Launcher : LauncherWindow {
     }
     string PackageData { get {return HasPackage()?Path.Combine(root,"data"):null;} }
     void ResetCrashResolution(CrashReport report) {
-        if(GameSession.Find(game.Text,HasPackage()?PackageExe:null).Count>0)throw new IOException("close the game before resetting resolution settings");
+        if(FindGameSessions(game.Text,HasPackage()?PackageExe:null).Count>0)throw new IOException("close the game before resetting resolution settings");
         string folder=Path.GetFileName(report.FilePath).Equals("crashes.log",StringComparison.OrdinalIgnoreCase)
             ?Path.GetDirectoryName(report.FilePath):SaveImport.TitleFolder(game.Text,ActiveDataRoot());
         ClearResolution(folder);
@@ -354,11 +354,32 @@ sealed partial class Launcher : LauncherWindow {
             SelectValue(resolution,report.Resolution);SaveProfile();Page(home);status.Text="next launch uses "+report.Resolution;
         }
     }
+    static List<GameSession> FindGameSessions(string gamePath,string packageExe=null){
+        List<GameSession> found;
+        try{found=GameSession.Find(gamePath,packageExe);}
+        catch(Exception ex){
+            if(!(ex is ManagementException || ex is System.Runtime.InteropServices.COMException || ex is UnauthorizedAccessException || ex is System.ComponentModel.Win32Exception))throw;
+            found=new List<GameSession>();
+            Warmup.IncludeManaged(found,gamePath);
+            if(found.Count==0)throw;
+            return found;
+        }
+        Warmup.IncludeManaged(found,gamePath);
+        return found;
+    }
+    bool CanStartGame(string gamePath,string packageExe){
+        var found=FindGameSessions(gamePath,packageExe);
+        if(found.Count==0)return true;
+        activeHomeSession=found.FirstOrDefault(s=>s.HasWindow)??found[0];
+        Page(home);RenderSessions(found);RefreshSetupStatus();
+        status.Text="Close the existing "+activeHomeSession.VersionName(root)+" session before starting another.";
+        return false;
+    }
     async Task RefreshSessions() {
         if(checking || IsDisposed)return;
         RefreshSetupStatus();RefreshStats();checking=true;string path=game.Text;
         try {
-            var found=await Task.Run(()=>GameSession.Find(path,HasPackage()?PackageExe:null));
+            var found=await Task.Run(()=>FindGameSessions(path,HasPackage()?PackageExe:null));
             if(IsDisposed || path!=game.Text)return;
             activeHomeSession=found.FirstOrDefault(s=>s.HasWindow)??found.FirstOrDefault();
             RefreshSetupStatus();
@@ -398,7 +419,7 @@ sealed partial class Launcher : LauncherWindow {
         while(sessions.Controls.Count>0)sessions.Controls[0].Dispose();
         foreach(var s in found) {
             var row=new FlowLayoutPanel {AutoSize=true,WrapContents=false};
-            var sessionLabel=new Label {Text="game running",AutoSize=true,Anchor=AnchorStyles.Left};
+            var sessionLabel=new Label {Text=BuildCaption(s.VersionName(root))+(s.HasWindow?" · running":" · no game window"),AutoSize=true,Anchor=AnchorStyles.Left};
             if(activeHomeSession!=null && s.Id==activeHomeSession.Id)sessionLabel.Name="primarySessionLabel";
             row.Controls.Add(sessionLabel);
             Describe(row,"Build: "+s.VersionName(root)+" · process "+s.Id);
@@ -597,6 +618,7 @@ sealed partial class Launcher : LauncherWindow {
         }
         if (version.Items.Count > 0) version.SelectedIndex = 0;
         SelectValue(version, selected);
+        FindInstalledPublisherBuilds();
         RefreshPublisherUpdatesView();
     }
     void EnabledState() {
@@ -684,42 +706,23 @@ sealed partial class Launcher : LauncherWindow {
         var modSwitch=List();modSwitch.Items.AddRange(modNames);
         var modGroup=List(false);Choices(modGroup,"trainer menus","add-ons");
         var modCatalog=List(false);var modDownload=Btn("download");var catalogDescription=new Label{AutoSize=true};
-        Release knownMenyoo=null; bool checkingMenyoo=false; DateTime nextMenyooCheck=DateTime.MinValue;
+        modGroup.Name="modCategory";modCatalog.Name="modSelection";
+        var modCheck=Btn("Check for updates");var modReviewed=Btn("Install reviewed version");
+        modDownload.Name="installModVersion";modCheck.Name="checkModVersion";modReviewed.Name="installReviewedMod";
+        catalogDescription.Name="modReleaseDetails";catalogDescription.Dock=DockStyle.Fill;
+        var showModUpdates=ConfigureModUpdates(modCatalog,modDownload,modCheck,modReviewed,catalogDescription);
         Action refreshMod=()=>{
-            string id=LibraryModBuild,n=modCatalog.SelectedItem as string;
-            bool valid=Packages.IsVersion(id);
             modSwitch.Enabled=playSelected.Enabled=!busy && version.SelectedIndex>=0;
             modSwitch.SelectedItem=version.SelectedIndex>=0?BuildMod(root,version.Text):"no mod";
-            localMods.Enabled=!busy && valid;
-            modDownload.Enabled=!busy && valid && n!=null;
-            if(n==null)return;
-            string tag=valid?(n=="Menyoo"?Menyoo.Installed(root,id):StoryMod.Find(n).Installed(root,id)):null;
-            modDownload.Text=String.IsNullOrEmpty(tag)?"download":"check update";
-            if(n==StoryMod.ViseMenu.Name && !String.IsNullOrEmpty(tag)){
-                bool current=tag==StoryMod.ViseMenu.Latest().tag_name;
-                modDownload.Text=current?"installed":"update";
-                modDownload.Enabled=!busy && valid && !current;
-            }
-            if(n=="Menyoo" && tag!=null && knownMenyoo!=null && Menyoo.NeedsUpdate(tag,knownMenyoo.tag_name))modDownload.Text="update to "+knownMenyoo.tag_name;
-            var addOn=StoryMod.Find(n);
-            string loader=valid && addOn!=null?addOn.LoaderFor(root,id):"";
-            catalogDescription.Text=StoryMod.Description(n)+(loader.Length==0?"":" · Includes "+loader)+(String.IsNullOrEmpty(tag)?"":" · installed "+tag)+Environment.NewLine+"Default: "+StoryMod.Shortcut(n);
+            localMods.Enabled=!busy && Packages.IsVersion(LibraryModBuild);
+            showModUpdates();
         };
-        Action checkMenuUpdate=async ()=>{
-            if(!modDownload.Visible || modCatalog.Text!="Menyoo" || !Packages.IsVersion(LibraryModBuild) ||
-                Menyoo.Installed(root,LibraryModBuild)==null || busy || checkingMenyoo || DateTime.UtcNow<nextMenyooCheck)return;
-            checkingMenyoo=true;
-            try{knownMenyoo=await Task.Run(()=>Menyoo.Latest());nextMenyooCheck=DateTime.UtcNow.AddMinutes(15);}
-            catch(Exception ex){Trace.WriteLine(ex.Message);nextMenyooCheck=DateTime.UtcNow.AddMinutes(1);}
-            finally{checkingMenyoo=false;if(!IsDisposed && !Disposing)refreshMod();}
-        };
-        modDownload.VisibleChanged+=delegate{checkMenuUpdate();};
         Action filterMods=()=>{
             modCatalog.Items.Clear();
             modCatalog.Items.AddRange(modGroup.SelectedIndex==0?StoryMod.Menus:StoryMod.AddOns.Select(m=>m.Name).ToArray());
             modCatalog.SelectedIndex=0;
         };
-        modGroup.SelectedIndexChanged+=delegate{filterMods();};modCatalog.SelectedIndexChanged+=delegate{refreshMod();checkMenuUpdate();};
+        modGroup.SelectedIndexChanged+=delegate{filterMods();};modCatalog.SelectedIndexChanged+=delegate{refreshMod();};
         bool choseModBuild=false;
         modBuild.SelectionChangeCommitted+=delegate{choseModBuild=true;};
         Action syncModBuilds=()=>{
@@ -729,9 +732,9 @@ sealed partial class Launcher : LauncherWindow {
             string choice=choseModBuild && ids.Contains(priorModBuild)?priorModBuild:version.Text;
             if(ids.Contains(choice))modBuild.SelectedItem=choice;
         };
-        modBuild.SelectedIndexChanged+=delegate{refreshMod();checkMenuUpdate();};
+        modBuild.SelectedIndexChanged+=delegate{refreshMod();};
         version.SelectedIndexChanged+=delegate{syncModBuilds();refreshMod();};
-        modPage.VisibleChanged+=delegate{if(modPage.Visible){syncModBuilds();refreshMod();checkMenuUpdate();}};
+        modPage.VisibleChanged+=delegate{if(modPage.Visible){syncModBuilds();refreshMod();}};
         filterMods();syncModBuilds();
         localMods.Click+=async delegate{if(!busy){await ImportModZip(modCatalog.Text);refreshMod();}};
 
@@ -750,19 +753,8 @@ sealed partial class Launcher : LauncherWindow {
             }catch(Exception ex){status.Text=ex.Message;}
             refreshMod();
         };
-        modDownload.Click+=async delegate{
-            if(busy || !Packages.IsVersion(LibraryModBuild))return;
-            string build=LibraryModBuild,n=(string)modCatalog.SelectedItem;
-            try{
-                busy=true;EnabledState();refreshMod();
-                status.Text="checking "+n+"…";
-                await DownloadPresetMod(build,n,this);
-                status.Text=n+" ready for "+BuildCaption(build);
-            }catch(OperationCanceledException){status.Text="download cancelled";}
-            catch(Exception ex){status.Text=ex.Message;}
-            finally{busy=false;EnabledState();refreshMod();}
-        };
-        Row("mod library",modGroup);Row("download",modCatalog,modDownload);Row("",catalogDescription);
+        Row("mod library",modGroup);Row("mod",modCatalog);Row("",catalogDescription);
+        Actions("",modDownload,modCheck,modReviewed);
         Actions("your package",localMods);grid=installedPage;Row("shader cache",privateCache);
         Describe(privateCache,"Applies to the selected build, including presets pinned to it. Starts an empty cache on first use. Uncheck to use the existing shared cache again. Saves use the same location.");
         version.SelectedIndexChanged+=delegate{privateCache.Enabled=version.SelectedIndex>=0 && !RuntimeLayout.RequiresOwnCache(version.Text);privateCache.Checked=separateCaches.Contains(version.Text) || RuntimeLayout.RequiresOwnCache(version.Text);};
@@ -995,14 +987,13 @@ sealed partial class Launcher : LauncherWindow {
         if(ValidSize(resolution.Text))Packages.SetExplicitResolution(info,resolution.Text);
     }
     void Launch(bool warming, LaunchPreset preset=null,bool keepSelection=false,string repeatBuild=null) {
-            try { if(!keepSelection && latestInstalled.Checked && (preset==null || String.IsNullOrEmpty(preset.Build))){Versions(version.Text);SelectLatestInstalled();}
+            try { if(!CanStartGame(game.Text,HasPackage()?PackageExe:null))return;
+                if(!keepSelection && latestInstalled.Checked && (preset==null || String.IsNullOrEmpty(preset.Build))){Versions(version.Text);SelectLatestInstalled();}
                 var info=preset==null ? Packages.LaunchInfo(root,repeatBuild??version.Text,game.Text,resolution.Text,mode.Text,
                 new[]{"auto","mnk","pad"}[input.SelectedIndex],console.SelectedIndex==0?"series-x":"series-s") : PresetInfo(preset);
                 if(IceAmd.IsBuild(IceAmd.BuildId(info.FileName)))IceAmd.ApplyOptions(info);
                 if(preset==null)ApplyDefaultOverrides(info);
                 ApplyCache(info,IceAmd.BuildId(info.FileName));
-                var active=GameSession.Find(game.Text);
-                if(active.Count!=0){status.Text="already running: "+active[0].VersionName(root)+" (pid "+active[0].Id+"). see session controls.";return;}
                 string build=IceAmd.BuildId(info.FileName);
                 InputBindings.ApplyForkBindings(root,build,info);
                 string notice=Path.Combine(root,"profile","cache-notice-"+build+".txt");
@@ -1014,7 +1005,7 @@ sealed partial class Launcher : LauncherWindow {
                 if(!warming)ApplyLaunchMod(root,build,info,launchMod);
                 if(!warming && preset!=null)StoryMod.Combine(root,build,info,launchMod,preset.AddOns);
                 if(!warming && (launchMod=="Account Name" || (preset!=null && (preset.AddOns??new string[0]).Contains("Account Name"))))info.EnvironmentVariables["IGNITION_ACCOUNT_NAME"]=PlayerName(playerId);
-                int pid=Warmup.Start(info,warming,SessionFinished);observed[pid]=launch;details.Visible=false;if(!warming)WatchPointer(pid);
+                int pid=Warmup.Start(info,warming,SessionFinished,game.Text);observed[pid]=launch;details.Visible=false;if(!warming)WatchPointer(pid);
                 if(firstRebuild){try{File.WriteAllText(notice,"shown");}catch(IOException){}catch(UnauthorizedAccessException){}}
                 NoticeDuringGame();
                 if(warming){monitoredPid=pid;menuWasReady=false;status.Text="warm-up started · pid "+pid;}

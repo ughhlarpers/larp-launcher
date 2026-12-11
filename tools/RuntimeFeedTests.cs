@@ -109,6 +109,8 @@ public static class RuntimeFeedTests {
                 var update=ExpectChannel(results,gpu,"NewVersion");
                 Check(((string)Read(update,"VersionLabel")).Contains(c.Version),c.Source+" displays the package version");
                 Check((string)Read(update,"PageUrl")==release.html_url,c.Source+" points to its own release");
+                Check(ReferenceEquals(Read(update,"PublisherRelease"),release) && Read(update,"PublisherAsset")!=null,
+                    c.Source+" exposes its matching "+gpu+" package for a deliberate publisher install");
             }
             object row=reviewed.Cast<object>().First(build=>(string)Read(Read(build,"Source"),"Id")==c.Source);
             var attempted=(Release)row.GetType().GetMethod("Release",Members).Invoke(row,null);
@@ -133,6 +135,7 @@ public static class RuntimeFeedTests {
         ExpectChannel(partial,"nvidia","Current");
         var renamed=Published("minixs","v2.10.0",Package("MiniXS-win64-runtime.zip"));
         var unknown=ExpectChannel(Results("minixs",PinnedFeed("minixs").Concat(new[]{renamed})),"nvidia+amd","NewVersion");
+        Check(Read(unknown,"PublisherAsset")==null,"unknown packaging does not offer an install button");
         Check((string)Read(unknown,"PageUrl")==renamed.html_url && !(bool)Read(unknown,"ReviewedAssetChanged") &&
               ((string)Read(unknown,"Detail")).IndexOf("review",StringComparison.OrdinalIgnoreCase)>=0,
             "a publisher's unfamiliar packaging announces the release for review without disabling the reviewed version");
@@ -157,6 +160,17 @@ public static class RuntimeFeedTests {
         var sameName=PinnedFeed("minixs").Single();
         sameName.assets[0].digest="sha256:"+new string('0',64);
         ExpectChannel(Results("minixs",new[]{sameName}),"nvidia+amd","Replaced");
+        var duplicateWindowsZip=Published("vodka","v0.10.0",Package("vodka-win64.zip"),Package("vodka-win64.zip"));
+        Check(Read(ExpectChannel(Results("vodka",new[]{duplicateWindowsZip}),"nvidia","NewVersion"),"PublisherAsset")==null,
+            "two matching publisher packages cannot be installed by guessing");
+        var unsignedDigest=Published("vodka","v0.10.0",Package("vodka-win64.zip"));
+        unsignedDigest.assets[0].digest=null;
+        Check(Read(ExpectChannel(Results("vodka",new[]{unsignedDigest}),"nvidia","NewVersion"),"PublisherAsset")==null,
+            "a stable release without a publisher checksum stays informational");
+        unsignedDigest.assets[0].digest="sha256:"+new string('a',64);
+        unsignedDigest.body=new string('b',64)+"  vodka-win64.zip";
+        Check(Read(ExpectChannel(Results("vodka",new[]{unsignedDigest}),"nvidia","NewVersion"),"PublisherAsset")==null,
+            "conflicting checksums cannot qualify as an opt-in publisher download");
         var sameDigest=PinnedFeed("vodka").Single();
         sameDigest.assets[0].size++;
         ExpectChannel(Results("vodka",new[]{sameDigest}),"nvidia","Replaced");

@@ -146,14 +146,17 @@ sealed partial class Launcher {
         }finally{if(File.Exists(temp))File.Delete(temp);}
     }
 
-    async System.Threading.Tasks.Task DownloadPresetMod(string build,string name,Form owner){
+    async System.Threading.Tasks.Task DownloadPresetMod(string build,string name,Form owner,Release chosen=null){
         var item=StoryMod.Find(name);
         if(item==null && name!="Menyoo")throw new IOException("unknown mod");
-        var release=await System.Threading.Tasks.Task.Run(()=>item==null?Menyoo.Latest():item.Latest());
+        var release=chosen??await System.Threading.Tasks.Task.Run(()=>item==null?Menyoo.Latest():item.Latest());
         string installed=item==null?Menyoo.Installed(root,build):item.Installed(root,build);
-        if(item==null?!Menyoo.NeedsUpdate(installed,release.tag_name):installed==release.tag_name)return;
+        if(!ModUpdate.Newer(installed,release.tag_name))return;
         if(Storage.AnyRuntime())throw new IOException("close the game before downloading mods");
-        string prompt="Download "+name+" "+release.tag_name+" from "+(item==null?"joeplenty/menyoo-dx12":item.Repository)+" for "+BuildCaption(build)+"? This installs third-party code in a separate runtime copy."+(item==null?"":item.DependencyNote(build));
+        bool reviewed=item==StoryMod.ViseMenu && release.tag_name==item.Latest().tag_name;
+        string prompt="Install "+name+" "+release.tag_name+" for "+BuildCaption(build)+" from "+ModUpdate.Repository(name)+"?"+
+            (reviewed?"":"\r\n\r\nThis "+(release.prerelease?"publisher prerelease":"publisher version")+" has not been reviewed by the launcher project. Its SHA-256 will be checked against the publisher’s release.")+
+            "\r\n\r\nThis installs third-party code in a separate runtime copy."+(item==null?"":item.DependencyNote(build));
         if(MessageBox.Show(owner,prompt,"mod download",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)throw new OperationCanceledException("download cancelled");
         await System.Threading.Tasks.Task.Run(()=>{if(item==null)Menyoo.Install(root,build,release);else item.Install(root,build,release,Storage.AnyRuntime);});
     }

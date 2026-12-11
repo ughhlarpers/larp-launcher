@@ -16,6 +16,8 @@ internal sealed class RuntimeFeedResult {
     internal string Gpu, VersionLabel, PageUrl, Detail;
     internal RuntimeFeedState State;
     internal bool ReviewedAssetChanged;
+    internal Release PublisherRelease;
+    internal Asset PublisherAsset;
 }
 
 internal static class RuntimeFeed {
@@ -138,8 +140,21 @@ internal static class RuntimeFeed {
         if (choice == null) return Result(build, latest > reviewedVersion ? RuntimeFeedState.NewVersion : RuntimeFeedState.Unavailable, label, pageTag,
             "Several packages match this version and channel. The package needs review.");
         string tag = choice.Release.tag_name;
-        if (latest > reviewedVersion) return Result(build, RuntimeFeedState.NewVersion, label, tag,
-            "The publisher has a newer stable package. It needs review before installation.");
+        if (latest > reviewedVersion) {
+            var result = Result(build, RuntimeFeedState.NewVersion, label, tag,
+                "The publisher has a newer package, but its file or SHA-256 could not be confirmed.");
+            if (PublisherVersion(build, choice.Release, choice.Asset) == latest && Packages.Digest(choice.Release, choice.Asset) != null) {
+                try { PublisherRuntimeInstall.Folder(build,choice.Release,choice.Asset); }
+                catch (IOException) {
+                    result.Detail="This version uses a package or version format the launcher cannot install.";
+                    return result;
+                }
+                result.PublisherRelease = choice.Release;
+                result.PublisherAsset = choice.Asset;
+                result.Detail = "You can install this publisher build alongside your current version. It has not been tested by the launcher team.";
+            }
+            return result;
+        }
         string digest = Packages.Digest(choice.Release, choice.Asset);
         if (pinned.Length != 1 || choice.Asset.size != build.Bytes ||
             (digest != null && !String.Equals(digest, "sha256:" + build.Sha, StringComparison.OrdinalIgnoreCase)))
@@ -155,6 +170,17 @@ internal static class RuntimeFeed {
     static RuntimeFeedResult Result(CuratedBuild build, RuntimeFeedState state, string label, string tag, string detail) {
         return new RuntimeFeedResult { Source = build.Source, Gpu = build.Gpu, State = state, VersionLabel = label, Detail = detail,
             PageUrl = build.Source.Repository + "/releases" + (tag == null ? "" : "/tag/" + Uri.EscapeDataString(tag)) };
+    }
+
+    internal static Version PublisherVersion(CuratedBuild build, Release release, Asset asset) {
+        if (build == null || release == null || release.draft || release.prerelease || release.assets == null ||
+            String.IsNullOrEmpty(release.tag_name) || !build.Source.OwnsAsset(release, asset)) return null;
+        string tag = TagVersion(build, release.tag_name);
+        if (tag == null) return null;
+        var version = AssetVersion(build, tag, asset.name);
+        if (version == null) return null;
+        var matches = release.assets.Where(a => build.Source.OwnsAsset(release, a) && AssetVersion(build, tag, a.name) == version).ToArray();
+        return matches.Length == 1 && matches[0] == asset ? version : null;
     }
 
     static bool HasChecksumDeclaration(Release release, Asset asset) {

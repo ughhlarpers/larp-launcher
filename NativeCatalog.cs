@@ -272,8 +272,10 @@ static class CuratedCatalog {
         }
     }
     static IEnumerable<string[]> Libraries(CuratedBuild b){return Rows("RuntimeLibraries.tsv").Where(v=>v.Length==9 && v[0]==b.Sha);}
-    internal static void InstallLibraries(CuratedBuild b,string temp,string bin){
+    internal static void InstallLibraries(CuratedBuild b,string temp,string bin,bool onlyMissing=false){
         foreach(var group in Libraries(b).GroupBy(v=>v[2])){
+            // A newer publisher package may bundle its own SDK. Never mix versions within an SDK.
+            if(onlyMissing && group.Any(v=>v[6].EndsWith(".dll",StringComparison.OrdinalIgnoreCase) && File.Exists(Path.Combine(bin,v[6]))))continue;
             var receipt=group.First();var url=new Uri(receipt[2]);long size;
             if(url.Scheme!="https" || !url.IsDefaultPort || url.UserInfo!="" || url.Query!="" || url.Fragment!="" ||
                 !(url.Host=="api.nuget.org" && url.AbsolutePath.StartsWith("/v3-flatcontainer/microsoft.direct3d.d3d12/") ||
@@ -297,7 +299,7 @@ static class CuratedCatalog {
             }
         }
     }
-    static void DownloadExact(Uri origin,string file,long bytes,string sha) {
+    internal static void DownloadExact(Uri origin,string file,long bytes,string sha) {
         ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
         Uri url=origin;
         for(int redirects=0;redirects<=5;redirects++){
@@ -310,21 +312,21 @@ static class CuratedCatalog {
                     if(!Uri.TryCreate(url,response.Headers["Location"],out next) || !next.IsDefaultPort || next.Scheme!="https" ||
                         next.UserInfo!="" || !(next.Host==origin.Host || (origin.Host=="github.com" && next.Host=="release-assets.githubusercontent.com") ||
                         ForgeAssetRedirect(origin,next)))
-                        throw new IOException("Unexpected redirect while downloading this tested build.");
+                        throw new IOException("Unexpected redirect while downloading this package.");
                     url=next;continue;
                 }
-                if(status!=200 || (response.ContentLength>=0 && response.ContentLength!=bytes))throw new IOException("Reviewed download size changed.");
+                if(status!=200 || (response.ContentLength>=0 && response.ContentLength!=bytes))throw new IOException("The download size changed.");
                 long total=0;
                 using(var input=response.GetResponseStream())
                 using(var output=new FileStream(file,FileMode.CreateNew,FileAccess.Write,FileShare.None)){
                     byte[] buffer=new byte[65536];int read;
                     while((read=input.Read(buffer,0,buffer.Length))!=0){
-                        total+=read;if(total>bytes)throw new IOException("Download exceeds its reviewed size.");
+                        total+=read;if(total>bytes)throw new IOException("Download exceeds the expected size.");
                         output.Write(buffer,0,read);
                     }
                 }
                 if(total!=bytes || !String.Equals(Imports.Hash(file),sha,StringComparison.OrdinalIgnoreCase))
-                    throw new IOException("The download did not match the reviewed package.");
+                    throw new IOException("The download did not match the expected package size or SHA-256.");
                 return;
             }
         }

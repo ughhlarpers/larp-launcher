@@ -11,6 +11,8 @@ sealed class Warmup {
     readonly Queue<string> recent=new Queue<string>();
     readonly bool warm;
     readonly string executable;
+    readonly string game;
+    readonly Process process;
     string cachePath;
     public static string SessionCache(){lock(sessions){foreach(var session in sessions.Values)return session.cachePath;return null;}}
     readonly PipelineProgress progress=new PipelineProgress("warming up · waiting for queue counts");
@@ -19,7 +21,24 @@ sealed class Warmup {
     DateTime start;
     int pid;
 
-    Warmup(bool warm,string executable){this.warm=warm;this.executable=executable;}
+    Warmup(bool warm,Process process,string game){
+        this.warm=warm;this.process=process;executable=process.StartInfo.FileName;this.game=Path.GetFullPath(game);
+    }
+    internal static void IncludeManaged(List<GameSession> found,string game){
+        if(String.IsNullOrWhiteSpace(game))return;
+        string title=Path.GetFullPath(game);
+        lock(sessions){
+            foreach(var current in sessions.Values){
+                if(!String.Equals(current.game,title,StringComparison.OrdinalIgnoreCase) ||
+                    found.Any(s=>s.Id==current.pid && s.Start==current.start))continue;
+                // A crash can remove the WMI command line before Windows releases the process.
+                // The handle we acquired at launch still identifies this exact session.
+                if(current.process.WaitForExit(0))continue;
+                bool hasWindow=GameSession.MainWindow(current.pid)!=IntPtr.Zero;
+                found.Add(new GameSession{Id=current.pid,Start=current.start,Executable=current.executable,HasWindow=hasWindow});
+            }
+        }
+    }
     public static bool Active { get {lock(sessions)return sessions.Count!=0;} }
     public static string State(GameSession session){
         lock(sessions){
@@ -67,16 +86,16 @@ sealed class Warmup {
         if(becamePlayable)NativeSocial.MarkPlaying(pid,start,DateTime.UtcNow);
         if(!warm)NativeSocial.Report(pid,e.Data);
     }
-    public static int Start(ProcessStartInfo info,bool warm,Action<int,DateTime,string> completed){
+    public static int Start(ProcessStartInfo info,bool warm,Action<int,DateTime,string> completed,string game){
         info.RedirectStandardError=true;info.RedirectStandardOutput=true;info.CreateNoWindow=true;
         if(warm){
             string filter=info.EnvironmentVariables["LARP_LOG"]??info.EnvironmentVariables["RUST_LOG"]??"warn";
             info.EnvironmentVariables["LARP_LOG"]=filter+",larp_gpu::pipeline::make=info";
         }
-        var session=new Warmup(warm,info.FileName);
+        var process=new Process{StartInfo=info};
+        var session=new Warmup(warm,process,game);
         string cache=info.EnvironmentVariables["LARP_CACHE_DIR"];
         if(!String.IsNullOrWhiteSpace(cache))session.cachePath=Storage.Resolve(cache,info.WorkingDirectory);
-        var process=new Process{StartInfo=info};
         process.ErrorDataReceived+=session.Capture;
         process.OutputDataReceived+=delegate{};
         try{
@@ -91,10 +110,10 @@ sealed class Warmup {
             lock(sessions)sessions.Remove(session.pid);
             process.Dispose();throw;
         }
-        Task.Run(()=>session.Finish(process,completed));
+        Task.Run(()=>session.Finish(completed));
         return session.pid;
     }
-    void Finish(Process process,Action<int,DateTime,string> completed){
+    void Finish(Action<int,DateTime,string> completed){
         string error=null;
         try{
             // Parameterless WaitForExit also drains both async readers before the report is saved.
@@ -111,8 +130,8 @@ sealed class Warmup {
         }catch(Exception ex){error=ex.Message;}
         finally{
             NativeSocial.End(pid,start);
-            process.Dispose();
             lock(sessions)sessions.Remove(pid);
+            process.Dispose();
             completed(pid,start,error);
         }
     }

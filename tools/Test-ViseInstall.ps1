@@ -83,6 +83,19 @@ Check ($oldHash -eq (Get-FileHash -LiteralPath $oldProxy).Hash) 'The Kerosene pr
 $combined=Join-Path $root 'profile/mod-sets'
 Check (!(Test-Path -LiteralPath $combined) -or @(Get-ChildItem -LiteralPath $combined -Force).Count -eq 0) 'No incomplete combined runtime remains'
 
+$priorVise=$type.GetMethod('ReviewedViseBundles',$flags).Invoke($null,@()) | Where-Object tag_name -eq 'v0.3.2'
+$type.GetMethod('Install',$flags).Invoke($menu,@($root,$build,$priorVise.PSObject.BaseObject,$stopped,$null))
+$info.FileName=$baseExe
+$type.GetMethod('Apply',$flags).Invoke($menu,@($root,$build,$info))
+$priorBin=Split-Path -Parent $info.FileName
+$priorConfig=Join-Path $priorBin 'vise.ini'
+[IO.File]::AppendAllText($priorConfig,"`n; user setting from previous install`n")
+$priorConfigHash=(Get-FileHash -LiteralPath $priorConfig).Hash
+$priorCoreHash=(Get-FileHash -LiteralPath (Join-Path $priorBin 'vise_core.dll')).Hash
+# Model an existing 0.3.2 dependency copy retained by the upgrade.
+foreach($file in 'xinput1_4.dll','vise_core.dll'){
+    [IO.File]::Copy((Join-Path $priorBin $file),(Join-Path $bin $file),$true)
+}
 $type.GetMethod('Install',$flags).Invoke($menu,@($root,$build,$dep,$stopped,$null))
 $launcherType=$assembly.GetType('Launcher',$true)
 $info.FileName=$baseExe
@@ -91,12 +104,15 @@ $launcherType.GetMethod('ApplyLaunchMod',$flags).Invoke($null,@($root,$build,$in
 Check ($info.FileName -eq $baseExe) 'The no-mod preset still selects the base executable'
 $launcherType.GetMethod('ApplyLaunchMod',$flags).Invoke($null,@($root,$build,$info,'VISE Menu'))
 $menuBin=Split-Path -Parent $info.FileName
-$menuHash='15e98328871c3a49883f470c1fe166d5fc02d3bac3112a5fa1c69159bce7e421'
+$menuHash='405ce1ce451bbd50b9ec2de5378eddfc712e54437049d0900c7030324715bf26'
+Check ((Get-FileHash -LiteralPath (Join-Path $menuBin 'vise.ini')).Hash -eq $priorConfigHash) 'The 0.4.0 upgrade retains user changes to VISE settings'
+Check ((Get-FileHash -LiteralPath (Join-Path $priorBin 'vise_core.dll')).Hash -eq $priorCoreHash) 'The previous 0.3.2 menu runtime remains intact'
 Check ((Get-FileHash -LiteralPath (Join-Path $menuBin 'plugins/vise-menu.asi')).Hash -eq $menuHash) 'The trainer preset selects the published VISE Menu plugin'
 Check (!(Test-Path -LiteralPath (Join-Path $menuBin 'plugins/window-title.asi'))) 'Trainer-only preset has no Window Title plugin'
 $type.GetMethod('Combine',$flags).Invoke($null,@($root,$build,$info,'VISE Menu',[string[]]@('Window Title')))
 $setBin=Split-Path -Parent $info.FileName
 Check ($setBin -ne $menuBin -and $setBin -ne $bin) 'The combined preset uses its own runtime'
+Check ((Get-FileHash -LiteralPath (Join-Path $setBin 'vise_core.dll')).Hash -eq (Get-FileHash -LiteralPath (Join-Path $menuBin 'vise_core.dll')).Hash) 'An existing 0.3.2 add-on uses the 0.4.0 trainer host in the combined preset'
 Check ((Get-FileHash -LiteralPath (Join-Path $setBin 'plugins/window-title.asi')).Hash -eq $plugin.digest.Substring(7) -and
     (Get-FileHash -LiteralPath (Join-Path $setBin 'plugins/vise-menu.asi')).Hash -eq $menuHash) 'The shared preset contains both original plugin files'
 
@@ -127,3 +143,41 @@ try{
     Check ($failure -match '(?i)match|checksum|sha.?256') "Offline review rejects an altered same-size ZIP: $failure"
 }finally{[Net.WebRequest]::DefaultWebProxy=$previousProxy}
 Check ((Get-FileHash -LiteralPath $baseExe).Hash -eq $baseHash -and @(Get-ChildItem -LiteralPath $baseline -Force).Count -eq 1) 'The base runtime is unchanged'
+
+# Simulate later publisher metadata and an identical (or incompatible) player layout.
+# Only the names differ from the already verified 0.4.0 components; nothing is run.
+$sourceType=$assembly.GetType('RuntimeSource',$true)
+$catalog=$sourceType.GetProperty('Catalog',$flags)
+if($null -eq $catalog){$sources=$sourceType.GetField('Catalog',$flags).GetValue($null)}
+else{$sources=$catalog.GetValue($null,$null)}
+$argsForParse=[object[]]@('https://github.com/letilav0/VISE','')
+$publisher=$sourceType.GetMethod('Parse',$flags).Invoke($null,$argsForParse)
+foreach($testTag in 'v9.0.1','v9.0.2'){
+    $stem='VISE-Runner-Bundle-'+$testTag.Substring(1)+'-windows-x64'
+    [string]$fixturePath=Join-Path $root ($stem+'.zip')
+    $new=[IO.Compression.ZipFile]::Open($fixturePath,[IO.Compression.ZipArchiveMode]::Create)
+    $source=[IO.Compression.ZipFile]::OpenRead($archive)
+    try{
+        foreach($entry in $source.Entries){
+            if(!$entry.Name){continue}
+            $member=$entry.FullName.Substring($entry.FullName.IndexOf('/')+1)
+            if($member -notmatch '^(xinput1_4\.dll|vise_core\.dll|vise\.ini|profiles/|licenses/|plugins/vise-menu\.asi)'){continue}
+            if($testTag -eq 'v9.0.2' -and $member -eq 'vise_core.dll'){continue}
+            $out=$new.CreateEntry($stem+'/'+$member).Open()
+            $inStream=$entry.Open()
+            try{$inStream.CopyTo($out)}finally{$inStream.Dispose();$out.Dispose()}
+        }
+    }finally{$source.Dispose();$new.Dispose()}
+    $fixture=ReleaseFixture 'letilav0/VISE' $testTag ($stem+'.zip') (Get-Item -LiteralPath $fixturePath).Length (Get-FileHash -LiteralPath $fixturePath).Hash
+    $fixture.assets=@((Field $fixture 'communityAsset'))
+    $releaseList=[Array]::CreateInstance($assembly.GetType('Release'),1)
+    $releaseList.SetValue($fixture.PSObject.BaseObject,0)
+    $local=$packageType.GetMethod('Match',$flags).Invoke($null,@($fixturePath,$menu,$publisher,$releaseList))
+    $errorText=''
+    try{$type.GetMethod('Install',$flags).Invoke($menu,@($root,$build,$fixture.PSObject.BaseObject,$stopped,$local))}catch{$errorText=$_.Exception.GetBaseException().Message}
+    if($testTag -eq 'v9.0.1'){
+        Check (!$errorText -and $type.GetMethod('Installed',$flags).Invoke($menu,@($root,$build)) -eq $testTag) "A future matching publisher layout uses its own verified bundle: $errorText"
+    }else{
+        Check ($errorText -match 'vise_core.dll' -and $type.GetMethod('Installed',$flags).Invoke($menu,@($root,$build)) -eq 'v9.0.1') "An incompatible publisher layout preserves the prior selected install: $errorText"
+    }
+}

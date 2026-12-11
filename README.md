@@ -149,3 +149,5 @@ The Windows executable is unsigned. The release publishes the source, SHA-256 ch
 To build the Windows launcher yourself, check out **v0.8.3** and run `build.cmd`. The tagged source includes the standalone PowerShell launcher, the optional NVIDIA profile and its manual instructions. [0.8.3 source](https://github.com/ughhlarpers/larp-launcher/tree/v0.8.3) · [Reviewed runtime sources](docs/runtime-sources.md) · [PowerShell source](https://github.com/ughhlarpers/larp-launcher/blob/v0.8.3/Launch-Larp.ps1) · [NVIDIA profile guide](optional/nvidia/README.md) · [Linux preview setup](linux/README.md)
 
 Community checkpoints include their own credits and license. Menu artwork comes from the loading-screen collection shared by **@mnm345x**. [Save credits](saves/CREDITS.md) · [Artwork collection, part one](https://x.com/mnm345x/status/2127394306294206635) · [Part two](https://x.com/mnm345x/status/2127394323335438377)
+
+**Windows 0.8.4 Preview:** See the [preview release](https://github.com/ughhlarpers/larp-launcher/releases/tag/v0.8.4) for opt-in publisher and mod installs and the revised session controls. The links above remain the 0.8.3 stable downloads.

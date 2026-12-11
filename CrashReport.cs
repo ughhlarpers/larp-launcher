@@ -27,6 +27,10 @@ sealed class CrashReport {
             Explanation="this startup crash matches a custom output resolution issue. reset both resolution settings to use the console default on the next launch.";
             return;
         }
+        if(Regex.IsMatch(Details,@"(?im)^\s*(?:larp:\s*)?unhandled exception\s+0xC0000005\s+at\s+vise-menu\.asi\+0x0*52943\b")){
+            Explanation="VISE Menu hit an access violation. This was observed with VISE Menu 0.3.2 on VODKA. Close any remaining session, then try the same preset with no mod menu or add-ons.";
+            return;
+        }
         var said=Regex.Match(Details,@"(?im)^\s*title said:\s*(.+)$");
         if(said.Success){Explanation="the game reported: "+said.Groups[1].Value.Trim();return;}
         if(Details.IndexOf("host GPU failure",StringComparison.OrdinalIgnoreCase)>=0){
