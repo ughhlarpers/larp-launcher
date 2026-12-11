@@ -165,8 +165,33 @@ sealed partial class Launcher {
         runtimeSetup.Margin=new Padding(10,20,0,0);runtimeSetup.MinimumSize=new Size(166,46);
         runtimeSetup.Visible=false;
         Describe(runtimeSetup,"Set up DLSS, frame generation and other graphics runtimes for this VODKA build.");
-        runtimeSetup.Click+=delegate{if(!busy && activeHomeSession==null){if(String.Equals(HomeBuild(),VodkaSetup.Build,StringComparison.OrdinalIgnoreCase))ShowVodkaSetup();else ShowRuntimeReadiness();}};
-        playActions.Controls.AddRange(new Control[]{play,runtimeSetup});
+        var readyMark=new Label{Name="homeRuntimeReadyMark",Text="✓",Visible=false,AutoSize=true,
+            ForeColor=Color.FromArgb(119,196,148),Font=LauncherStyle.Font(14),Margin=new Padding(10,28,0,0)};
+        readyMark.Disposed+=delegate{readyMark.Font.Dispose();};
+        string checkingBuild=null;
+        RuntimeReadiness.Plan selectedSetup=null;
+        int setupGeneration=0;
+        Action paintRuntime=()=>{
+            bool known=selectedSetup!=null && selectedSetup.Checked;
+            bool verified=known && selectedSetup.Ready;
+            readyMark.Visible=runtimeSetup.Visible && activeHomeSession==null && verified;
+            runtimeSetup.Text=selectedSetup==null?"Checking runtimes…":verified?"Runtimes ready!":
+                !known?"Runtimes not checked":selectedSetup.Missing.Count>0?"Check runtime setup":"Review runtime files";
+            runtimeSetup.AccessibleName=runtimeSetup.Text;
+            runtimeSetup.Enabled=!busy && activeHomeSession==null && known && !verified;
+            Describe(runtimeSetup,selectedSetup==null?"Checking the selected build.":selectedSetup.Detail+
+                ". Optional graphics components are available in the Library where supported.");
+        };
+        Action<string> inspectRuntime=async chosen=>{
+            int ticket=++setupGeneration;checkingBuild=chosen;selectedSetup=null;paintRuntime();
+            if(chosen==null)return;
+            var plan=await System.Threading.Tasks.Task.Run(()=>RuntimeReadiness.InspectBuild(root,chosen));
+            if(IsDisposed || Disposing || ticket!=setupGeneration)return;
+            selectedSetup=plan;paintRuntime();
+        };
+        Activated+=delegate{if(runtimeSetup.Visible && !busy && activeHomeSession==null)inspectRuntime(HomeBuild());};
+        runtimeSetup.Click+=delegate{if(!busy && activeHomeSession==null){ShowRuntimeReadiness();if(!IsDisposed)inspectRuntime(HomeBuild());}};
+        playActions.Controls.AddRange(new Control[]{play,readyMark,runtimeSetup});
         hero.Controls.Add(playActions);
         AddFirstRunSetup(hero);
         layout.Controls.Add(hero,0,0);
@@ -227,14 +252,10 @@ sealed partial class Launcher {
             play.Image=activeHomeSession==null?playIcon:null;
             play.Enabled=HomeActionEnabled();
             string chosenBuild=HomeBuild();
-            bool vodkaSetup=String.Equals(chosenBuild,VodkaSetup.Build,StringComparison.OrdinalIgnoreCase);
-            runtimeSetup.Text=vodkaSetup?"VODKA runtime setup":"Check runtime setup";
-            runtimeSetup.AccessibleName=runtimeSetup.Text;
-            Describe(runtimeSetup,vodkaSetup?"Set up DLSS, frame generation and other graphics runtimes for this VODKA build.":
-                "Check all installed builds and repair missing verified runtime files.");
             runtimeSetup.Visible=activeHomeSession==null && Packages.IsVersion(chosenBuild) &&
                 File.Exists(RuntimeLayout.Executable(root,chosenBuild));
-            runtimeSetup.Enabled=!busy;
+            if(runtimeSetup.Visible && checkingBuild!=chosenBuild)inspectRuntime(chosenBuild);
+            else paintRuntime();
             if(activeHomeSession!=null){
                 play.Text="Close game";
                 play.AccessibleName=play.Text;

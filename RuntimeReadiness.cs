@@ -12,7 +12,7 @@ static class RuntimeReadiness {
         internal string Id,Bin,Engine,ExpectedSha,Problem;
         internal string[][] Rows;
         internal readonly List<string[][]> Missing=new List<string[][]>();
-        internal bool Ready;
+        internal bool Ready, Checked;
         internal string Detail;
         public override string ToString(){return Launcher.BuildCaption(Id)+" | "+Detail;}
     }
@@ -20,6 +20,25 @@ static class RuntimeReadiness {
         return Directory.GetDirectories(root).Select(Path.GetFileName).Where(Packages.IsVersion)
             .Where(id=>File.Exists(RuntimeLayout.Executable(root,id))).OrderBy(id=>id,StringComparer.OrdinalIgnoreCase)
             .Select(id=>InspectBuild(root,id)).ToArray();
+    }
+    static string[][] BundledCore(CuratedBuild build,string root,string bin,string id){
+        var result=new List<string[]>();
+        string baseDir=Path.Combine(root,id);
+        string prefix=String.Equals(baseDir,bin,StringComparison.OrdinalIgnoreCase)?"":"bin/";
+        using(var resource=typeof(RuntimeReadiness).Assembly.GetManifestResourceStream("RuntimeFiles.gz"))
+        using(var gzip=new System.IO.Compression.GZipStream(resource,System.IO.Compression.CompressionMode.Decompress))
+        using(var reader=new StreamReader(gzip)){
+            string line;
+            while((line=reader.ReadLine())!=null){
+                var v=line.Split('\t');
+                if(v.Length!=4 || v[0]!=build.ReceiptKey || !v[1].StartsWith(prefix,StringComparison.OrdinalIgnoreCase))continue;
+                string path=v[1].Substring(prefix.Length).ToLowerInvariant();
+                if(path=="d3d12/d3d12core.dll" || path=="d3d12-nv/d3d12core.dll" || path=="sdl3.dll" ||
+                   path=="msvcp140.dll" || path=="vcruntime140.dll" || path=="vcruntime140_1.dll")
+                    result.Add(new[]{"bundled","Bundled core runtimes","","","",v[1].Substring(prefix.Length),v[3]});
+            }
+        }
+        return result.Any(v=>v[5].EndsWith("/D3D12Core.dll",StringComparison.OrdinalIgnoreCase))?result.ToArray():new string[0][];
     }
     internal static Plan InspectBuild(string root,string id){
         var plan=new Plan{Id=id};
@@ -37,18 +56,22 @@ static class RuntimeReadiness {
                     r[1],r[1],r[2],r[4],r[5],r[6],r[8]
                 }).ToArray();
             }
+            bool bundled=curated!=null && plan.Rows!=null && plan.Rows.Length==0;
+            if(bundled)plan.Rows=BundledCore(curated,root,plan.Bin,id);
             if(plan.Rows==null || plan.Rows.Length==0){plan.Detail="No verified repair recipe; left alone";return plan;}
             if(!VodkaSetup.MatchesEngine(plan.Bin,Path.GetFileName(plan.Engine),plan.ExpectedSha)){
                 plan.Detail="Different engine; left alone";return plan;
             }
-            int conflicts=0;
+            plan.Checked=true;
+            int conflicts=0, absent=0;
             foreach(var g in Groups(plan.Rows)){
                 string status=VodkaSetup.Status(plan.Bin,g);
-                if(status=="Missing")plan.Missing.Add(g);
+                if(status=="Missing"){if(bundled)absent++;else plan.Missing.Add(g);}
                 else if(status!="Verified")conflicts++;
             }
-            plan.Ready=plan.Missing.Count==0 && conflicts==0;
+            plan.Ready=plan.Missing.Count==0 && conflicts==0 && absent==0;
             plan.Detail=plan.Missing.Count>0?plan.Missing.Count+" component(s) can be repaired":"Pinned core files verified";
+            if(absent>0)plan.Detail="Bundled runtime files missing; use the original package";
             if(conflicts>0)
                 plan.Detail=(plan.Missing.Count>0?plan.Detail+"; ":"")+conflicts+" component(s) contain different files; left alone";
         }catch(Exception ex){plan.Problem=ex.Message;plan.Detail="Could not check; left alone";plan.Missing.Clear();}

@@ -246,9 +246,9 @@ static class HomeCloseTests {
             foreach(string build in new[]{"1.3.0","vodka-0.5.4","vodka-9.9.9"}){
                 buildField.SetValue(slot,build);chooser.SelectedIndex=0;chooser.SelectedIndex=1;Application.DoEvents();
                 if(build=="vodka-9.9.9")Check(!setup.Visible,"Missing target should not offer a setup action");
-                else Check(setup.Visible && setup.Text==(build=="1.3.0"?"Check runtime setup":"VODKA runtime setup"),"Home setup action for "+build);
+                else {Until(()=>setup.Visible && setup.Text=="Runtimes not checked","Unverified pretend engine must be labeled not checked: "+build);Check(!setup.Enabled,"Unknown build must not have an active fix button");}
             }
-            Console.WriteLine("PASS Home setup routes for general, VODKA, and missing builds");
+            Console.WriteLine("PASS Home setup distinguishes unverified and missing builds");
             chooser.SelectedIndex=0;
             CheckPresetLayout(form);form.Close();
         }
