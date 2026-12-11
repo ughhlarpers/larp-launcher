@@ -1,4 +1,4 @@
-# VODKA 0.5.4 Play parity (unpublished candidate)
+# VODKA 0.5.4 Play parity (introduced in LARP Launcher 0.8.6)
 
 Reference: VODKA 0.5.4 at 901ec6c, launcher/src-tauri/src/process.rs
 (prepare_command and Output::lines). Ported the behavior, not the Rust implementation.

@@ -17,7 +17,7 @@ using System.Windows.Forms;
 [assembly: System.Reflection.AssemblyInformationalVersion(LauncherIdentity.Display)]
 
 internal static class LauncherIdentity {
-    internal const string Number = "0.8.5";
+    internal const string Number = "0.8.6";
     internal const string Suffix = "";
     internal const string Display = Number + Suffix;
 

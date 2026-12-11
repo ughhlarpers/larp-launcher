@@ -1,3 +1,9 @@
+LARP Launcher 0.8.6 | Release security notes
+
+The Windows launcher is unsigned. SHA256SUMS.txt identifies the published artifacts and VERIFICATION.txt records the checks. VODKA startup logs stay local and may contain local paths; review them before sharing. This update does not add new bundled runtime DLLs, enable frame generation, or change driver settings. Optional downloads keep their existing publisher checks and opt-in setup.
+
+--- Earlier release record; does not describe the 0.8.6 executable ---
+
 LARP Launcher 0.8.5 | Release security notes
 
 The Windows launcher is unsigned. Compare its SHA-256 with SHA256SUMS.txt. VERIFICATION.txt lists checks for this exact executable. Runtime setup uses pinned component publisher downloads and checks archive and file hashes. Setup skips files that already differ and does not apply Windows or driver settings. Third-party frame-generation helpers are opt-in, not a default assumption. No game files, saves, launcher profiles or compiled caches are included in the release.
